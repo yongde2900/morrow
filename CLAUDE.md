@@ -4,7 +4,7 @@
 
 ## 開發流程
 
-每一輪只處理一個子功能，依序使用 superpowers skills：brainstorming → writing-plans → using-git-worktrees → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。
+每一輪只處理一個子功能，依序使用 superpowers skills：using-git-worktrees → brainstorming → writing-plans → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。先開 worktree，spec 和 plan 都 commit 在這輪的分支上，跟著 PR 合併；main 只透過 PR 改變。
 
 開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
 

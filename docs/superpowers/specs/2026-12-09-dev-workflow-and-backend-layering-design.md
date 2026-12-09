@@ -21,14 +21,14 @@
 
 | 步驟 | Skill | 產出 |
 |---|---|---|
-| 1. 釐清需求 | `superpowers:brainstorming` | `docs/superpowers/specs/YYYY-MM-DD-<主題>-design.md`。會動到 API 時，spec 必須寫出 `api/openapi.yaml` 的變更 |
-| 2. 拆計畫 | `superpowers:writing-plans` | `docs/superpowers/plans/YYYY-MM-DD-<主題>.md` |
-| 3. 開分支 | `superpowers:using-git-worktrees` | worktree 放在 `.worktrees/<主題>`（列在 `.gitignore`），分支命名 `feat/<主題>` |
+| 1. 開分支 | `superpowers:using-git-worktrees` | worktree 放在 `.worktrees/<主題>`（列在 `.gitignore`），分支命名 `feat/<主題>` |
+| 2. 釐清需求 | `superpowers:brainstorming` | `docs/superpowers/specs/YYYY-MM-DD-<主題>-design.md`。會動到 API 時，spec 必須寫出 `api/openapi.yaml` 的變更 |
+| 3. 拆計畫 | `superpowers:writing-plans` | `docs/superpowers/plans/YYYY-MM-DD-<主題>.md` |
 | 4. 實作 | `superpowers:subagent-driven-development`，改用 Herdr 執行（見 A.3） | 每個任務一個以上的 commit |
 | 5. 驗證 | `superpowers:verification-before-completion` | `make check-gen`、`make test` 實際執行過而且通過 |
 | 6. 收尾 | `superpowers:finishing-a-development-branch` | 推上 GitHub 開 PR，CI 通過後**停下來等使用者 approve**；approve 之後才合併、刪除 worktree |
 
-每一步的產出（spec、plan）都要 commit。步驟 1 和 2 的文件在 main 上 commit，步驟 3 之後的變更都在分支上。
+每一步的產出（spec、plan）都要 commit，而且全部 commit 在這輪的分支上，跟著 PR 合併；不直接 commit 到 main。（2026-12-09 修訂：原本 spec 和 plan 在 main 上 commit。）
 
 ### A.3 實作階段：用 Herdr agent 執行 subagent-driven-development
 
