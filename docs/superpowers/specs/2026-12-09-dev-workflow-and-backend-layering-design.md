@@ -1,12 +1,13 @@
-# 開發流程與後端分層設計
+# 開發流程與分層設計
 
 > 日期：2026-12-09
 > 狀態：待審閱
 
-這份文件定義兩件事：
+這份文件定義三件事：
 
 1. 用 superpowers skills 串起來的開發流程，實作階段由 Herdr 的 agent 執行。
 2. Go 後端 `server/internal/` 的 package 分層規則。
+3. App `apps/mobile/src/` 的分層規則。
 
 ---
 
@@ -50,7 +51,7 @@
 2. 等 `implementer` 完成。
 3. 對 `reviewer` 送 `/clear`，請它審查這個任務的變更，依序檢查：
    1. 是否符合 spec 和計畫
-   2. 程式碼品質，以及是否遵守 B 節的分層規則
+   2. 程式碼品質，以及是否遵守 B、C 節的分層規則
 4. 審查有問題時，把意見送回 `implementer` 修正，回到第 3 步，直到 `reviewer` 通過。
 5. 協調者自己執行該任務相關的測試，確認通過後才進入下一個任務。
 
@@ -68,7 +69,7 @@
 根目錄新增 `CLAUDE.md`，寫入：
 
 - 這份流程的摘要（指向本文件）
-- B 節的分層和依賴規則
+- B 節（後端）和 C 節（App）的分層和依賴規則
 - 常用指令：`make gen`、`make check-gen`、`make test`
 
 Herdr 裡的 agent 啟動時也會讀到這份 `CLAUDE.md`。
@@ -157,9 +158,56 @@ server/internal/
 
 ---
 
-## C. 需要跟著調整的既有內容
+## C. App 分層
 
-- `docs/tech-stack.md` 第 2 節的 repo 結構：`server/internal/` 從 `handler/`、`service/`、`model/` 改為 B.1 的結構。
+React Native 沒有官方的分層規範。Expo 只規定兩件事：`src/app/` 只能放路由，元件、hooks 等其他程式碼放在 `src/app/` 以外；預設範本提供 `src/components`、`src/constants`、`src/hooks` 作為起點。以下是 Morrow 自己的規則，做法和後端一樣依功能（領域）分。
+
+### C.1 結構
+
+```
+apps/mobile/src/
+├── app/                # Expo Router 頁面：只負責組合 feature，不寫業務邏輯
+├── features/           # 依領域分，對應後端的領域 package
+│   ├── auth/
+│   ├── feed/           # 影片流、播放器池
+│   ├── designer/
+│   ├── work/           # 上傳、作品管理
+│   ├── social/         # 按讚、收藏、追蹤、留言
+│   └── moderation/     # 檢舉、封鎖
+├── ui/                 # 共用 UI 元件和設計 token（色票、字型）
+├── api/
+│   ├── gen/            # orval 產生，不要手改
+│   └── fetcher.ts
+└── lib/                # 和功能無關的工具，例如 secure-store、版本檢查
+```
+
+每個 feature 內部依需要建立：
+
+| 位置 | 內容 |
+|---|---|
+| `components/` | 這個功能的元件 |
+| `hooks/` | 包裝 orval 產生的 hooks，加上這個功能的邏輯 |
+| `store.ts` | 這個功能的 Zustand 本機狀態，需要時才建立 |
+
+feature 和其中的資料夾都只在開發該功能時才建立，不預先建空資料夾。
+
+### C.2 依賴規則
+
+1. 只能依 `app/` → `features/` → `ui/`、`api/`、`lib/` 的方向 import。
+2. feature 之間不互相 import。需要組合不同 feature 時，在 `app/` 的頁面組合，或由 feature 提供參數讓頁面傳入其他 feature 的元件（例如影片流接受頁面傳入的按讚按鈕）。
+3. `ui/` 不能 import 任何 feature，也不能呼叫 API。
+4. `api/gen/` 只有 `features/` 可以使用，`app/` 的頁面不直接呼叫 API。
+
+### C.3 資料層
+
+App 不另外建立 service 或 repository 層。orval 產生的 TanStack Query hooks 就是資料層，負責取得資料、快取和更新；feature 的 hooks 直接包裝它們。
+
+---
+
+## D. 需要跟著調整的既有內容
+
+- `docs/tech-stack.md` 第 2 節的 repo 結構：`server/internal/` 從 `handler/`、`service/`、`model/` 改為 B.1 的結構；`apps/mobile/` 改為 C.1 的結構（頁面在 `src/app/`，不是 `app/`）。
+- `apps/mobile` 移除 Expo 範本的示範頁面和元件（`src/components`、`src/hooks`、`src/constants` 等），改成 C.1 的結構。
 - `.gitignore` 加入 `.worktrees/`。
 - 新增根目錄 `CLAUDE.md`（A.4）。
 - 第一輪開始前建立 GitHub repo（A.5）。
