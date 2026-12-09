@@ -1,0 +1,106 @@
+// Package redis 包裝 go-redis：每個 key 自動加上前綴。正式環境前綴是空字串，測試用隨機前綴互相隔離。
+package redis
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	goredis "github.com/redis/go-redis/v9"
+)
+
+// ErrNil 表示 key 不存在，用 errors.Is 判斷。
+var ErrNil = goredis.Nil
+
+// Client 只公開目前用到的操作；需要新操作時再加。
+type Client struct {
+	rdb    *goredis.Client
+	prefix string
+}
+
+// Open 連線到 Redis，回傳前 ping 一次。
+func Open(ctx context.Context, url string) (*Client, error) {
+	return OpenWithPrefix(ctx, url, "")
+}
+
+// OpenWithPrefix 和 Open 相同，但所有 key 都會加上 prefix。給 redistest 使用。
+func OpenWithPrefix(ctx context.Context, url, prefix string) (*Client, error) {
+	opts, err := goredis.ParseURL(url)
+	if err != nil {
+		return nil, fmt.Errorf("redis: parse url: %w", err)
+	}
+	rdb := goredis.NewClient(opts)
+	if err := rdb.Ping(ctx).Err(); err != nil {
+		_ = rdb.Close()
+		return nil, fmt.Errorf("redis: ping: %w", err)
+	}
+	return &Client{rdb: rdb, prefix: prefix}, nil
+}
+
+// Close 關閉連線。
+func (c *Client) Close() error {
+	return c.rdb.Close()
+}
+
+func (c *Client) key(k string) string {
+	return c.prefix + k
+}
+
+// Set 寫入 key；ttl 為 0 表示不過期。
+func (c *Client) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return c.rdb.Set(ctx, c.key(key), value, ttl).Err()
+}
+
+// Get 取得 key；不存在時回傳 ErrNil。
+func (c *Client) Get(ctx context.Context, key string) (string, error) {
+	return c.rdb.Get(ctx, c.key(key)).Result()
+}
+
+// GetEx 取得 key 並把過期時間重設為 ttl；不存在時回傳 ErrNil。
+func (c *Client) GetEx(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	return c.rdb.GetEx(ctx, c.key(key), ttl).Result()
+}
+
+// Del 刪除 keys。
+func (c *Client) Del(ctx context.Context, keys ...string) error {
+	full := make([]string, len(keys))
+	for i, k := range keys {
+		full[i] = c.key(k)
+	}
+	return c.rdb.Del(ctx, full...).Err()
+}
+
+// Incr 把 key 加 1 並回傳新的值；key 不存在時從 0 開始。
+func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
+	return c.rdb.Incr(ctx, c.key(key)).Result()
+}
+
+// Expire 設定 key 的過期時間。
+func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) error {
+	return c.rdb.Expire(ctx, c.key(key), ttl).Err()
+}
+
+// TTL 回傳 key 剩下的存活時間。
+func (c *Client) TTL(ctx context.Context, key string) (time.Duration, error) {
+	return c.rdb.TTL(ctx, c.key(key)).Result()
+}
+
+// DeleteByPrefix 刪除這個客戶端前綴底下的所有 key，只給測試清理使用；前綴是空字串時拒絕執行。
+func (c *Client) DeleteByPrefix(ctx context.Context) error {
+	if c.prefix == "" {
+		return errors.New("redis: refusing to delete keys without a prefix")
+	}
+	var keys []string
+	iter := c.rdb.Scan(ctx, 0, c.prefix+"*", 100).Iterator()
+	for iter.Next(ctx) {
+		keys = append(keys, iter.Val())
+	}
+	if err := iter.Err(); err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	return c.rdb.Del(ctx, keys...).Err()
+}

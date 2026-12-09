@@ -35,8 +35,8 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - name: 啟動 Postgres
-        run: docker compose up -d --wait db
+      - name: 啟動 Postgres 和 Redis
+        run: docker compose up -d --wait db redis
         working-directory: .
       - run: go vet ./...
       - run: go test ./...
