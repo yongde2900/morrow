@@ -130,6 +130,7 @@ git commit -m "Add local Postgres with PostGIS and pgvector via docker compose"
 - Create: `server/db/migrations/20261209000000_extensions.tx.down.sql`
 - Create: `server/internal/platform/db/dbtest/dbtest.go`
 - Test: `server/internal/platform/db/db_test.go`
+- Test: `server/db/migrations/migrations_test.go`
 - Modify: `server/go.mod`、`server/go.sum`
 
 **Interfaces:**
@@ -219,6 +220,59 @@ func TestDatabasesAreIsolated(t *testing.T) {
 }
 ```
 
+另外建立 `server/db/migrations/migrations_test.go`：
+
+```go
+package migrations_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/migrate"
+
+	"github.com/yongde2900/morrow/server/db/migrations"
+	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+)
+
+func TestDownThenUpRoundTrip(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+
+	group, err := migrations.Down(ctx, d.Bun())
+	if err != nil {
+		t.Fatalf("Down() error = %v", err)
+	}
+	if group.IsZero() {
+		t.Fatal("Down() rolled back nothing, want the migrations applied by the template")
+	}
+	if applied := status(t, d.Bun()).Applied(); len(applied) != 0 {
+		t.Fatalf("after Down: applied = %v, want none", applied)
+	}
+
+	group, err = migrations.Up(ctx, d.Bun())
+	if err != nil {
+		t.Fatalf("Up() error = %v", err)
+	}
+	if group.IsZero() {
+		t.Fatal("Up() applied nothing after Down")
+	}
+	if unapplied := status(t, d.Bun()).Unapplied(); len(unapplied) != 0 {
+		t.Fatalf("after Up: unapplied = %v, want none", unapplied)
+	}
+}
+
+func status(t *testing.T, db *bun.DB) migrate.MigrationSlice {
+	t.Helper()
+	ms, err := migrate.NewMigrator(db, migrations.Migrations).MigrationsWithStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ms
+}
+```
+
 - [ ] **Step 3: 執行測試，確認失敗**
 
 Run: `cd server && go test ./internal/platform/db/...`
@@ -299,6 +353,8 @@ package migrations
 import (
 	"context"
 	"embed"
+	"errors"
+	"fmt"
 	"io/fs"
 
 	"github.com/uptrace/bun"
@@ -323,34 +379,42 @@ func FS() fs.FS {
 }
 
 // Up 套用所有尚未執行的 migration。
-func Up(ctx context.Context, db *bun.DB) (*migrate.MigrationGroup, error) {
-	m, unlock, err := lockedMigrator(ctx, db)
+func Up(ctx context.Context, db *bun.DB) (group *migrate.MigrationGroup, err error) {
+	m, err := lockedMigrator(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
+	defer func() { err = errors.Join(err, unlock(ctx, m)) }()
 	return m.Migrate(ctx)
 }
 
 // Down 回滾最後一批 migration。
-func Down(ctx context.Context, db *bun.DB) (*migrate.MigrationGroup, error) {
-	m, unlock, err := lockedMigrator(ctx, db)
+func Down(ctx context.Context, db *bun.DB) (group *migrate.MigrationGroup, err error) {
+	m, err := lockedMigrator(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
+	defer func() { err = errors.Join(err, unlock(ctx, m)) }()
 	return m.Rollback(ctx)
 }
 
-func lockedMigrator(ctx context.Context, db *bun.DB) (*migrate.Migrator, func(), error) {
+func lockedMigrator(ctx context.Context, db *bun.DB) (*migrate.Migrator, error) {
 	m := migrate.NewMigrator(db, Migrations)
 	if err := m.Init(ctx); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := m.Lock(ctx); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return m, func() { _ = m.Unlock(ctx) }, nil
+	return m, nil
+}
+
+// unlock 用不會被取消的 context 解鎖：migration 中途被中斷時鎖也要解開，否則之後每次執行都會失敗。
+func unlock(ctx context.Context, m *migrate.Migrator) error {
+	if err := m.Unlock(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("migrate: 解除鎖定: %w", err)
+	}
+	return nil
 }
 ```
 
@@ -406,17 +470,11 @@ func New(t *testing.T) *db.DB {
 		t.Fatalf("dbtest: 建立測試資料庫: %v", err)
 	}
 
-	testURL, err := withDatabase(adminURL, name)
-	if err != nil {
-		t.Fatalf("dbtest: %v", err)
-	}
-	d, err := db.Open(ctx, testURL)
-	if err != nil {
-		t.Fatalf("dbtest: 連線測試資料庫: %v", err)
-	}
-
+	var d *db.DB
 	t.Cleanup(func() {
-		d.Close()
+		if d != nil {
+			d.Close()
+		}
 		ctx := context.Background()
 		c, err := pgx.Connect(ctx, adminURL)
 		if err != nil {
@@ -428,6 +486,15 @@ func New(t *testing.T) *db.DB {
 			t.Errorf("dbtest: 刪除 %s: %v", name, err)
 		}
 	})
+
+	testURL, err := withDatabase(adminURL, name)
+	if err != nil {
+		t.Fatalf("dbtest: %v", err)
+	}
+	d, err = db.Open(ctx, testURL)
+	if err != nil {
+		t.Fatalf("dbtest: 連線測試資料庫: %v", err)
+	}
 	return d
 }
 
@@ -516,7 +583,7 @@ func withDatabase(rawURL, name string) (string, error) {
 
 - [ ] **Step 7: 執行測試，確認通過**
 
-Run: `make db-up && cd server && go mod tidy && go test -count=1 ./internal/platform/db/...`
+Run: `make db-up && cd server && go mod tidy && go test -count=1 ./internal/platform/db/... ./db/migrations/...`
 Expected: `ok  	github.com/yongde2900/morrow/server/internal/platform/db`
 
 - [ ] **Step 8: 確認範本共用且測試資料庫有被刪除**

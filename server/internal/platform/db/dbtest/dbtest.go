@@ -47,17 +47,11 @@ func New(t *testing.T) *db.DB {
 		t.Fatalf("dbtest: 建立測試資料庫: %v", err)
 	}
 
-	testURL, err := withDatabase(adminURL, name)
-	if err != nil {
-		t.Fatalf("dbtest: %v", err)
-	}
-	d, err := db.Open(ctx, testURL)
-	if err != nil {
-		t.Fatalf("dbtest: 連線測試資料庫: %v", err)
-	}
-
+	var d *db.DB
 	t.Cleanup(func() {
-		d.Close()
+		if d != nil {
+			d.Close()
+		}
 		ctx := context.Background()
 		c, err := pgx.Connect(ctx, adminURL)
 		if err != nil {
@@ -69,6 +63,15 @@ func New(t *testing.T) *db.DB {
 			t.Errorf("dbtest: 刪除 %s: %v", name, err)
 		}
 	})
+
+	testURL, err := withDatabase(adminURL, name)
+	if err != nil {
+		t.Fatalf("dbtest: %v", err)
+	}
+	d, err = db.Open(ctx, testURL)
+	if err != nil {
+		t.Fatalf("dbtest: 連線測試資料庫: %v", err)
+	}
 	return d
 }
 

@@ -4,6 +4,8 @@ package migrations
 import (
 	"context"
 	"embed"
+	"errors"
+	"fmt"
 	"io/fs"
 
 	"github.com/uptrace/bun"
@@ -28,32 +30,40 @@ func FS() fs.FS {
 }
 
 // Up 套用所有尚未執行的 migration。
-func Up(ctx context.Context, db *bun.DB) (*migrate.MigrationGroup, error) {
-	m, unlock, err := lockedMigrator(ctx, db)
+func Up(ctx context.Context, db *bun.DB) (group *migrate.MigrationGroup, err error) {
+	m, err := lockedMigrator(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
+	defer func() { err = errors.Join(err, unlock(ctx, m)) }()
 	return m.Migrate(ctx)
 }
 
 // Down 回滾最後一批 migration。
-func Down(ctx context.Context, db *bun.DB) (*migrate.MigrationGroup, error) {
-	m, unlock, err := lockedMigrator(ctx, db)
+func Down(ctx context.Context, db *bun.DB) (group *migrate.MigrationGroup, err error) {
+	m, err := lockedMigrator(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
+	defer func() { err = errors.Join(err, unlock(ctx, m)) }()
 	return m.Rollback(ctx)
 }
 
-func lockedMigrator(ctx context.Context, db *bun.DB) (*migrate.Migrator, func(), error) {
+func lockedMigrator(ctx context.Context, db *bun.DB) (*migrate.Migrator, error) {
 	m := migrate.NewMigrator(db, Migrations)
 	if err := m.Init(ctx); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := m.Lock(ctx); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return m, func() { _ = m.Unlock(ctx) }, nil
+	return m, nil
+}
+
+// unlock 用不會被取消的 context 解鎖：migration 中途被中斷時鎖也要解開，否則之後每次執行都會失敗。
+func unlock(ctx context.Context, m *migrate.Migrator) error {
+	if err := m.Unlock(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("migrate: 解除鎖定: %w", err)
+	}
+	return nil
 }
