@@ -247,12 +247,14 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 
 ## 10. 開發順序
 
-1. **建立 repo**：monorepo、`make gen`、CI（產生程式碼檢查 + oasdiff）
-2. **第一版 `openapi.yaml`**：影片流、設計師頁、預約
-3. **認證**：Apple / LINE / OTP、Redis session
-4. **上傳流程**：Cloudflare Direct Creator Upload → webhook → 審核 → 發布
-5. **預約流程**：時段、冪等性、推播通知
-6. **上架準備**：刪除帳號、檢舉／封鎖、隱私權政策、TestFlight
+1. **建立 repo**：monorepo、`make gen`、CI（產生程式碼檢查 + oasdiff）（已完成）
+2. **第一階段（MVP）功能開發**：每個功能都先改 `openapi.yaml`，再實作兩端
+   1. 認證與帳號：Apple / LINE / OTP、Redis session、顧客／設計師身分、設計師驗證、刪除帳號
+   2. 短影音流與瀏覽：影片流、風格偏好、設計師頁、店家頁、搜尋、附近地點
+   3. 作品上傳：Cloudflare Direct Creator Upload → webhook → 審核 → 發布、作品管理
+   4. 預約：服務價目、時段、冪等性、預約管理、推播通知
+   5. 內容安全：檢舉、封鎖、禁用詞、審核後台
+3. **上架準備**：隱私權政策、使用條款、示範帳號、隱私標籤、TestFlight
 
 ---
 
