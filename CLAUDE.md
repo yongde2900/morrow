@@ -42,6 +42,10 @@
 - **資料層**：orval 產生的 TanStack Query hooks 就是資料層，App 不另外建立 service 或 repository 層。
 - feature 和其中的資料夾在開發該功能時才建立。
 
+## Commit
+
+commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
+
 ## API 變更
 
 先改 `api/openapi.yaml`，再執行 `make gen`，產生的程式碼一起 commit。`server/internal/api/gen/` 和 `apps/mobile/src/api/gen/` 由工具產生，要改就改規格後重新產生。
