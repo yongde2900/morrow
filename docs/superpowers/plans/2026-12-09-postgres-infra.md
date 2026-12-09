@@ -68,7 +68,8 @@ services:
       # Postgres 18 映像檔的資料目錄在 /var/lib/postgresql/18/docker，所以掛在上一層
       - morrow-db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U morrow -d morrow"]
+      # 走 TCP：初始化時的暫時 server 只聽 Unix socket，不能讓它通過檢查
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U morrow -d morrow"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -81,6 +82,8 @@ volumes:
 
 ```
 # 複製成 .env 後依需要修改。.env 不會被 commit。
+# 本機 5432 被占用時，設定 MORROW_DB_PORT 改 compose 對外的 port，並把 DATABASE_URL 的 port 改成一樣的值。
+# MORROW_DB_PORT=5432
 DATABASE_URL=postgres://morrow:morrow@localhost:5432/morrow?sslmode=disable
 ```
 

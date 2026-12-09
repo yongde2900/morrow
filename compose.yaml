@@ -13,7 +13,8 @@ services:
       # Postgres 18 映像檔的資料目錄在 /var/lib/postgresql/18/docker，所以掛在上一層
       - morrow-db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U morrow -d morrow"]
+      # 走 TCP：初始化時的暫時 server 只聽 Unix socket，不能讓它通過檢查
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U morrow -d morrow"]
       interval: 2s
       timeout: 3s
       retries: 30
