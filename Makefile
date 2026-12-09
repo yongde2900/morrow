@@ -1,7 +1,11 @@
 OASDIFF := go run github.com/oasdiff/oasdiff@v1.42.0
 BASE_REF ?= origin/main
-DATABASE_URL ?= postgres://morrow:morrow@localhost:$(or $(MORROW_DB_PORT),5432)/morrow?sslmode=disable
-export DATABASE_URL
+# 讀取本機 .env（docker compose 也讀同一份），讓 MORROW_DB_PORT 同時決定 compose 的 port 和下面的連線字串
+-include .env
+DB_PORT := $(or $(MORROW_DB_PORT),5432)
+DATABASE_URL ?= postgres://morrow:morrow@localhost:$(DB_PORT)/morrow?sslmode=disable
+TEST_DATABASE_URL ?= postgres://morrow:morrow@localhost:$(DB_PORT)/morrow?sslmode=disable
+export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL
 
 .PHONY: gen check-gen breaking test db-up db-down migrate migrate-create
 
