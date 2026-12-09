@@ -35,9 +35,13 @@ morrow/
 │   └── openapi.yaml          # 唯一的 API 合約，兩端程式碼都從這裡產生
 ├── apps/
 │   ├── mobile/               # Expo App
-│   │   ├── app/              # expo-router 頁面
-│   │   ├── src/api/gen/      # orval 產生，不要手改
-│   │   └── app.config.ts
+│   │   ├── src/
+│   │   │   ├── app/          # expo-router 頁面
+│   │   │   ├── features/     # 依領域分的功能
+│   │   │   ├── ui/           # 共用 UI 元件和設計 token
+│   │   │   ├── api/gen/      # orval 產生，不要手改
+│   │   │   └── lib/
+│   │   └── app.json
 │   └── web/                  # 管理後台（MVP）；之後：官網、設計師網頁後台
 ├── server/
 │   ├── cmd/
@@ -46,15 +50,20 @@ morrow/
 │   │   └── dbmigrate/
 │   ├── internal/
 │   │   ├── api/gen/          # oapi-codegen 產生，不要手改
-│   │   ├── handler/
-│   │   ├── service/
-│   │   └── model/
+│   │   ├── handler/          # 實作產生的 API 介面
+│   │   ├── apperr/           # 共用錯誤型別
+│   │   ├── <領域>/           # auth、designer、shop、work、social、moderation
+│   │   ├── <跨領域流程>/     # account、enforcement
+│   │   └── platform/         # db、redis、cloudflare、river
 │   └── db/                   # migration
 ├── docs/
+├── CLAUDE.md                 # agent 開發規則
 ├── package.json              # pnpm workspace root
 ├── pnpm-workspace.yaml
 └── Makefile                  # make gen：重新產生兩端程式碼
 ```
+
+分層規則見根目錄 `CLAUDE.md`。
 
 ---
 

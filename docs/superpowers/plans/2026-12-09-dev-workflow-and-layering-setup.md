@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **注意：** 本計畫要求的 `Co-Authored-By` commit 署名已作廢，現行規則見根目錄 `CLAUDE.md` 的「Commit」一節。
+
 **Goal:** 依 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 D 節，讓 repo 的既有內容符合新的開發流程與分層規則。
 
 **Architecture:** 三個任務：(1) 專案規則文件（`.gitignore`、根目錄 `CLAUDE.md`、`docs/tech-stack.md` 第 2 節）；(2) 移除 Expo 範本的示範程式碼，換成符合 C.1 結構的最小 App；(3) 建立 GitHub repo 並推上 main。後端 `server/internal/` 目前只有 `api/gen/` 和 `handler/`，已符合 B.1，不需要改。
