@@ -1,7 +1,7 @@
 OASDIFF := go run github.com/oasdiff/oasdiff@v1.42.0
 BASE_REF ?= origin/main
 
-.PHONY: gen check-gen breaking test
+.PHONY: gen check-gen breaking test db-up db-down
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -21,3 +21,11 @@ breaking:
 test:
 	cd server && go vet ./... && go test ./...
 	pnpm --filter mobile typecheck
+
+## 啟動本機 Postgres，等到可以連線才返回
+db-up:
+	docker compose up -d --wait db
+
+## 停止本機 Postgres（保留資料）
+db-down:
+	docker compose down
