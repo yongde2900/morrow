@@ -46,10 +46,18 @@
 
 commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
+## 資料庫
+
+- 本機資料庫：`make db-up` 啟動（Postgres 18 + PostGIS + pgvector），`make db-down` 停止。
+- migration 放在 `server/db/migrations/`，用 `make migrate-create name=<名稱>` 建立，`make migrate` 套用。
+- migration 一律是成對的 `.tx.up.sql` / `.tx.down.sql`，在交易裡執行；只有不能在交易裡執行的語句（例如 `CREATE INDEX CONCURRENTLY`）才用 `.up.sql` / `.down.sql`。
+- 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。
+- migration 被中斷後如果出現 `migrations table is already locked`：確認沒有其他 migration 正在執行，再執行 `docker compose exec -T db psql -U morrow -d morrow -c "DELETE FROM bun_migration_locks"`。
+
 ## API 變更
 
 先改 `api/openapi.yaml`，再執行 `make gen`，產生的程式碼一起 commit。`server/internal/api/gen/` 和 `apps/mobile/src/api/gen/` 由工具產生，要改就改規格後重新產生。
 
 ## 完成前
 
-宣告完成之前，`make check-gen` 和 `make test` 都要實際執行並通過。Node 版本以 `.nvmrc` 為準。
+宣告完成之前，先 `make db-up`，再實際執行 `make check-gen` 和 `make test` 並確認通過。Node 版本以 `.nvmrc` 為準。

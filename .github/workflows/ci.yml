@@ -35,6 +35,9 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - name: 啟動 Postgres
+        run: docker compose up -d --wait db
+        working-directory: .
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./...

@@ -133,7 +133,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 | HTTP | chi + oapi-codegen strict server | |
 | 請求驗證 | kin-openapi 的 OpenAPI 驗證 middleware | 依照規格驗證請求 |
 | ORM | bun | PostGIS 和 pgvector 的查詢直接寫原生 SQL |
-| Migration | bun migrate 或 goose | `YYYYMMDDHHMMSS_name.up.sql` / `.down.sql` 成對 |
+| Migration | bun migrate | `YYYYMMDDHHMMSS_name.tx.up.sql` / `.tx.down.sql` 成對，在交易裡執行 |
 | 背景工作 | River | 轉檔 webhook、審核、產生 embedding、推播。可以和資料寫入放在同一個交易 |
 | 搜尋 | Meilisearch | 設計師、店家、作品；支援中文斷詞 |
 | 設定 | 環境變數，或 Secret Manager | |
