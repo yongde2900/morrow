@@ -840,6 +840,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/uptrace/bun/migrate"
 
@@ -850,7 +852,11 @@ import (
 const usage = "用法：dbmigrate up | down | status | create <名稱>"
 
 func main() {
-	if err := run(context.Background(), os.Args[1:]); err != nil {
+	// Ctrl-C / SIGTERM 轉成 context 取消：進行中的 migration 會 rollback，鎖也會在 migrations.Up/Down 裡解開。
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:])
+	stop()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "dbmigrate:", err)
 		os.Exit(1)
 	}
@@ -867,6 +873,11 @@ func run(ctx context.Context, args []string) error {
 		return create(ctx, args[1])
 	}
 	if len(args) != 1 {
+		return errors.New(usage)
+	}
+	switch args[0] {
+	case "up", "down", "status":
+	default:
 		return errors.New(usage)
 	}
 
@@ -941,7 +952,7 @@ func report(action string, group *migrate.MigrationGroup) {
 在 `Makefile` 的變數區（`BASE_REF ?= origin/main` 下一行）加入：
 
 ```makefile
-DATABASE_URL ?= postgres://morrow:morrow@localhost:5432/morrow?sslmode=disable
+DATABASE_URL ?= postgres://morrow:morrow@localhost:$(or $(MORROW_DB_PORT),5432)/morrow?sslmode=disable
 export DATABASE_URL
 ```
 
@@ -964,7 +975,7 @@ Run:
 ```bash
 make db-up
 make migrate
-cd server && go run ./cmd/dbmigrate status && go run ./cmd/dbmigrate down && go run ./cmd/dbmigrate status && cd .. && make migrate
+cd server && export DATABASE_URL=postgres://morrow:morrow@localhost:5432/morrow?sslmode=disable && go run ./cmd/dbmigrate status && go run ./cmd/dbmigrate down && go run ./cmd/dbmigrate status && cd .. && make migrate
 docker compose exec -T db psql -U morrow -d morrow -tAc "SELECT extname FROM pg_extension WHERE extname IN ('postgis','vector') ORDER BY 1"
 ```
 Expected:
@@ -981,9 +992,10 @@ make migrate-create name=probe_only
 ls server/db/migrations/ | grep probe_only
 rm server/db/migrations/*_probe_only.tx.*.sql
 cd server && go run ./cmd/dbmigrate; echo "no-args exit=$?"
+DATABASE_URL= go run ./cmd/dbmigrate foo; echo "bad-subcommand exit=$?"
 DATABASE_URL= go run ./cmd/dbmigrate up; echo "no-url exit=$?"
 ```
-Expected: 建立兩個檔案 `<時間戳>_probe_only.tx.up.sql`、`<時間戳>_probe_only.tx.down.sql`（驗證後已刪除）；沒有參數時印出用法、exit 1；`DATABASE_URL` 為空時印出 `DATABASE_URL 未設定`、exit 1
+Expected: 建立兩個檔案 `<時間戳>_probe_only.tx.up.sql`、`<時間戳>_probe_only.tx.down.sql`（驗證後已刪除）；沒有參數時印出用法、exit 1；`DATABASE_URL` 未設定時執行 `go run ./cmd/dbmigrate foo` 也是印出用法、exit 1；`DATABASE_URL` 為空時印出 `DATABASE_URL 未設定`、exit 1
 
 - [ ] **Step 6: 確認測試仍通過、沒有殘留檔案**
 
@@ -1031,6 +1043,7 @@ git commit -m "Add dbmigrate command and migration make targets"
 - migration 放在 `server/db/migrations/`，用 `make migrate-create name=<名稱>` 建立，`make migrate` 套用。
 - migration 一律是成對的 `.tx.up.sql` / `.tx.down.sql`，在交易裡執行；只有不能在交易裡執行的語句（例如 `CREATE INDEX CONCURRENTLY`）才用 `.up.sql` / `.down.sql`。
 - 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。
+- migration 被中斷後如果出現 `migrations table is already locked`：確認沒有其他 migration 正在執行，再執行 `docker compose exec -T db psql -U morrow -d morrow -c "DELETE FROM bun_migration_locks"`。
 ```
 
 並把 `## 完成前` 這一節的內容換成：

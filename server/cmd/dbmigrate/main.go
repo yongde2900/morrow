@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/uptrace/bun/migrate"
 
@@ -16,7 +18,11 @@ import (
 const usage = "用法：dbmigrate up | down | status | create <名稱>"
 
 func main() {
-	if err := run(context.Background(), os.Args[1:]); err != nil {
+	// Ctrl-C / SIGTERM 轉成 context 取消：進行中的 migration 會 rollback，鎖也會在 migrations.Up/Down 裡解開。
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:])
+	stop()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "dbmigrate:", err)
 		os.Exit(1)
 	}
@@ -33,6 +39,11 @@ func run(ctx context.Context, args []string) error {
 		return create(ctx, args[1])
 	}
 	if len(args) != 1 {
+		return errors.New(usage)
+	}
+	switch args[0] {
+	case "up", "down", "status":
+	default:
 		return errors.New(usage)
 	}
 

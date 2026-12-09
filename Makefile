@@ -1,6 +1,6 @@
 OASDIFF := go run github.com/oasdiff/oasdiff@v1.42.0
 BASE_REF ?= origin/main
-DATABASE_URL ?= postgres://morrow:morrow@localhost:5432/morrow?sslmode=disable
+DATABASE_URL ?= postgres://morrow:morrow@localhost:$(or $(MORROW_DB_PORT),5432)/morrow?sslmode=disable
 export DATABASE_URL
 
 .PHONY: gen check-gen breaking test db-up db-down migrate migrate-create
