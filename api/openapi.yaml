@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: Morrow API
+  version: 0.1.0
+  description: |
+    Morrow 的唯一 API 合約。先改這份規格，再執行 `make gen` 產生 Go 和 TS 程式碼。
+    規範見 docs/tech-stack.md 第 3 節。
+servers:
+  - url: http://localhost:8080
+    description: 本機開發
+
+tags:
+  - name: app
+    description: App 啟動相關
+
+paths:
+  /v1/app/config:
+    get:
+      operationId: getAppConfig
+      tags: [app]
+      summary: 取得 App 設定
+      description: App 啟動時呼叫，檢查目前版本是否低於最低支援版本。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfig"
+        default:
+          $ref: "#/components/responses/Problem"
+
+components:
+  responses:
+    Problem:
+      description: 錯誤（RFC 9457）
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  schemas:
+    AppConfig:
+      type: object
+      required: [minSupportedVersion, latestVersion]
+      properties:
+        minSupportedVersion:
+          type: string
+          description: 低於這個版本的 App 必須更新
+          example: 1.0.0
+        latestVersion:
+          type: string
+          description: 目前最新的 App 版本
+          example: 1.2.0
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          example: https://morrow.app/errors/booking-slot-taken
+        title:
+          type: string
+          example: 這個時段已經被預約
+        status:
+          type: integer
+          example: 409
+        code:
+          type: string
+          description: App 依照這個欄位顯示對應的中文訊息
+          example: BOOKING_SLOT_TAKEN
+        detail:
+          type: string

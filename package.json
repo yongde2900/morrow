@@ -1,0 +1,8 @@
+{
+  "name": "morrow",
+  "private": true,
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "gen": "pnpm --filter mobile gen"
+  }
+}

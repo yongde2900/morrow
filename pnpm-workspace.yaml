@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+
+# React Native / Metro 需要依賴放在可預期的位置
+nodeLinker: hoisted
+
+# esbuild 的執行檔由 @esbuild/<平台> 套件提供，不需要跑 postinstall
+allowBuilds:
+  esbuild: false

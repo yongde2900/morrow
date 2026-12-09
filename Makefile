@@ -1,0 +1,23 @@
+OASDIFF := go run github.com/oasdiff/oasdiff@v1.42.0
+BASE_REF ?= origin/main
+
+.PHONY: gen check-gen breaking test
+
+## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
+gen:
+	cd server && go generate ./...
+	pnpm --filter mobile gen
+
+## 確認 commit 的產生程式碼是最新的（CI 用）
+check-gen: gen
+	git add -N . && git diff --exit-code
+
+## 檢查 openapi.yaml 和 $(BASE_REF) 相比有沒有破壞性變更
+breaking:
+	git show $(BASE_REF):api/openapi.yaml > .oasdiff-base.yaml
+	$(OASDIFF) breaking .oasdiff-base.yaml api/openapi.yaml --fail-on ERR; \
+	  status=$$?; rm -f .oasdiff-base.yaml; exit $$status
+
+test:
+	cd server && go vet ./... && go test ./...
+	pnpm --filter mobile typecheck
