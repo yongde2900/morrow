@@ -1,0 +1,165 @@
+# 開發流程與後端分層設計
+
+> 日期：2026-12-09
+> 狀態：待審閱
+
+這份文件定義兩件事：
+
+1. 用 superpowers skills 串起來的開發流程，實作階段由 Herdr 的 agent 執行。
+2. Go 後端 `server/internal/` 的 package 分層規則。
+
+---
+
+## A. 開發流程
+
+### A.1 一輪的範圍
+
+一輪完整流程只處理**一個子功能**，例如「Apple 登入 + session」、「LINE 登入」、「刪除帳號」，而不是整個「認證與帳號」。
+
+### A.2 步驟
+
+| 步驟 | Skill | 產出 |
+|---|---|---|
+| 1. 釐清需求 | `superpowers:brainstorming` | `docs/superpowers/specs/YYYY-MM-DD-<主題>-design.md`。會動到 API 時，spec 必須寫出 `api/openapi.yaml` 的變更 |
+| 2. 拆計畫 | `superpowers:writing-plans` | `docs/superpowers/plans/YYYY-MM-DD-<主題>.md` |
+| 3. 開分支 | `superpowers:using-git-worktrees` | worktree 放在 `.worktrees/<主題>`（列在 `.gitignore`），分支命名 `feat/<主題>` |
+| 4. 實作 | `superpowers:subagent-driven-development`，改用 Herdr 執行（見 A.3） | 每個任務一個以上的 commit |
+| 5. 驗證 | `superpowers:verification-before-completion` | `make check-gen`、`make test` 實際執行過而且通過 |
+| 6. 收尾 | `superpowers:finishing-a-development-branch` | 推上 GitHub 開 PR，CI 通過後**停下來等使用者 approve**；approve 之後才合併、刪除 worktree |
+
+每一步的產出（spec、plan）都要 commit。步驟 1 和 2 的文件在 main 上 commit，步驟 3 之後的變更都在分支上。
+
+### A.3 實作階段：用 Herdr agent 執行 subagent-driven-development
+
+**角色**
+
+| 角色 | 執行位置 | 模型 | 職責 |
+|---|---|---|---|
+| 協調者 | 目前的 session | — | 依計畫派任務、轉送審查意見、跑驗證、決定下一步。不寫實作程式碼 |
+| `implementer` | Herdr pane | claude sonnet | 依任務內容用 TDD 實作並 commit |
+| `reviewer` | Herdr pane | claude opus | 審查每個任務，以及最後整個分支的 diff |
+
+**開始實作時**
+
+1. 在協調者旁邊開兩個 pane，工作目錄都設為這輪的 worktree。
+2. 分別啟動 `implementer`（claude sonnet）和 `reviewer`（claude opus）。整輪都重複使用這兩個 pane。
+
+**每個任務的循環**
+
+1. 對 `implementer` 送 `/clear`，再送任務內容：計畫裡該任務的原文，以及「先寫失敗的測試，再實作，完成後 commit」的要求。
+2. 等 `implementer` 完成。
+3. 對 `reviewer` 送 `/clear`，請它審查這個任務的變更，依序檢查：
+   1. 是否符合 spec 和計畫
+   2. 程式碼品質，以及是否遵守 B 節的分層規則
+4. 審查有問題時，把意見送回 `implementer` 修正，回到第 3 步，直到 `reviewer` 通過。
+5. 協調者自己執行該任務相關的測試，確認通過後才進入下一個任務。
+
+**所有任務完成後**
+
+- `reviewer` 審查整個分支相對於 main 的 diff。
+- 協調者進入步驟 5（驗證）。
+
+**agent 被擋住時**
+
+- Herdr 回報 agent 狀態為 `blocked`（權限確認或提問）時，協調者讀取畫面內容，轉給使用者決定，不代替使用者回答。
+
+### A.4 規則放在哪裡
+
+根目錄新增 `CLAUDE.md`，寫入：
+
+- 這份流程的摘要（指向本文件）
+- B 節的分層和依賴規則
+- 常用指令：`make gen`、`make check-gen`、`make test`
+
+Herdr 裡的 agent 啟動時也會讀到這份 `CLAUDE.md`。
+
+### A.5 前置條件
+
+- 開始第一輪之前要先建立 GitHub repo，並推上 main，步驟 6 才能開 PR、跑 CI。
+
+---
+
+## B. 後端 package 分層
+
+### B.1 結構
+
+```
+server/internal/
+├── api/gen/          # oapi-codegen 產生，不要手改
+├── handler/          # 實作 StrictServerInterface，每個領域一個檔案
+├── apperr/           # 共用的錯誤型別
+├── auth/             # 使用者、登入、session
+├── designer/         # 設計師檔案、申請、服務價目、聯繫方式
+├── shop/             # 店家、任職關係
+├── work/             # 作品、上傳、影片流
+├── social/           # 按讚、收藏、追蹤、留言
+├── moderation/       # 檢舉、封鎖、影片審核、禁用詞
+├── account/          # 跨領域流程：帳號生命週期（刪除帳號，之後可能有匯出資料）
+├── enforcement/      # 跨領域流程：管理員的審核決定（影片審核、隱藏留言、停權）
+└── platform/         # 基礎建設
+    ├── db/           # bun 連線、交易
+    ├── redis/
+    ├── cloudflare/
+    └── river/
+```
+
+領域 package 只在真的開始開發該功能時才建立，不預先建空資料夾。
+
+### B.2 領域 package 內部
+
+每個領域固定三個檔案：
+
+| 檔案 | 內容 |
+|---|---|
+| `service.go` | 業務邏輯，對外公開的 `Service` |
+| `store.go` | bun 查詢，只給同一個 package 的 service 使用 |
+| `model.go` | 領域型別 |
+
+檔案太大時依主題拆開，例如 `service_comment.go`、`store_comment.go`。
+
+### B.3 依賴規則
+
+1. **handler → 領域 service。** 只有 `handler` 會 import `api/gen`，負責在產生的 API 型別和領域型別之間轉換。領域 package 不能 import `api/gen` 或 `handler`。
+2. **service → 自己的 store，以及其他領域的 service。** 不能使用其他領域的 store 或直接查詢其他領域的資料表。
+3. **領域之間只能單向依賴。** 箭頭指向被依賴的一方：
+   ```
+   auth ← designer ← shop
+               ↑
+             work ← social
+               ↓      ↓
+             moderation
+   ```
+   - `moderation` 是底層領域：只負責檢舉、封鎖、禁用詞、審核紀錄，不 import 任何其他領域（只存對方的 ID）。`work` 和 `social` 用它做禁用詞過濾和封鎖檢查。
+   - 會改變內容狀態的管理決定（影片審核通過或退回、隱藏留言、停權使用者）不放在 `moderation`，而是放在跨領域流程 package `enforcement/`（規則 4），由它記錄審核結果並呼叫 `work`、`social` 改變狀態。
+   - 新增依賴時，如果會違反這個方向，代表那段邏輯應該放到跨領域流程 package。
+4. **跨領域流程依主題各自建立 package，位在領域之上。** 例如 `account/` 負責帳號生命週期，`enforcement/` 負責管理員的審核決定；之後有新的跨領域流程，再依主題另外建立 package。規則：
+   - 可以 import 任何領域 package。
+   - 領域 package 不能 import 它們。
+   - 不建立 `usecase/`、`flow/` 這類通用的集合 package。
+5. **`platform/` 任何 package 都可以使用，但 `platform/` 不能 import 任何領域或流程 package。**
+
+### B.4 交易
+
+- `platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context。
+- store 一律從 context 取得資料庫連線（有交易就用交易，沒有就用連線池）。
+- 同一個交易可以跨多個 store，也可以包含 River 背景工作的寫入，例如「建立作品」和「排轉檔工作」在同一個交易裡完成。
+
+### B.5 錯誤
+
+- 領域回傳 `apperr.Error`，包含 `Code`、`Status`、`Title`，例如 `apperr.New("COMMENT_NOT_FOUND", 404, "找不到留言")`。
+- `handler` 統一把錯誤轉成 RFC 9457 `application/problem+json`（`api/openapi.yaml` 的 `Problem`）。
+- 不是 `apperr.Error` 的錯誤一律回 500，`code` 為 `INTERNAL`，不把內部錯誤訊息回傳給 App，完整錯誤寫進 log。
+
+### B.6 測試
+
+- **service 和 store**：使用真的 Postgres（docker compose 啟動測試用資料庫，含 PostGIS 和 pgvector），不 mock 資料庫。
+- **handler**：用 `httptest` 測試 API 行為，寫法同現有的 `server/internal/handler/handler_test.go`。
+
+---
+
+## C. 需要跟著調整的既有內容
+
+- `docs/tech-stack.md` 第 2 節的 repo 結構：`server/internal/` 從 `handler/`、`service/`、`model/` 改為 B.1 的結構。
+- `.gitignore` 加入 `.worktrees/`。
+- 新增根目錄 `CLAUDE.md`（A.4）。
+- 第一輪開始前建立 GitHub repo（A.5）。
