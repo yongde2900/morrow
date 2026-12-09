@@ -6,11 +6,41 @@
 
 每一輪只處理一個子功能，依序使用 superpowers skills：brainstorming → writing-plans → using-git-worktrees → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。
 
-開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。合併和刪除 worktree 一律等使用者 approve。
+開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
 
-## 分層
+## 後端分層（`server/internal/`）
 
-在 `server/internal/` 或 `apps/mobile/src/` 新增、移動 package 或資料夾，或審查程式碼之前，讀同一份文件的 B 節（後端）和 C 節（App）。
+本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
+
+- **領域 package**：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
+- **handler**：實作 oapi-codegen 產生的 `StrictServerInterface`，每個領域一個檔案。`handler` 是唯一 import `api/gen` 的 package，負責 API 型別和領域型別的轉換；領域 package 只依賴領域型別。
+- **跨領域呼叫**：service 使用自己的 store；需要其他領域的資料時，呼叫對方公開的 `Service`。
+- **領域依賴方向**（箭頭指向被依賴的一方）：
+  ```
+  auth ← designer ← shop
+              ↑
+            work ← social
+              ↓      ↓
+            moderation
+  ```
+  `moderation` 是底層領域（檢舉、封鎖、禁用詞、審核紀錄），只存其他領域的 ID。新增依賴會違反這個方向時，把那段邏輯放進跨領域流程 package。
+- **跨領域流程 package**：依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題另建 package。
+- **`platform/`**（`db`、`redis`、`cloudflare`、`river`）：任何 package 都可以使用；`platform` 只依賴外部套件。
+- **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。
+- **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
+- **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；handler 用 `httptest`。
+- 領域和流程 package 在開發該功能時才建立。
+
+## App 分層（`apps/mobile/src/`）
+
+- **`app/`**：Expo Router 頁面，只負責組合 feature。
+- **`features/<領域>/`**：`auth`、`feed`、`designer`、`work`、`social`、`moderation`。內部依需要建立 `components/`、`hooks/`（包裝 orval 產生的 hooks）、`store.ts`（Zustand 本機狀態）。
+- **`ui/`**：共用 UI 元件和設計 token。
+- **`api/`**：`gen/`（orval 產生）和 `fetcher.ts`。
+- **`lib/`**：和功能無關的工具。
+- **依賴方向**：`app/` → `features/` → `ui/`、`api/`、`lib/`。feature 之間不互相 import，需要組合時在 `app/` 的頁面組合，或由 feature 接受頁面傳入的元件。`ui/` 只依賴 React Native 和設計 token。只有 `features/` 使用 `api/gen/`。
+- **資料層**：orval 產生的 TanStack Query hooks 就是資料層，App 不另外建立 service 或 repository 層。
+- feature 和其中的資料夾在開發該功能時才建立。
 
 ## API 變更
 

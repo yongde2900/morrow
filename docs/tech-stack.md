@@ -63,7 +63,7 @@ morrow/
 └── Makefile                  # make gen：重新產生兩端程式碼
 ```
 
-分層規則見 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 B 節（後端）和 C 節（App）。
+分層規則見根目錄 `CLAUDE.md`。
 
 ---
 
