@@ -19,7 +19,7 @@ infra/postgres/Dockerfile       # Postgres 18 + PostGIS + pgvector
 
 ### 1.2 映像檔
 
-- `infra/postgres/Dockerfile` 以 `postgis/postgis:18-3.7` 為基底，用 apt 安裝 `postgresql-18-pgvector`。
+- `infra/postgres/Dockerfile` 以 `pgvector/pgvector:1.0.0-pg18-trixie` 為基底，用 apt 安裝 `postgresql-18-postgis-3`。（`postgis/postgis` 沒有 arm64 映像檔，Apple Silicon 無法使用；這個組合已實測可在交易內建立 postgis 3.7.0 和 vector 1.0.0。）
 - 選 Postgres 18：正式環境是 Cloud SQL，19 太新。上線前要確認 Cloud SQL 支援的版本，必要時調整。
 - 映像檔只負責「有這兩個 extension 可以裝」。真正的 `CREATE EXTENSION` 由 migration 執行（見 3.3），讓正式環境和本機走同一條路。
 
@@ -57,6 +57,9 @@ func (d *DB) RunInTx(ctx context.Context, fn func(ctx context.Context) error) er
 
 // Close 關閉連線池。
 func (d *DB) Close()
+
+// Bun 回傳底層的 *bun.DB，給 migration 這類需要直接操作連線池的程式使用；store 用 Conn。
+func (d *DB) Bun() *bun.DB
 ```
 
 ### 2.2 行為
@@ -78,7 +81,7 @@ func (d *DB) Close()
 
 ```
 server/db/migrations/
-├── migrations.go                              # var Migrations；embed *.sql 並 Discover
+├── migrations.go                              # var Migrations；embed *.sql 並 Discover；Up / Down 給 dbmigrate 和 dbtest 共用
 ├── 20261209000000_extensions.tx.up.sql
 └── 20261209000000_extensions.tx.down.sql
 server/cmd/dbmigrate/main.go                   # 子指令 up / down / status / create
