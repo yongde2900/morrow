@@ -1,7 +1,13 @@
 OASDIFF := go run github.com/oasdiff/oasdiff@v1.42.0
 BASE_REF ?= origin/main
+# 讀取本機 .env（docker compose 也讀同一份），讓 MORROW_DB_PORT 同時決定 compose 的 port 和下面的連線字串
+-include .env
+DB_PORT := $(or $(MORROW_DB_PORT),5432)
+DATABASE_URL ?= postgres://morrow:morrow@localhost:$(DB_PORT)/morrow?sslmode=disable
+TEST_DATABASE_URL ?= postgres://morrow:morrow@localhost:$(DB_PORT)/morrow?sslmode=disable
+export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: gen check-gen breaking test
+.PHONY: gen check-gen breaking test db-up db-down migrate migrate-create
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -21,3 +27,19 @@ breaking:
 test:
 	cd server && go vet ./... && go test ./...
 	pnpm --filter mobile typecheck
+
+## 啟動本機 Postgres，等到可以連線才返回
+db-up:
+	docker compose up -d --wait db
+
+## 停止本機 Postgres（保留資料）
+db-down:
+	docker compose down
+
+## 套用所有尚未執行的 migration
+migrate:
+	cd server && go run ./cmd/dbmigrate up
+
+## 建立一對新的 migration 檔案：make migrate-create name=create_users
+migrate-create:
+	cd server && go run ./cmd/dbmigrate create $(name)

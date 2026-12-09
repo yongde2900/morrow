@@ -4,7 +4,7 @@
 
 ## 開發流程
 
-每一輪只處理一個子功能，依序使用 superpowers skills：brainstorming → writing-plans → using-git-worktrees → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。
+每一輪只處理一個子功能，依序使用 superpowers skills：using-git-worktrees → brainstorming → writing-plans → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。先開 worktree，spec 和 plan 都 commit 在這輪的分支上，跟著 PR 合併；main 只透過 PR 改變。
 
 開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
 
@@ -46,10 +46,19 @@
 
 commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
+## 資料庫
+
+- 本機資料庫：`make db-up` 啟動（Postgres 18 + PostGIS + pgvector），`make db-down` 停止。
+- 連線設定：`make` 會讀根目錄的 `.env`；本機要換 port 只改 `MORROW_DB_PORT`。`make migrate` 用 `DATABASE_URL`，測試用 `TEST_DATABASE_URL`，兩者預設都跟著這個 port。不透過 make、直接執行 `go test` 時，`TEST_DATABASE_URL` 預設是 `localhost:5432`。
+- migration 放在 `server/db/migrations/`，用 `make migrate-create name=<名稱>` 建立，`make migrate` 套用。
+- migration 一律是成對的 `.tx.up.sql` / `.tx.down.sql`，在交易裡執行；只有不能在交易裡執行的語句（例如 `CREATE INDEX CONCURRENTLY`）才用 `.up.sql` / `.down.sql`。
+- 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。
+- migration 被中斷後如果出現 `migrations table is already locked`：確認沒有其他 migration 正在執行，再執行 `docker compose exec -T db psql -U morrow -d morrow -c "DELETE FROM bun_migration_locks"`。
+
 ## API 變更
 
 先改 `api/openapi.yaml`，再執行 `make gen`，產生的程式碼一起 commit。`server/internal/api/gen/` 和 `apps/mobile/src/api/gen/` 由工具產生，要改就改規格後重新產生。
 
 ## 完成前
 
-宣告完成之前，`make check-gen` 和 `make test` 都要實際執行並通過。Node 版本以 `.nvmrc` 為準。
+宣告完成之前，先 `make db-up`，再實際執行 `make check-gen` 和 `make test` 並確認通過。Node 版本以 `.nvmrc` 為準。
