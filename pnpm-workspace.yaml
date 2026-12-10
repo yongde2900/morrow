@@ -4,6 +4,7 @@ packages:
 # React Native / Metro 需要依賴放在可預期的位置
 nodeLinker: hoisted
 
-# esbuild 的執行檔由 @esbuild/<平台> 套件提供，不需要跑 postinstall
+# esbuild、@parcel/watcher 的執行檔由各平台的預先編譯套件提供，不需要跑安裝腳本
 allowBuilds:
   esbuild: false
+  "@parcel/watcher": false
