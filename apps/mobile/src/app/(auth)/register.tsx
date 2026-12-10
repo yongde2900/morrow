@@ -1,4 +1,4 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AuthForm } from '@/features/auth/components/AuthForm';
@@ -29,11 +29,10 @@ export default function RegisterScreen() {
       error={signUp.error ? authErrorMessage(signUp.error) : undefined}
       onSubmit={(email, password) => signUp.mutate({ data: { email, password } })}
       footer={
-        <Link href="/login" asChild>
-          <Pressable style={styles.link}>
-            <Text style={styles.linkText}>已經有帳號？登入</Text>
-          </Pressable>
-        </Link>
+        // 回到 stack 裡原本的登入頁，不要再疊一個。
+        <Pressable accessibilityRole="link" style={styles.link} onPress={() => router.dismissTo('/login')}>
+          <Text style={styles.linkText}>已經有帳號？登入</Text>
+        </Pressable>
       }
     />
   );

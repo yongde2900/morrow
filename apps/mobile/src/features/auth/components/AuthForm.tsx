@@ -1,4 +1,4 @@
-import { isValidElement, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -46,23 +46,39 @@ export function AuthForm({
     }
   };
 
-  // 鍵盤彈出或出現錯誤訊息時，小螢幕放不下整張表單；捲到底讓密碼欄和錯誤訊息留在按鈕上方。
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  // 鍵盤開著時，小螢幕放不下整張表單；捲到底讓密碼欄、提示和錯誤訊息留在按鈕上方。
   // 內容放得下時 scrollToEnd 不會移動。
-  const scrollToEnd = () => scrollRef.current?.scrollToEnd({ animated: false });
+  const scrollToEnd = (animated: boolean) => scrollRef.current?.scrollToEnd({ animated });
+
+  useEffect(() => {
+    const subscriptions = [
+      Keyboard.addListener('keyboardWillShow', () => setKeyboardVisible(true)),
+      Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false)),
+      // 等鍵盤動畫結束、ScrollView 高度定下來之後才捲，否則會用舊的高度計算。
+      Keyboard.addListener('keyboardDidShow', () => scrollToEnd(true)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, []);
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* accessible={false}：不要把整個畫面合併成一個無障礙元素。 */}
-      <Pressable testID="auth-form-background" accessible={false} style={styles.fill} onPress={() => Keyboard.dismiss()}>
+      {/* 上方安全區域留在捲動區外面，內容才不會捲進狀態列。 */}
+      <Pressable testID="auth-form-background" accessible={false} style={[styles.fill, { paddingTop: insets.top }]} onPress={() => Keyboard.dismiss()}>
         <ScrollView
           ref={scrollRef}
           testID="auth-form-scroll"
           style={styles.fill}
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + (hasLogo ? 72 : 16) }]}
+          contentContainerStyle={[styles.content, { paddingTop: hasLogo ? 72 : 16 }]}
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical={false}
-          onLayout={scrollToEnd}
-          onContentSizeChange={scrollToEnd}>
+          onContentSizeChange={() => {
+            if (keyboardVisible) {
+              scrollToEnd(false);
+            }
+          }}>
           {header ? <View style={styles.header}>{header}</View> : null}
           <Text style={[styles.title, { marginTop: hasLogo ? 40 : 24 }]}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
@@ -108,7 +124,8 @@ export function AuthForm({
             ) : null}
           </View>
         </ScrollView>
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
+        {/* 鍵盤蓋住 home indicator 時，不用再留下方安全區域。 */}
+        <View testID="auth-form-bottom" style={[styles.bottom, { paddingBottom: keyboardVisible ? 32 : insets.bottom + 32 }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: pending }}
