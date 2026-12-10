@@ -3225,6 +3225,191 @@ git add apps/mobile/src
 git commit -m "Add login and registration screens with protected routes"
 ```
 
-- [ ] **Step 9: 手動驗證（由協調者與使用者在模擬器上進行，不交給 implementer）**
+- [x] **Step 9: 手動驗證（由協調者與使用者在模擬器上進行，不交給 implementer）**
+
+> 2026-12-10 已在 iPhone 17 Pro（iOS 26.5）模擬器以 Maestro 驗證通過；發現的問題由 Task 7、8 修正。
 
 在 worktree 依序執行 `make db-up`、`make migrate`、`make api`，另開終端機執行 `cd apps/mobile && npx expo start --ios`，在 iOS 模擬器確認：註冊 → 首頁顯示 email → 登出 → 回到登入頁 → 登入 → 關掉 App 再打開仍是登入狀態 → 輸入錯誤密碼顯示「Email 或密碼不正確」。
+
+## App 修正（Task 7–8）
+
+> 2026-12-11 修訂：App PR（`feat/email-auth-app`）在 Task 5–6 之外，修正 server PR 審查和模擬器驗證時發現的問題。這一節的決定：
+> - 字型：打包 Noto Sans TC 400、500、700，品牌字樣「Morrow」用 DM Serif Display（使用者決定，安裝檔約多 21 MB）。
+> - `ios.bundleIdentifier`：這一輪不加，準備上架時再決定（使用者決定）。驗證時 `expo prebuild` 自動寫入 `app.json` 的值要還原，不 commit。
+> - 註冊成功後先進首頁；畫布上「註冊後接 00 歡迎與風格偏好」留到 2.2。
+> - 畫面以 [Morrow App 介面設計](https://claude.ai/artifact/TGh3UM5pq6hdryEefizz8E) 畫布的 M1 登入、M2 註冊為準。
+
+### App 修正的 Global Constraints
+
+- 所有指令在 `.worktrees/email-auth-app` 執行；App 指令在 `apps/mobile`。
+- Expo SDK 58：新增套件用 `pnpm exec expo install <套件>`（在 `apps/mobile`），寫 Expo API 前查 `https://docs.expo.dev/versions/v58.0.0/`。不要建立或修改 `ios/`、`android/`。
+- 顏色只從 `ui/theme.ts` 的 `colors` 取用（`ui/theme.test.ts` 會檢查）；字型只從 `ui/theme.ts` 的 `fonts` 取用。
+- 依賴方向：`app/` → `features/` → `ui/`；`ui/` 不 import feature、不呼叫 API。
+- 不加 `ios.bundleIdentifier`；不做歡迎與風格偏好頁。
+- commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
+
+### App 修正的 Review Focus
+
+- 鍵盤彈出時，底部的送出按鈕要往上推到鍵盤上方，不能被蓋住（iPhone 17 Pro 上原本就會蓋住「還沒有帳號？註冊」）。
+- 點表單以外的空白處要收起鍵盤；點輸入框、按鈕、連結時不能被這個手勢吃掉。
+- 送出失敗後，錯誤訊息和紅色邊框要出現；重新輸入時不必自動清掉（沿用 mutation 的 error 狀態即可），但再次送出成功後不能殘留。
+- 字型名稱在 iOS 和 Android 不同：iOS 用 PostScript 名稱、Android 用檔名；名稱錯了不會報錯，只會悄悄變回系統字型。
+- 註冊頁的返回鍵要回到登入頁，不能離開 `(auth)` 群組。
+
+---
+
+### Task 7: 字型與字型 token
+
+**Files:**
+- Modify: `apps/mobile/package.json`、`pnpm-lock.yaml`（新增 `@expo-google-fonts/noto-sans-tc`、`@expo-google-fonts/dm-serif-display`）
+- Modify: `apps/mobile/app.json`（`expo-font` config plugin）
+- Modify: `apps/mobile/src/ui/theme.ts`（新增 `fonts`）
+- Test: `apps/mobile/src/ui/theme.test.ts`
+
+**Interfaces:**
+- Produces: `ui/theme.ts` 匯出 `fonts: { regular: string; medium: string; bold: string; brand: string }`，值由 `Platform.select` 依平台決定。Task 8 的所有文字都用它。
+
+- [ ] **Step 1: 安裝字型套件**
+
+在 `apps/mobile` 執行 `pnpm exec expo install @expo-google-fonts/noto-sans-tc @expo-google-fonts/dm-serif-display`。確認這四個檔案存在（`node_modules` 在 repo 根目錄，pnpm 用 hoisted）：
+- `node_modules/@expo-google-fonts/noto-sans-tc/400Regular/NotoSansTC_400Regular.ttf`
+- `node_modules/@expo-google-fonts/noto-sans-tc/500Medium/NotoSansTC_500Medium.ttf`
+- `node_modules/@expo-google-fonts/noto-sans-tc/700Bold/NotoSansTC_700Bold.ttf`
+- `node_modules/@expo-google-fonts/dm-serif-display/400Regular/DMSerifDisplay_400Regular.ttf`
+
+實際路徑或檔名不同時，以實際為準，並在報告寫明。
+
+- [ ] **Step 2: 寫失敗的測試（`ui/theme.test.ts` 新增兩個 `it`）**
+
+```ts
+it('embeds the four font files through the expo-font config plugin', () => {
+  // 讀 apps/mobile/app.json，找出 plugins 裡的 ["expo-font", { fonts }]
+  // 斷言 fonts 恰好是 Step 1 的四個檔案（相對於 apps/mobile 的路徑，例如 ../../node_modules/...），
+  // 且每個路徑以 apps/mobile 為基準 fs.existsSync 為 true
+});
+
+it('pins the font family names per platform', () => {
+  // Jest（jest-expo）預設 Platform.OS 是 ios
+  expect(fonts).toEqual({
+    regular: 'NotoSansTC-Regular',
+    medium: 'NotoSansTC-Medium',
+    bold: 'NotoSansTC-Bold',
+    brand: 'DMSerifDisplay-Regular',
+  });
+});
+```
+
+另外把既有的「不寫死色碼」檢查擴充成也檢查字型：除了 `ui/theme.ts` 和這個測試，`src` 底下（`api/gen/` 除外）不能出現 `fontFamily:` 後面直接接字串字面值（例如 `fontFamily: 'NotoSansTC-Bold'`）。測試名稱：`screens and components take fonts from ui/theme instead of hard-coding them`。
+
+- [ ] **Step 3: 執行測試確認失敗**
+
+Run: `pnpm --filter mobile test -- src/ui/theme.test.ts`
+Expected: 新增的兩個 `it` FAIL（`fonts` 未定義、app.json 沒有 expo-font plugin）。
+
+- [ ] **Step 4: 實作**
+
+- `app.json` 的 `plugins` 加 `["expo-font", { "fonts": [<Step 1 的四個路徑，相對於 apps/mobile>] }]`。
+- `ui/theme.ts` 匯出 `fonts`：iOS 用 PostScript 名稱（上面測試的值），Android 用檔名去掉副檔名（`NotoSansTC_400Regular`、`NotoSansTC_500Medium`、`NotoSansTC_700Bold`、`DMSerifDisplay_400Regular`）。
+- 這一步不改任何畫面。
+
+- [ ] **Step 5: 執行測試確認通過**
+
+Run: `pnpm --filter mobile test -- src/ui/theme.test.ts` 和 `pnpm --filter mobile typecheck`
+Expected: PASS
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add apps/mobile/package.json pnpm-lock.yaml apps/mobile/app.json apps/mobile/src/ui/theme.ts apps/mobile/src/ui/theme.test.ts
+git commit -m "Embed Noto Sans TC and DM Serif Display and add font tokens"
+```
+
+---
+
+### Task 8: 依畫布重做登入、註冊畫面與鍵盤處理
+
+**Files:**
+- Create: `apps/mobile/src/ui/Logo.tsx`（logo 圖形加「Morrow」字樣）
+- Create: `apps/mobile/src/ui/Logo.test.tsx`
+- Modify: `apps/mobile/src/features/auth/components/AuthForm.tsx`
+- Modify: `apps/mobile/src/features/auth/components/AuthForm.test.tsx`
+- Modify: `apps/mobile/src/app/(auth)/login.tsx`、`apps/mobile/src/app/(auth)/register.tsx`、`apps/mobile/src/app/(auth)/_layout.tsx`
+- Modify: `apps/mobile/src/app/index.tsx`（只把文字換成 `fonts` token）
+
+**Interfaces:**
+- Consumes: Task 7 的 `fonts`；既有的 `colors`。
+- Produces:
+  - `ui/Logo.tsx`：`export function Logo(): JSX.Element`。畫布的 logo：寬 32 的半圓（`colors.accent`）在上、粗 1.8 的圓角橫線（`colors.ink`）在下，用 View 畫，不新增 SVG 套件；右側間距 10，接「Morrow」字樣（`fonts.brand`、32/40、letterSpacing 0.5、`colors.ink`）。整體 `accessibilityRole="header"`、`accessibilityLabel="Morrow"`。
+  - `AuthForm` 的 props 改為：
+    ```ts
+    type Props = {
+      header?: ReactNode;          // 標題上方：登入頁放 <Logo />，註冊頁放返回鍵
+      title: string;
+      subtitle: string;
+      submitLabel: string;
+      pending: boolean;
+      error?: string;
+      passwordHint?: string;       // 密碼欄下方的提示（註冊頁用）
+      passwordAutoComplete?: 'current-password' | 'new-password';
+      onSubmit: (email: string, password: string) => void;
+      footer?: ReactNode;          // 送出按鈕下方的連結
+    };
+    ```
+
+畫面規格（取自畫布 M1、M2，單位 pt）：
+- 背景 `colors.ground`；上方內容 padding：左右 24，上方為安全區域 + 72（有 `header` 是 Logo 時）或安全區域 + 16（返回鍵）。
+- 標題：`fonts.bold`、28/38、`colors.ink`，和 header 間距 40（Logo）或 24（返回鍵）。副標：`fonts.regular`、15/22、`colors.muted`，和標題間距 8。
+- 表單和副標間距 32；兩個欄位之間 16；每個欄位是「標籤（`fonts.medium`、13/18、`colors.ink`）＋間距 6＋輸入框」。
+- 輸入框：高 48、圓角 12、左右 padding 14、`colors.surface` 背景、1pt 邊框 `colors.border`；有 `error` 時兩個輸入框邊框都用 `colors.error`。文字 `fonts.regular` 16、`colors.ink`。Email placeholder `you@example.com`；密碼欄沒有 placeholder。
+- `passwordHint`：密碼輸入框下方間距 6，`fonts.regular`、12/16、`colors.muted`。
+- 錯誤訊息：表單最後，`fonts.regular`、14/20、`colors.error`，`accessibilityRole="alert"`。
+- 底部區：左右 24、底部為安全區域 + 32，送出按鈕和 footer 間距 8。送出按鈕：高 52、圓角 26、`colors.accent`，文字 `fonts.bold` 16 `colors.onAccent`；pending 時 opacity 0.5。footer 連結：高 44、置中、`fonts.regular` 14、`colors.muted`。
+- 返回鍵：44×44，`accessibilityRole="button"`、`accessibilityLabel="返回登入"`，左邊 -10 讓圖形對齊內容；圖形是 `colors.ink` 的向左 chevron（用 View 畫）。
+
+行為：
+- 整個畫面包在 `KeyboardAvoidingView`（iOS `behavior="padding"`）裡，鍵盤彈出時底部區被推到鍵盤上方。
+- 點畫面空白處呼叫 `Keyboard.dismiss()`；輸入框、按鈕、連結照常可以點。
+- Email 欄 `returnKeyType="next"`，按下後焦點移到密碼欄（`submitBehavior="submit"` 或 `blurOnSubmit={false}`，以 SDK 58 的 TextInput 為準）；密碼欄 `returnKeyType="go"`，按下後送出（既有行為）。
+
+頁面：
+- `login.tsx`：`header={<Logo />}`、title「歡迎回來」、subtitle「用 email 登入，繼續看你收藏的風格。」、submitLabel「登入」、footer 是連到 `/register` 的「還沒有帳號？註冊」。
+- `register.tsx`：header 是返回鍵（`router.back()`；沒有上一頁時 `router.replace('/login')`）、title「建立帳號」、subtitle「註冊後就能按讚、收藏風格、追蹤喜歡的設計師。」、`passwordHint="8 到 128 個字元"`、`passwordAutoComplete="new-password"`、submitLabel「註冊」、footer 是連到 `/login` 的「已經有帳號？登入」。
+- `(auth)/_layout.tsx`：`unstable_settings` 的 `initialRouteName: 'login'` 改成 `anchor: 'login'`。
+- `index.tsx`：只把文字樣式加上 `fonts`（標題 `fonts.brand`，其他 `fonts.regular`），版面不變。
+
+- [ ] **Step 1: 寫失敗的測試**
+
+`AuthForm.test.tsx`：既有六個測試改用新 props（補 `subtitle`），保留原本的斷言；新增：
+- `shows the field labels`：`getByText('Email')`、`getByText('密碼')` 存在。
+- `shows the subtitle and the password hint`：傳 `passwordHint="8 到 128 個字元"`，兩段文字都存在。
+- `marks the error as an alert`：有 `error` 時 `getByRole('alert')` 的文字是錯誤訊息。
+- `moves focus to the password field when pressing next on the email field`：spy `TextInput.prototype.focus`（或密碼欄的 ref），對 Email 欄 `fireEvent(..., 'submitEditing')` 後，密碼欄的 focus 被呼叫一次，且 `onSubmit` 沒被呼叫。
+- `dismisses the keyboard when tapping outside the fields`：`jest.spyOn(Keyboard, 'dismiss')`，對空白區（給它 `testID="auth-form-background"`）`fireEvent.press` 後被呼叫。
+
+`Logo.test.tsx`：
+- `renders the Morrow wordmark with the brand font`：`getByText('Morrow')` 的 style 含 `fontFamily: fonts.brand`；`getByLabelText('Morrow')` 存在。
+
+- [ ] **Step 2: 執行測試確認失敗**
+
+Run: `pnpm --filter mobile test -- src/features/auth/components src/ui/Logo.test.tsx`
+Expected: 新增的測試 FAIL。
+
+- [ ] **Step 3: 實作 `ui/Logo.tsx`、`AuthForm.tsx`、三個 `(auth)` 頁面和 `index.tsx`**
+
+依上面的畫面規格和行為。
+
+- [ ] **Step 4: 執行測試確認通過**
+
+Run: `pnpm --filter mobile test` 和 `pnpm --filter mobile typecheck`
+Expected: 全部 PASS（包括 `ui/theme.test.ts` 的色碼和字型檢查）。
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add apps/mobile/src
+git commit -m "Rebuild login and register screens from the design canvas"
+```
+
+- [ ] **Step 6: 模擬器驗證（由協調者進行，不交給 implementer）**
+
+`make db-up`、`make migrate`、`make api`；`cd apps/mobile && pnpm exec expo run:ios`。用 Maestro 跑註冊 → 首頁 → 登出 → 登入錯誤密碼 → 登入 → 重開 App 仍登入；用 `xcrun simctl io booted screenshot` 截圖（Maestro 的截圖拍不到鍵盤），對照畫布 M1、M2，並確認：鍵盤彈出時送出按鈕在鍵盤上方、點空白處收起鍵盤、Email 按「下一個」跳到密碼欄、文字是 Noto Sans TC 而不是系統字型。驗證後還原 `expo prebuild` 改動的 `app.json`、`package.json`、`.gitignore`、`expo-env.d.ts`。
