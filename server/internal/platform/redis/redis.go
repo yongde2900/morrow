@@ -76,6 +76,21 @@ func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
 	return c.rdb.Incr(ctx, c.key(key)).Result()
 }
 
+// IncrWithTTL 把 key 加 1 並回傳新的值；key 還沒有過期時間時設為 ttl。
+// 兩個指令在同一個 MULTI 裡執行，不會留下「加了 1 卻沒有過期時間」的 key。
+func (c *Client) IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	var incr *goredis.IntCmd
+	_, err := c.rdb.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
+		incr = pipe.Incr(ctx, c.key(key))
+		pipe.ExpireNX(ctx, c.key(key), ttl)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return incr.Val(), nil
+}
+
 // Expire 設定 key 的過期時間。
 func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) error {
 	return c.rdb.Expire(ctx, c.key(key), ttl).Err()

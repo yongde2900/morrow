@@ -122,3 +122,44 @@ func TestDeleteByPrefixRefusesEmptyPrefix(t *testing.T) {
 		t.Fatal("DeleteByPrefix() with empty prefix error = nil, want refusal")
 	}
 }
+
+func TestIncrWithTTLSetsTTLOnlyWhenMissing(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if n, err := c.IncrWithTTL(ctx, "f", time.Minute); err != nil || n != 1 {
+		t.Fatalf("first IncrWithTTL() = %d, %v; want 1", n, err)
+	}
+	if err := c.Expire(ctx, "f", 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.IncrWithTTL(ctx, "f", time.Minute); err != nil || n != 2 {
+		t.Fatalf("second IncrWithTTL() = %d, %v; want 2", n, err)
+	}
+	ttl, err := c.TTL(ctx, "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl <= 0 || ttl > 10*time.Second {
+		t.Fatalf("TTL = %v, want the existing (0, 10s] kept", ttl)
+	}
+}
+
+func TestIncrWithTTLRepairsKeyWithoutTTL(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if _, err := c.Incr(ctx, "g"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.IncrWithTTL(ctx, "g", time.Minute); err != nil || n != 2 {
+		t.Fatalf("IncrWithTTL() = %d, %v; want 2", n, err)
+	}
+	ttl, err := c.TTL(ctx, "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl <= 0 || ttl > time.Minute {
+		t.Fatalf("TTL = %v, want (0, 1m]", ttl)
+	}
+}

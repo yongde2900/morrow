@@ -2,6 +2,10 @@ package auth
 
 import (
 	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/apperr"
 )
@@ -15,3 +19,21 @@ var (
 	ErrTooManyAttempts    = apperr.New("TOO_MANY_ATTEMPTS", http.StatusTooManyRequests, "登入失敗次數過多，請稍後再試")
 	ErrUnauthenticated    = apperr.New("UNAUTHENTICATED", http.StatusUnauthorized, "請先登入")
 )
+
+// User 是登入用的帳號。
+type User struct {
+	bun.BaseModel `bun:"table:users"`
+
+	ID              uuid.UUID  `bun:"id,pk,type:uuid"`
+	Email           string     `bun:"email,notnull"`
+	PasswordHash    string     `bun:"password_hash,notnull"`
+	EmailVerifiedAt *time.Time `bun:"email_verified_at"`
+	CreatedAt       time.Time  `bun:"created_at,notnull"`
+	UpdatedAt       time.Time  `bun:"updated_at,notnull"`
+}
+
+// AuthResult 是註冊或登入成功的結果：交給 App 的 token 和使用者。
+type AuthResult struct {
+	Token string
+	User  *User
+}
