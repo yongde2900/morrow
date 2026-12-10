@@ -24,5 +24,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 32, color: colors.ink },
   text: { fontSize: 16, color: colors.muted },
   button: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 24 },
-  buttonText: { color: colors.accent, fontSize: 16 },
+  buttonText: { color: colors.ink, fontSize: 16 },
 });

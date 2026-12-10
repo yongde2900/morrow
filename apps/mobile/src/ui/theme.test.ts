@@ -5,18 +5,19 @@ import { colors } from './theme';
 
 const srcRoot = path.join(__dirname, '..');
 
-// 走訪 src 底下的 .ts/.tsx，略過 ui/（色票的唯一來源）和 api/gen/（產生的程式碼）。
+const tokenFiles = [path.join('ui', 'theme.ts'), path.join('ui', 'theme.test.ts')];
+
+// 走訪 src 底下的 .ts/.tsx，略過色票本身（ui/theme.ts 和這個測試）和 api/gen/（產生的程式碼）；ui/ 的其他檔案一樣要檢查。
 const sourceFiles = (dir: string): string[] =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      const rel = path.relative(srcRoot, full);
-      return rel === 'ui' || rel === path.join('api', 'gen') ? [] : sourceFiles(full);
+      return path.relative(srcRoot, full) === path.join('api', 'gen') ? [] : sourceFiles(full);
     }
-    return /\.(ts|tsx)$/.test(entry.name) ? [full] : [];
+    return /\.(ts|tsx)$/.test(entry.name) && !tokenFiles.includes(path.relative(srcRoot, full)) ? [full] : [];
   });
 
-const hexLiteral = /['"`]#(?:[0-9a-fA-F]{3}){1,2}['"`]/;
+const hexLiteral = /['"`]#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})['"`]/;
 
 describe('design tokens', () => {
   it('screens and components take colors from ui/theme instead of hard-coding them', () => {
@@ -26,7 +27,7 @@ describe('design tokens', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('matches the palette in docs/tech-stack.md', () => {
+  it('pins the palette values (keep in sync with docs/tech-stack.md)', () => {
     expect(colors).toEqual({
       accent: '#D6336C',
       ink: '#2B1B24',
