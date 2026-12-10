@@ -20,10 +20,13 @@
 - `apps/mobile/src/api/gen/` 由規格產生，不是 App 的手寫變更，所以跟著改規格的 server PR 一起 commit。CI 的 `check-gen` 要求兩邊的產生程式碼都和規格一致，只 commit 其中一邊會失敗。
 - 文件（spec、plan、`CLAUDE.md`、`docs/tech-stack.md`）跟著所屬的那一端。
 - 根目錄設定（`Makefile`、`.github/workflows/`、`.env.example`、`package.json`、`pnpm-lock.yaml`）跟著它服務的那一端；同一個檔案兩端都要改時，各自在自己的 PR 裡改自己那部分。
+- 產生器的設定和版本（`apps/mobile/orval.config.ts`、orval 依賴與 `gen` script、server 的 `go generate` 設定）跟著 `make gen` 的產出，算 server 端。
+- 不屬於任何一端的變更（流程文件、`CLAUDE.md` 的流程與通用段落、`.gitignore`、`.nvmrc`、`pnpm-workspace.yaml` 等兩端共用的設定）可以單獨開一個 PR，也可以跟著任何一端的 PR，但不能讓一個 PR 同時含有兩端的變更。只改這類檔案的 PR，分支用 `docs/<主題>` 或 `chore/<主題>`。
+- server PR 必須讓 App 繼續通過 typecheck，所以規格只做向下相容的變更。需要改名或刪除時分三步：server PR 新增新的 → App PR 改用新的 → 下一個 server PR 刪除舊的。
 
 一個子功能同時需要兩端時，仍然算一輪，依序做兩個 PR：
 
-1. 共用一份設計文件；計畫分成「server」和「App」兩部分。
+1. 共用一份設計文件；計畫分成「server」和「App」兩部分。兩端共用的設計文件和計畫 commit 在第一個 PR（server PR）；App PR 可以更新計畫中 App 部分的內容（例如勾選步驟、修訂 App 的任務）。
 2. 先執行 server 部分：實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
 3. server PR 合併之後，才開始 App 部分：從更新後的 main 開 worktree，分支命名 `feat/<主題>-app`，再走一次實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
 
