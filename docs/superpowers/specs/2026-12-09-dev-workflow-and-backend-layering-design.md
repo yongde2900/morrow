@@ -30,6 +30,8 @@
 
 每一步的產出（spec、plan）都要 commit，而且全部 commit 在這輪的分支上，跟著 PR 合併；不直接 commit 到 main。（2026-12-09 修訂：原本 spec 和 plan 在 main 上 commit。）
 
+（2026-12-10 修訂：一個 PR 只能改 server 端或 App 端其中一邊，規則寫在根目錄 `CLAUDE.md` 的「開發流程」。）
+
 ### A.3 實作階段：用 Herdr agent 執行 subagent-driven-development
 
 **角色**
