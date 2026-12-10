@@ -14,14 +14,14 @@
 | 註冊 | 獨立的註冊 API，成功後直接登入 |
 | email 驗證、忘記密碼 | 不做。兩者都需要寄信，留到接寄信服務（Resend 或 SES）那一輪 |
 | session | 不透明 token，存在 Redis，30 天沒使用就失效，每次使用重新計算 |
-| 範圍 | 後端 + App 登入畫面。依「一個 PR 只改一端」拆成兩個 PR：server PR（本 PR）和 App PR（`feat/email-auth-app`） |
+| 範圍 | 後端 + App 登入畫面。依「一個 PR 只改一端」拆成兩個 PR：server PR（`feat/email-auth`，PR #3）和 App PR（`feat/email-auth-app`） |
 
 ### 拆分（2026-12-11 修訂）
 
 依 `CLAUDE.md`「一個 PR 只改一端」，這一輪拆成兩個 PR：
 
-- **server PR（`feat/email-auth`）**：§1 API、§2 後端、§4.1 後端測試，以及兩邊由 `make gen` 產生的程式碼。
-- **App PR（`feat/email-auth-app`）**：§3 App、§4.2 App 測試。server PR 合併後，從 main 開分支，帶入 `feat/email-auth-app-wip` 保存的 App 程式碼，並修正 server PR 審查時發現的 App 問題：
+- **server PR（`feat/email-auth`）**：§1 API、§2 後端、§4.1 後端測試，§5 文件更新，以及兩邊由 `make gen` 產生的程式碼。
+- **App PR（`feat/email-auth-app`）**：§3 App、§4.2 App 測試。server PR 合併後，從 main 開分支，帶入 `git diff main feat/email-auth-app-wip` 中 server 端以外的變更（包括 `apps/mobile/`（`src/api/gen/` 除外），以及 `Makefile`、`.github/workflows/ci.yml` 的 `pnpm --filter mobile test --ci`、`pnpm-workspace.yaml` 的 `@parcel/watcher: false`、`pnpm-lock.yaml`、`docs/tech-stack.md` 的色票表和 `ui/theme.ts` 註記。`feat/email-auth-app-wip` 只在本機，App PR 完成前不能刪除），並修正 server PR 審查時發現的 App 問題：
   - 登入、註冊畫面依畫布 M1、M2 重做；註冊後先進首頁，畫布上「註冊後接 00 歡迎與風格偏好」留到 2.2 風格偏好那一輪
   - 點空白處收起鍵盤；鍵盤彈出時不能蓋住按鈕（`KeyboardAvoidingView`）
   - Email 欄按「下一個」跳到密碼欄
@@ -177,6 +177,8 @@
 ---
 
 ## 5. 文件更新
+
+> 在 server PR（`feat/email-auth`，PR #3）完成。
 
 - `docs/tech-stack.md` 第 4 節：登入方式改為「email + 密碼（MVP 第一步），之後加 Apple、LINE」，並說明手機 OTP 目前不做。
 - `CLAUDE.md`：資料庫一節補上 Redis（`make db-up` 同時啟動 Redis、`REDIS_URL` / `TEST_REDIS_URL`、測試用 `redistest.New(t)`）。

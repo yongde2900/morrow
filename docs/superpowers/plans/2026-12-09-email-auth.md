@@ -21,9 +21,11 @@
 - App 的 token 只存在 `expo-secure-store`，不存 AsyncStorage 或 MMKV；畫面顯示的錯誤依 `code` 對應中文，不顯示後端的 `title`。
 - App 套件一律用 `npx expo install` 安裝（挑選和 SDK 58 相容的版本）；台灣時間 2026-12-10 08:00 以前執行 pnpm / npx expo install 時加上環境變數 `npm_config_minimum_release_age=0`（使用者同意的暫時做法，不寫進設定檔）。
 - commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
-- 所有指令在 worktree `/Users/jamie/open/morrow/.worktrees/email-auth` 內執行；開始前資料庫要在執行（`make db-up`）。
+- 所有指令在這輪的 worktree 內執行：server 部分在 `.worktrees/email-auth`，App 部分在 `.worktrees/email-auth-app`；開始前資料庫要在執行（`make db-up`）。
 
 ---
+
+## server 部分（Task 1–4）
 
 ### Task 1: Redis 基礎建設
 
@@ -2271,7 +2273,7 @@ git commit -m "Add auth API with bearer middleware and wire apisrv to Postgres a
 
 ## App 部分（Task 5–6）
 
-> 2026-12-11 修訂：依 `CLAUDE.md`「一個 PR 只改一端」，Task 5–6 移到 App PR（`feat/email-auth-app`），在 server PR 合併後進行。已完成的程式碼保存在本機分支 `feat/email-auth-app-wip`；App PR 另外要修正設計文件「拆分」一節列出的問題。
+> 2026-12-11 修訂：依 `CLAUDE.md`「一個 PR 只改一端」，Task 5–6 移到 App PR（`feat/email-auth-app`），在 server PR 合併後進行。已完成的程式碼保存在 `feat/email-auth-app-wip`；帶入的是 `git diff main feat/email-auth-app-wip` 中 server 端以外的變更，包括 `apps/mobile/`（`src/api/gen/` 除外），以及 `Makefile`、`.github/workflows/ci.yml` 的 `pnpm --filter mobile test --ci`、`pnpm-workspace.yaml` 的 `@parcel/watcher: false`、`pnpm-lock.yaml`、`docs/tech-stack.md` 的色票表和 `ui/theme.ts` 註記。`feat/email-auth-app-wip` 只在本機，App PR 完成前不能刪除。App PR 另外要修正設計文件「拆分」一節列出的問題。
 
 ### Task 5: App 的 token、fetcher 與測試環境
 
