@@ -8,6 +8,27 @@
 
 開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
 
+### 一個 PR 只改一端
+
+一個 PR 只能改 server 端或 App 端其中一邊。
+
+| 端 | 包含 |
+|---|---|
+| server | `server/`、`infra/`、`compose.yaml`、`api/openapi.yaml`，以及 `make gen` 產生的兩邊程式碼：`server/internal/api/gen/`、`apps/mobile/src/api/gen/` |
+| App | `apps/mobile/` 中 `src/api/gen/` 以外的部分 |
+
+- `apps/mobile/src/api/gen/` 由規格產生，不是 App 的手寫變更，所以跟著改規格的 server PR 一起 commit。CI 的 `check-gen` 要求兩邊的產生程式碼都和規格一致，只 commit 其中一邊會失敗。
+- 文件（spec、plan、`CLAUDE.md`、`docs/tech-stack.md`）跟著所屬的那一端。
+- 根目錄設定（`Makefile`、`.github/workflows/`、`.env.example`、`package.json`、`pnpm-lock.yaml`）跟著它服務的那一端；同一個檔案兩端都要改時，各自在自己的 PR 裡改自己那部分。
+
+一個子功能同時需要兩端時，仍然算一輪，依序做兩個 PR：
+
+1. 共用一份設計文件；計畫分成「server」和「App」兩部分。
+2. 先執行 server 部分：實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
+3. server PR 合併之後，才開始 App 部分：從更新後的 main 開 worktree，分支命名 `feat/<主題>-app`，再走一次實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
+
+只需要一端的子功能，照原本的流程做一個 PR。
+
 ## 後端分層（`server/internal/`）
 
 本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
