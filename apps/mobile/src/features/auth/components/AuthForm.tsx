@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { colors } from '@/ui/theme';
+
 type Props = {
   title: string;
   submitLabel: string;
@@ -64,11 +66,11 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer,
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', gap: 12, padding: 24, backgroundColor: '#FFF7F8' },
-  title: { fontSize: 28, color: '#2B1B24', marginBottom: 8 },
-  input: { borderWidth: 1, borderColor: '#EBD5DD', borderRadius: 8, padding: 12, fontSize: 16, backgroundColor: '#fff' },
-  error: { color: '#D6336C' },
-  button: { backgroundColor: '#D6336C', borderRadius: 8, padding: 14, alignItems: 'center' },
+  container: { flex: 1, justifyContent: 'center', gap: 12, padding: 24, backgroundColor: colors.ground },
+  title: { fontSize: 28, color: colors.ink, marginBottom: 8 },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 12, fontSize: 16, backgroundColor: colors.surface },
+  error: { color: colors.error },
+  button: { backgroundColor: colors.accent, borderRadius: 8, padding: 14, alignItems: 'center' },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#fff', fontSize: 16 },
+  buttonText: { color: colors.onAccent, fontSize: 16 },
 });
