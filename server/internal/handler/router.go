@@ -13,7 +13,7 @@ import (
 
 // NewRouter 組裝 API：路由、認證 middleware、錯誤轉換。
 func NewRouter(cfg Config, authSvc *auth.Service) (http.Handler, error) {
-	spec, err := gen.GetSwagger()
+	spec, err := gen.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("handler: load OpenAPI spec: %w", err)
 	}
