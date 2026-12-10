@@ -2684,11 +2684,15 @@ git commit -m "Add token storage, authenticated fetcher, and Jest to the mobile 
 
 ### Task 6: App 登入畫面與保護路由
 
+> 2026-12-10 修訂（使用者核准）：登出（不論原因）就清掉查詢快取；密碼欄位支援自動填入與鍵盤送出；測試改成 RNTL v14 的 async 寫法並設定 gcTime: 0 避免 Jest 不結束。
+
 **Files:**
 - Create: `apps/mobile/src/features/auth/hooks/useAuthActions.ts`
+- Create: `apps/mobile/src/features/auth/hooks/useClearQueryCacheOnSignOut.ts`
 - Create: `apps/mobile/src/features/auth/components/AuthForm.tsx`
 - Test: `apps/mobile/src/features/auth/components/AuthForm.test.tsx`
 - Test: `apps/mobile/src/features/auth/hooks/useAuthActions.test.tsx`
+- Test: `apps/mobile/src/features/auth/hooks/useClearQueryCacheOnSignOut.test.tsx`
 - Modify: `apps/mobile/src/app/_layout.tsx`（整份換成下方內容）
 - Create: `apps/mobile/src/app/(auth)/_layout.tsx`
 - Create: `apps/mobile/src/app/(auth)/login.tsx`
@@ -2714,31 +2718,51 @@ import { Text } from 'react-native';
 import { AuthForm } from './AuthForm';
 
 describe('AuthForm', () => {
-  it('submits the trimmed email and the password', () => {
+  it('submits the trimmed email and the password', async () => {
     const onSubmit = jest.fn();
-    render(<AuthForm title="登入" submitLabel="登入" pending={false} onSubmit={onSubmit} />);
+    await render(<AuthForm title="登入" submitLabel="登入" pending={false} onSubmit={onSubmit} />);
 
-    fireEvent.changeText(screen.getByLabelText('Email'), '  amy@example.com ');
-    fireEvent.changeText(screen.getByLabelText('密碼'), 'correct-horse');
-    fireEvent.press(screen.getByRole('button', { name: '登入' }));
+    await fireEvent.changeText(screen.getByLabelText('Email'), '  amy@example.com ');
+    await fireEvent.changeText(screen.getByLabelText('密碼'), 'correct-horse');
+    await fireEvent.press(screen.getByRole('button', { name: '登入' }));
 
     expect(onSubmit).toHaveBeenCalledWith('amy@example.com', 'correct-horse');
   });
 
-  it('shows the error message', () => {
-    render(<AuthForm title="登入" submitLabel="登入" pending={false} error="Email 或密碼不正確" onSubmit={jest.fn()} />);
-    expect(screen.getByText('Email 或密碼不正確')).toBeTruthy();
+  it('submits from the keyboard with the trimmed email and the password', async () => {
+    const onSubmit = jest.fn();
+    await render(<AuthForm title="登入" submitLabel="登入" pending={false} onSubmit={onSubmit} />);
+
+    await fireEvent.changeText(screen.getByLabelText('Email'), '  amy@example.com ');
+    await fireEvent.changeText(screen.getByLabelText('密碼'), 'correct-horse');
+    await fireEvent(screen.getByLabelText('密碼'), 'submitEditing');
+
+    expect(onSubmit).toHaveBeenCalledWith('amy@example.com', 'correct-horse');
   });
 
-  it('disables submit while pending', () => {
+  it('does not submit from the keyboard while pending', async () => {
     const onSubmit = jest.fn();
-    render(<AuthForm title="登入" submitLabel="登入" pending onSubmit={onSubmit} />);
-    fireEvent.press(screen.getByRole('button', { name: '登入' }));
+    await render(<AuthForm title="登入" submitLabel="登入" pending onSubmit={onSubmit} />);
+
+    await fireEvent(screen.getByLabelText('密碼'), 'submitEditing');
+
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('renders the footer', () => {
-    render(<AuthForm title="登入" submitLabel="登入" pending={false} onSubmit={jest.fn()} footer={<Text>還沒有帳號？</Text>} />);
+  it('shows the error message', async () => {
+    await render(<AuthForm title="登入" submitLabel="登入" pending={false} error="Email 或密碼不正確" onSubmit={jest.fn()} />);
+    expect(screen.getByText('Email 或密碼不正確')).toBeTruthy();
+  });
+
+  it('disables submit while pending', async () => {
+    const onSubmit = jest.fn();
+    await render(<AuthForm title="登入" submitLabel="登入" pending onSubmit={onSubmit} />);
+    await fireEvent.press(screen.getByRole('button', { name: '登入' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('renders the footer', async () => {
+    await render(<AuthForm title="登入" submitLabel="登入" pending={false} onSubmit={jest.fn()} footer={<Text>還沒有帳號？</Text>} />);
     expect(screen.getByText('還沒有帳號？')).toBeTruthy();
   });
 });
@@ -2759,12 +2783,13 @@ import type { ReactNode } from 'react';
 
 import { useAuthStore } from '../store';
 import { useSignIn, useSignOut } from './useAuthActions';
+import { useClearQueryCacheOnSignOut } from './useClearQueryCacheOnSignOut';
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } })}>{children}</QueryClientProvider>
 );
 
 describe('auth actions', () => {
@@ -2776,18 +2801,18 @@ describe('auth actions', () => {
     global.fetch = jest.fn().mockResolvedValue(
       json(200, { token: 'tok-9', user: { id: '1', email: 'amy@example.com', createdAt: '2026-12-09T00:00:00Z' } }),
     );
-    const { result } = renderHook(() => useSignIn(), { wrapper });
+    const { result } = await renderHook(() => useSignIn(), { wrapper });
 
-    act(() => result.current.mutate({ data: { email: 'amy@example.com', password: 'correct-horse' } }));
+    await act(async () => result.current.mutate({ data: { email: 'amy@example.com', password: 'correct-horse' } }));
 
     await waitFor(() => expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', token: 'tok-9' }));
   });
 
   it('useSignIn exposes the ApiError on failure and stays signed out', async () => {
     global.fetch = jest.fn().mockResolvedValue(json(401, { code: 'INVALID_CREDENTIALS', title: 'x', status: 401 }));
-    const { result } = renderHook(() => useSignIn(), { wrapper });
+    const { result } = await renderHook(() => useSignIn(), { wrapper });
 
-    act(() => result.current.mutate({ data: { email: 'amy@example.com', password: 'wrong' } }));
+    await act(async () => result.current.mutate({ data: { email: 'amy@example.com', password: 'wrong' } }));
 
     await waitFor(() => expect(result.current.error).toMatchObject({ code: 'INVALID_CREDENTIALS' }));
     expect(useAuthStore.getState().status).toBe('signedOut');
@@ -2796,11 +2821,62 @@ describe('auth actions', () => {
   it('useSignOut clears the token even when the server call fails', async () => {
     useAuthStore.setState({ status: 'signedIn', token: 'tok-1' });
     global.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
-    const { result } = renderHook(() => useSignOut(), { wrapper });
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 }, queries: { gcTime: Infinity } } });
+    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com' } });
+    const clientWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = await renderHook(
+      () => {
+        useClearQueryCacheOnSignOut();
+        return useSignOut();
+      },
+      { wrapper: clientWrapper },
+    );
 
-    act(() => result.current());
+    await act(async () => result.current());
 
     await waitFor(() => expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null }));
+    await waitFor(() => expect(client.getQueryData(['/v1/me'])).toBeUndefined());
+  });
+});
+```
+
+`apps/mobile/src/features/auth/hooks/useClearQueryCacheOnSignOut.test.tsx`：
+
+```tsx
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+  deleteItemAsync: jest.fn(async () => undefined),
+}));
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+
+import { useAuthStore } from '../store';
+import { useClearQueryCacheOnSignOut } from './useClearQueryCacheOnSignOut';
+
+describe('useClearQueryCacheOnSignOut', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ status: 'signedIn', token: 'tok-1' });
+  });
+
+  it('clears cached queries when the store signs out', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com' } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    await renderHook(() => useClearQueryCacheOnSignOut(), { wrapper });
+    expect(client.getQueryData(['/v1/me'])).toBeDefined();
+
+    await act(async () => {
+      await useAuthStore.getState().signOut();
+    });
+
+    expect(client.getQueryData(['/v1/me'])).toBeUndefined();
   });
 });
 ```
@@ -2813,8 +2889,6 @@ Expected: FAIL（`./AuthForm`、`./useAuthActions` 不存在）
 - [ ] **Step 3: 建立 `apps/mobile/src/features/auth/hooks/useAuthActions.ts`**
 
 ```ts
-import { useQueryClient } from '@tanstack/react-query';
-
 import { useGetMe, useLogin, useLogout, useRegister } from '@/api/gen/endpoints/auth/auth';
 import type { ApiError } from '@/api/fetcher';
 
@@ -2848,14 +2922,12 @@ export const useSignUp = () => {
   });
 };
 
-// useSignOut 通知後端登出；不論成功與否都清掉快取和本機的 token。
+// useSignOut 通知後端登出；不論成功與否都清掉本機的 token（查詢快取由 useClearQueryCacheOnSignOut 清）。
 export const useSignOut = () => {
-  const queryClient = useQueryClient();
   const signOut = useAuthStore((s) => s.signOut);
   const { mutate } = useLogout({
     mutation: {
       onSettled: async () => {
-        queryClient.clear();
         await signOut();
       },
     },
@@ -2867,6 +2939,27 @@ export const useSignOut = () => {
 export const useCurrentUser = () => {
   const { data, isLoading } = useGetMe();
   return { user: data?.status === 200 ? data.data : undefined, isLoading };
+};
+```
+
+`apps/mobile/src/features/auth/hooks/useClearQueryCacheOnSignOut.ts`（登出後清掉查詢快取，在 `_layout.tsx` 的 `RootNavigator` 呼叫）：
+
+```ts
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+
+import { useAuthStore } from '../store';
+
+// useClearQueryCacheOnSignOut 在登出後清掉查詢快取，不論是使用者按登出還是 token 失效被登出，
+// 避免下一個登入的帳號看到上一個帳號的資料。
+export const useClearQueryCacheOnSignOut = () => {
+  const queryClient = useQueryClient();
+  const status = useAuthStore((s) => s.status);
+  useEffect(() => {
+    if (status === 'signedOut') {
+      queryClient.clear();
+    }
+  }, [status, queryClient]);
 };
 ```
 
@@ -2883,12 +2976,19 @@ type Props = {
   error?: string;
   onSubmit: (email: string, password: string) => void;
   footer?: ReactNode;
+  passwordAutoComplete?: 'current-password' | 'new-password';
 };
 
 // AuthForm 是登入和註冊共用的表單，只負責畫面和輸入，不呼叫 API。
-export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer }: Props) {
+export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer, passwordAutoComplete = 'current-password' }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  const submit = () => {
+    if (!pending) {
+      onSubmit(email.trim(), password);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -2899,6 +2999,8 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer 
         placeholder="Email"
         autoCapitalize="none"
         autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
@@ -2908,8 +3010,12 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer 
         style={styles.input}
         placeholder="密碼（8 到 128 個字元）"
         secureTextEntry
+        autoComplete={passwordAutoComplete}
+        textContentType={passwordAutoComplete === 'new-password' ? 'newPassword' : 'password'}
+        returnKeyType="go"
         value={password}
         onChangeText={setPassword}
+        onSubmitEditing={submit}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable
@@ -2917,7 +3023,7 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer 
         accessibilityState={{ disabled: pending }}
         disabled={pending}
         style={[styles.button, pending && styles.buttonDisabled]}
-        onPress={() => onSubmit(email.trim(), password)}>
+        onPress={submit}>
         <Text style={styles.buttonText}>{submitLabel}</Text>
       </Pressable>
       {footer}
@@ -2950,11 +3056,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 
+import { useClearQueryCacheOnSignOut } from '@/features/auth/hooks/useClearQueryCacheOnSignOut';
 import { useAuthStore } from '@/features/auth/store';
 
 const queryClient = new QueryClient();
 
 function RootNavigator() {
+  useClearQueryCacheOnSignOut();
   const status = useAuthStore((s) => s.status);
   const hydrate = useAuthStore((s) => s.hydrate);
 
@@ -3046,6 +3154,7 @@ export default function RegisterScreen() {
     <AuthForm
       title="建立帳號"
       submitLabel="註冊"
+      passwordAutoComplete="new-password"
       pending={signUp.isPending}
       error={signUp.error ? authErrorMessage(signUp.error) : undefined}
       onSubmit={(email, password) => signUp.mutate({ data: { email, password } })}

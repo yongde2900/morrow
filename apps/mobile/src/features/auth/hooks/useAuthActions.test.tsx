@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 
 import { useAuthStore } from '../store';
 import { useSignIn, useSignOut } from './useAuthActions';
+import { useClearQueryCacheOnSignOut } from './useClearQueryCacheOnSignOut';
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -47,10 +48,22 @@ describe('auth actions', () => {
   it('useSignOut clears the token even when the server call fails', async () => {
     useAuthStore.setState({ status: 'signedIn', token: 'tok-1' });
     global.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
-    const { result } = await renderHook(() => useSignOut(), { wrapper });
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 }, queries: { gcTime: Infinity } } });
+    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com' } });
+    const clientWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = await renderHook(
+      () => {
+        useClearQueryCacheOnSignOut();
+        return useSignOut();
+      },
+      { wrapper: clientWrapper },
+    );
 
     await act(async () => result.current());
 
     await waitFor(() => expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null }));
+    await waitFor(() => expect(client.getQueryData(['/v1/me'])).toBeUndefined());
   });
 });

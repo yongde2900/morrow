@@ -8,12 +8,19 @@ type Props = {
   error?: string;
   onSubmit: (email: string, password: string) => void;
   footer?: ReactNode;
+  passwordAutoComplete?: 'current-password' | 'new-password';
 };
 
 // AuthForm 是登入和註冊共用的表單，只負責畫面和輸入，不呼叫 API。
-export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer }: Props) {
+export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer, passwordAutoComplete = 'current-password' }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  const submit = () => {
+    if (!pending) {
+      onSubmit(email.trim(), password);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -24,6 +31,8 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer 
         placeholder="Email"
         autoCapitalize="none"
         autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
@@ -33,8 +42,12 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer 
         style={styles.input}
         placeholder="密碼（8 到 128 個字元）"
         secureTextEntry
+        autoComplete={passwordAutoComplete}
+        textContentType={passwordAutoComplete === 'new-password' ? 'newPassword' : 'password'}
+        returnKeyType="go"
         value={password}
         onChangeText={setPassword}
+        onSubmitEditing={submit}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable
@@ -42,7 +55,7 @@ export function AuthForm({ title, submitLabel, pending, error, onSubmit, footer 
         accessibilityState={{ disabled: pending }}
         disabled={pending}
         style={[styles.button, pending && styles.buttonDisabled]}
-        onPress={() => onSubmit(email.trim(), password)}>
+        onPress={submit}>
         <Text style={styles.buttonText}>{submitLabel}</Text>
       </Pressable>
       {footer}

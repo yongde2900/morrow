@@ -1,5 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
-
 import { useGetMe, useLogin, useLogout, useRegister } from '@/api/gen/endpoints/auth/auth';
 import type { ApiError } from '@/api/fetcher';
 
@@ -33,14 +31,12 @@ export const useSignUp = () => {
   });
 };
 
-// useSignOut 通知後端登出；不論成功與否都清掉快取和本機的 token。
+// useSignOut 通知後端登出；不論成功與否都清掉本機的 token（查詢快取由 useClearQueryCacheOnSignOut 清）。
 export const useSignOut = () => {
-  const queryClient = useQueryClient();
   const signOut = useAuthStore((s) => s.signOut);
   const { mutate } = useLogout({
     mutation: {
       onSettled: async () => {
-        queryClient.clear();
         await signOut();
       },
     },

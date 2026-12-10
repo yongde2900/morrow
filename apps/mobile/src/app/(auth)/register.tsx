@@ -11,6 +11,7 @@ export default function RegisterScreen() {
     <AuthForm
       title="建立帳號"
       submitLabel="註冊"
+      passwordAutoComplete="new-password"
       pending={signUp.isPending}
       error={signUp.error ? authErrorMessage(signUp.error) : undefined}
       onSubmit={(email, password) => signUp.mutate({ data: { email, password } })}
