@@ -39,7 +39,7 @@ func (h *Handler) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 }
 
 func toUser(u *auth.User) gen.User {
-	return gen.User{Id: u.ID.String(), Email: u.Email, CreatedAt: u.CreatedAt}
+	return gen.User{Id: u.ID.String(), Email: u.Email, CreatedAt: u.CreatedAt.UTC()}
 }
 
 func toAuthResult(res *auth.AuthResult) gen.AuthResult {

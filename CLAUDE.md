@@ -75,7 +75,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
 - 本機資料庫：`make db-up` 啟動 Postgres 18（含 PostGIS、pgvector）和 Redis，`make db-down` 停止。
 - Redis：程式用 `REDIS_URL`，測試用 `TEST_REDIS_URL`（預設都是 `redis://localhost:6379/0`），換 port 改 `MORROW_REDIS_PORT`。需要 Redis 的測試用 `redistest.New(t)`，每個測試有自己的 key 前綴，測完自動清掉。
-- 連線設定：`make` 會讀根目錄的 `.env`；本機要換 port 只改 `MORROW_DB_PORT`。`make migrate` 用 `DATABASE_URL`，測試用 `TEST_DATABASE_URL`，兩者預設都跟著這個 port。不透過 make、直接執行 `go test` 時，`TEST_DATABASE_URL` 預設是 `localhost:5432`。
+- 連線設定：`make` 會讀根目錄的 `.env`；本機要換 Postgres 的 port 改 `MORROW_DB_PORT`（Redis 見上一項）。`make migrate` 用 `DATABASE_URL`，測試用 `TEST_DATABASE_URL`，兩者預設都跟著這個 port。不透過 make、直接執行 `go test` 時，`TEST_DATABASE_URL` 預設是 `localhost:5432`。
 - migration 放在 `server/db/migrations/`，用 `make migrate-create name=<名稱>` 建立，`make migrate` 套用。
 - migration 一律是成對的 `.tx.up.sql` / `.tx.down.sql`，在交易裡執行；只有不能在交易裡執行的語句（例如 `CREATE INDEX CONCURRENTLY`）才用 `.up.sql` / `.down.sql`。
 - 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。

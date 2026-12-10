@@ -1,7 +1,8 @@
 # Email 帳號登入設計
 
 > 日期：2026-12-09
-> 狀態：待審閱
+> 狀態：已實作（2026-12-10）
+> 修訂：登入計數改為先計數再比對（原子 IncrWithTTL）；受保護 operation 由內嵌規格判斷；secure-store 失敗不得卡住狀態；任何登出都清除查詢快取。細節見 plan 的修訂註記。
 
 開發順序 2.1「認證與帳號」的第一輪：使用者帳號、email + 密碼的註冊／登入／登出、Redis session、API 認證 middleware，以及 App 的登入畫面。
 
@@ -75,8 +76,8 @@
 
 **防暴力破解**
 
-- Redis key `login_fail:<email>`，每次登入失敗 `INCR`，第一次設 TTL 15 分鐘。
-- 登入前先檢查：計數已達 5 → 直接回 `TOO_MANY_ATTEMPTS`，不比對密碼。
+- Redis key `login_fail:<email>`。每次登入嘗試都**先計數再比對**：用 `IncrWithTTL`（同一個 MULTI 裡 `INCR` + `EXPIRE NX`，15 分鐘視窗從第一次嘗試開始）。
+- 計數超過 5 → 直接回 `TOO_MANY_ATTEMPTS`，不比對密碼。先計數才能擋住並行請求；不要改回「先檢查、失敗才加 1」。
 - 登入成功時刪除這個 key。
 
 ### 2.2 Session
@@ -89,9 +90,9 @@
 ### 2.3 認證 middleware
 
 - 位置：`server/internal/handler/`（只有 handler 認得 `api/gen`）。
-- 只處理規格上有 `bearerAuth` 的 operation（依 oapi-codegen 在 context 放入的 security scopes 判斷）。
+- 只處理規格上有 `bearerAuth` 的 operation（啟動時從內嵌的 OpenAPI 規格（`gen.GetSpec()`）找出標示 `bearerAuth` 的 operation；oapi-codegen v2.9 預設不在 context 放 security scopes）。
 - 取出 `Authorization: Bearer <token>`，交給 `auth.Service` 驗證；成功就把 user id 放進 context，失敗回 401 `UNAUTHENTICATED`。
-- handler 從 context 取 user id 的方式由 `auth` 提供（例如 `auth.UserIDFrom(ctx)`），middleware 用 `auth.WithUserID(ctx, id)` 放入。
+- handler 從 context 取 user id 的方式由 `auth` 提供（例如 `auth.UserIDFrom(ctx)`），middleware 用 `auth.WithSession(ctx, userID, token)` 放入（登出需要 token）。
 
 ### 2.4 錯誤（`server/internal/apperr/`）
 
@@ -170,3 +171,4 @@
 - 顧客／設計師身分、設計師申請
 - 刪除帳號
 - 「登出所有裝置」
+- 上線前必須補上（目前只在本機使用）：register / login 的流量限制（register 回 `EMAIL_TAKEN` 等於可以查詢 email 是否存在）、request body 大小上限、`http.Server` 的逾時與 graceful shutdown、argon2 的同時執行數上限（每次 64 MiB）。

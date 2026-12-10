@@ -6,9 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/auth"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
@@ -101,6 +103,9 @@ func TestRegisterMeLogoutFlow(t *testing.T) {
 	if me.status != http.StatusOK || me.body["id"] != user["id"] {
 		t.Fatalf("me: %d %v", me.status, me.body)
 	}
+	if createdAt, _ := me.body["createdAt"].(string); !strings.HasSuffix(createdAt, "Z") {
+		t.Fatalf("me createdAt = %q, want RFC 3339 UTC (Z suffix)", createdAt)
+	}
 
 	out := call(t, srv, http.MethodPost, "/v1/auth/logout", "Bearer "+token, "")
 	if out.status != http.StatusNoContent {
@@ -141,4 +146,48 @@ func TestAuthErrorsAreProblems(t *testing.T) {
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"bob@example.com","password":"short"}`), http.StatusUnprocessableEntity, "WEAK_PASSWORD")
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":"amy@example.com","password":"wrong-horse"}`), http.StatusUnauthorized, "INVALID_CREDENTIALS")
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":`), http.StatusBadRequest, "BAD_REQUEST")
+}
+
+// 依規格逐一檢查：所有標示 bearerAuth 的 operation，沒帶 token 都必須回 401。
+// 之後新增的 endpoint 只要在規格上標示 bearerAuth，就會自動被這個測試涵蓋。
+func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
+	spec, err := gen.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	pathParam := regexp.MustCompile(`\{[^}]+\}`)
+
+	checked := 0
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			reqs := spec.Security
+			if op.Security != nil {
+				reqs = *op.Security
+			}
+			protected := false
+			for _, req := range reqs {
+				if _, ok := req["bearerAuth"]; ok {
+					protected = true
+				}
+			}
+			if !protected {
+				continue
+			}
+			checked++
+			// 路徑參數用合法的 UUID 填入；有 body 的方法送 {}，避免在認證之前就因為格式錯誤回 400。
+			url := pathParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000000")
+			body := ""
+			if method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch {
+				body = "{}"
+			}
+			got := call(t, srv, method, url, "", body)
+			if got.status != http.StatusUnauthorized || got.body["code"] != "UNAUTHENTICATED" {
+				t.Errorf("%s %s without token = %d %v, want 401 UNAUTHENTICATED", method, path, got.status, got.body)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no bearerAuth operations found in the spec")
+	}
 }
