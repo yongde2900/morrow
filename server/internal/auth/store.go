@@ -33,7 +33,10 @@ func (s *store) getUserByEmail(ctx context.Context, email string) (*User, error)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errUserNotFound
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 func (s *store) getUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
@@ -42,5 +45,8 @@ func (s *store) getUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errUserNotFound
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }

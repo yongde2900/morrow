@@ -4,7 +4,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 
 const (
 	maxLoginFailures = 5
+	maxEmailLength   = 254
 	loginFailWindow  = 15 * time.Minute
 )
 
@@ -56,24 +56,27 @@ func (s *Service) Register(ctx context.Context, email, password string) (*AuthRe
 	return s.newAuthResult(ctx, u)
 }
 
-// Login 驗證 email 和密碼。email 不存在和密碼錯誤都回傳 ErrInvalidCredentials；
-// 15 分鐘內失敗 5 次後回傳 ErrTooManyAttempts，不再比對密碼。
+// Login 驗證 email 和密碼。email 不存在和密碼錯誤都回傳 ErrInvalidCredentials。
+// 每次嘗試先計數再比對，所以並行的請求也無法超過 15 分鐘 5 次的上限；超過時回傳 ErrTooManyAttempts，不再比對密碼。
 func (s *Service) Login(ctx context.Context, email, password string) (*AuthResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) > maxEmailLength {
+		return nil, ErrInvalidCredentials
+	}
 	key := loginFailKey(email)
 
-	failures, err := s.loginFailures(ctx, key)
+	attempts, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow)
 	if err != nil {
 		return nil, err
 	}
-	if failures >= maxLoginFailures {
+	if attempts > maxLoginFailures {
 		return nil, ErrTooManyAttempts
 	}
 
 	u, err := s.store.getUserByEmail(ctx, email)
 	if errors.Is(err, errUserNotFound) {
 		_, _ = verifyPassword(password, dummyHash())
-		return nil, s.recordLoginFailure(ctx, key)
+		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
@@ -83,7 +86,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 		return nil, err
 	}
 	if !ok {
-		return nil, s.recordLoginFailure(ctx, key)
+		return nil, ErrInvalidCredentials
 	}
 	if err := s.redis.Del(ctx, key); err != nil {
 		return nil, err
@@ -114,24 +117,4 @@ func (s *Service) newAuthResult(ctx context.Context, u *User) (*AuthResult, erro
 
 func loginFailKey(email string) string {
 	return "login_fail:" + email
-}
-
-func (s *Service) loginFailures(ctx context.Context, key string) (int64, error) {
-	v, err := s.redis.Get(ctx, key)
-	if errors.Is(err, redis.ErrNil) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return strconv.ParseInt(v, 10, 64)
-}
-
-// recordLoginFailure 記一次失敗；第一次失敗時開始 15 分鐘的計數視窗（原子操作，計數一定會過期）。
-// 正常情況回傳 ErrInvalidCredentials。
-func (s *Service) recordLoginFailure(ctx context.Context, key string) error {
-	if _, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow); err != nil {
-		return err
-	}
-	return ErrInvalidCredentials
 }

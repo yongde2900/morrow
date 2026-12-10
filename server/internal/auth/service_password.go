@@ -20,6 +20,8 @@ const (
 	argonThreads = 4
 	argonKeyLen  = 32
 	argonSaltLen = 16
+
+	maxArgonMemory = 1024 * 1024 // KiB（1 GiB），超過視為雜湊損壞
 )
 
 var errMalformedHash = errors.New("auth: malformed password hash")
@@ -36,7 +38,7 @@ var dummyHash = sync.OnceValue(func() string {
 // normalizeEmail 去掉前後空白並轉小寫，再檢查格式。
 func normalizeEmail(raw string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(raw))
-	if email == "" || len(email) > 254 {
+	if email == "" || len(email) > maxEmailLength {
 		return "", ErrInvalidEmail
 	}
 	addr, err := mail.ParseAddress(email)
@@ -79,6 +81,9 @@ func verifyPassword(password, encoded string) (bool, error) {
 	var memory, time uint32
 	var threads uint8
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &time, &threads); err != nil {
+		return false, errMalformedHash
+	}
+	if memory < 1 || memory > maxArgonMemory || time < 1 || threads < 1 {
 		return false, errMalformedHash
 	}
 	b64 := base64.RawStdEncoding

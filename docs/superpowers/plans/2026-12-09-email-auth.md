@@ -823,6 +823,7 @@ git commit -m "Add apperr and Redis-backed sessions to the auth domain"
 - Test: `server/internal/platform/redis/redis_test.go`（新增兩個測試）
 
 > 2026-12-10 修訂（使用者核准）：登入失敗計數改用原子的 `IncrWithTTL`（MULTI: INCR + EXPIRE NX），避免 INCR 和 EXPIRE 之間程序中斷，留下沒有期限的計數而永久鎖住帳號。
+> 2026-12-10 修訂（使用者核准）：Login 改成先計數再比對（並行請求也不能超過上限）；verifyPassword 拒絕異常的 argon2 參數；store 出錯時只回傳錯誤；Login 的 email 最長 254。
 
 **Interfaces:**
 - Consumes: Task 2 的 `Service`、`createSession`、`UserIDFrom`、錯誤變數
@@ -972,7 +973,11 @@ func TestVerifyPassword(t *testing.T) {
 }
 
 func TestVerifyPasswordRejectsMalformedHash(t *testing.T) {
-	for _, hash := range []string{"", "plain", "$argon2i$v=19$m=65536,t=1,p=4$a$b", "$argon2id$v=19$m=x$a$b"} {
+	for _, hash := range []string{"", "plain", "$argon2i$v=19$m=65536,t=1,p=4$a$b", "$argon2id$v=19$m=x$a$b",
+		"$argon2id$v=19$m=65536,t=0,p=4$YWFhYWFhYWFhYWFhYWFhYQ$YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI",
+		"$argon2id$v=19$m=65536,t=1,p=0$YWFhYWFhYWFhYWFhYWFhYQ$YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI",
+		"$argon2id$v=19$m=4194304,t=1,p=4$YWFhYWFhYWFhYWFhYWFhYQ$YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI",
+	} {
 		if _, err := verifyPassword("x", hash); err == nil {
 			t.Fatalf("verifyPassword(%q) error = nil, want error", hash)
 		}
@@ -989,6 +994,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
@@ -1160,6 +1167,53 @@ func TestMeWithoutSessionOrUserIsUnauthenticated(t *testing.T) {
 		t.Fatalf("Me() for missing user error = %v, want ErrUnauthenticated", err)
 	}
 }
+
+func TestConcurrentLoginsCannotExceedLimit(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+		t.Fatal(err)
+	}
+
+	const attempts = 20
+	var wg sync.WaitGroup
+	var invalid, tooMany atomic.Int32
+	unexpected := make(chan error, attempts)
+	for range attempts {
+		wg.Go(func() {
+			_, err := s.Login(ctx, "amy@example.com", "wrong-horse")
+			switch {
+			case errors.Is(err, ErrInvalidCredentials):
+				invalid.Add(1)
+			case errors.Is(err, ErrTooManyAttempts):
+				tooMany.Add(1)
+			default:
+				unexpected <- err
+			}
+		})
+	}
+	wg.Wait()
+	close(unexpected)
+	for err := range unexpected {
+		t.Fatalf("unexpected Login() error: %v", err)
+	}
+	if invalid.Load() != maxLoginFailures || tooMany.Load() != attempts-maxLoginFailures {
+		t.Fatalf("invalid = %d, tooMany = %d; want %d and %d", invalid.Load(), tooMany.Load(), maxLoginFailures, attempts-maxLoginFailures)
+	}
+}
+
+func TestLoginRejectsOverlongEmailWithoutCounting(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	email := strings.Repeat("a", 250) + "@x.co"
+
+	if _, err := s.Login(ctx, email, "whatever-pass"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("Login() error = %v, want ErrInvalidCredentials", err)
+	}
+	if _, err := s.redis.Get(ctx, loginFailKey(email)); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("failure counter for overlong email: err = %v, want ErrNil (nothing written)", err)
+	}
+}
 ```
 
 - [ ] **Step 3: 執行測試，確認失敗**
@@ -1216,6 +1270,8 @@ const (
 	argonThreads = 4
 	argonKeyLen  = 32
 	argonSaltLen = 16
+
+	maxArgonMemory = 1024 * 1024 // KiB（1 GiB），超過視為雜湊損壞
 )
 
 var errMalformedHash = errors.New("auth: malformed password hash")
@@ -1232,7 +1288,7 @@ var dummyHash = sync.OnceValue(func() string {
 // normalizeEmail 去掉前後空白並轉小寫，再檢查格式。
 func normalizeEmail(raw string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(raw))
-	if email == "" || len(email) > 254 {
+	if email == "" || len(email) > maxEmailLength {
 		return "", ErrInvalidEmail
 	}
 	addr, err := mail.ParseAddress(email)
@@ -1275,6 +1331,9 @@ func verifyPassword(password, encoded string) (bool, error) {
 	var memory, time uint32
 	var threads uint8
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &time, &threads); err != nil {
+		return false, errMalformedHash
+	}
+	if memory < 1 || memory > maxArgonMemory || time < 1 || threads < 1 {
 		return false, errMalformedHash
 	}
 	b64 := base64.RawStdEncoding
@@ -1329,7 +1388,10 @@ func (s *store) getUserByEmail(ctx context.Context, email string) (*User, error)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errUserNotFound
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 func (s *store) getUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
@@ -1338,7 +1400,10 @@ func (s *store) getUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errUserNotFound
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 ```
 
@@ -1353,7 +1418,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -1365,6 +1429,7 @@ import (
 
 const (
 	maxLoginFailures = 5
+	maxEmailLength   = 254
 	loginFailWindow  = 15 * time.Minute
 )
 
@@ -1405,24 +1470,27 @@ func (s *Service) Register(ctx context.Context, email, password string) (*AuthRe
 	return s.newAuthResult(ctx, u)
 }
 
-// Login 驗證 email 和密碼。email 不存在和密碼錯誤都回傳 ErrInvalidCredentials；
-// 15 分鐘內失敗 5 次後回傳 ErrTooManyAttempts，不再比對密碼。
+// Login 驗證 email 和密碼。email 不存在和密碼錯誤都回傳 ErrInvalidCredentials。
+// 每次嘗試先計數再比對，所以並行的請求也無法超過 15 分鐘 5 次的上限；超過時回傳 ErrTooManyAttempts，不再比對密碼。
 func (s *Service) Login(ctx context.Context, email, password string) (*AuthResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) > maxEmailLength {
+		return nil, ErrInvalidCredentials
+	}
 	key := loginFailKey(email)
 
-	failures, err := s.loginFailures(ctx, key)
+	attempts, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow)
 	if err != nil {
 		return nil, err
 	}
-	if failures >= maxLoginFailures {
+	if attempts > maxLoginFailures {
 		return nil, ErrTooManyAttempts
 	}
 
 	u, err := s.store.getUserByEmail(ctx, email)
 	if errors.Is(err, errUserNotFound) {
 		_, _ = verifyPassword(password, dummyHash())
-		return nil, s.recordLoginFailure(ctx, key)
+		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
@@ -1432,7 +1500,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 		return nil, err
 	}
 	if !ok {
-		return nil, s.recordLoginFailure(ctx, key)
+		return nil, ErrInvalidCredentials
 	}
 	if err := s.redis.Del(ctx, key); err != nil {
 		return nil, err
@@ -1463,26 +1531,6 @@ func (s *Service) newAuthResult(ctx context.Context, u *User) (*AuthResult, erro
 
 func loginFailKey(email string) string {
 	return "login_fail:" + email
-}
-
-func (s *Service) loginFailures(ctx context.Context, key string) (int64, error) {
-	v, err := s.redis.Get(ctx, key)
-	if errors.Is(err, redis.ErrNil) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return strconv.ParseInt(v, 10, 64)
-}
-
-// recordLoginFailure 記一次失敗；第一次失敗時開始 15 分鐘的計數視窗（原子操作，計數一定會過期）。
-// 正常情況回傳 ErrInvalidCredentials。
-func (s *Service) recordLoginFailure(ctx context.Context, key string) error {
-	if _, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow); err != nil {
-		return err
-	}
-	return ErrInvalidCredentials
 }
 ```
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
@@ -173,5 +175,52 @@ func TestMeWithoutSessionOrUserIsUnauthenticated(t *testing.T) {
 	ghost[15] ^= 0xff
 	if _, err := s.Me(WithSession(context.Background(), ghost, "t")); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("Me() for missing user error = %v, want ErrUnauthenticated", err)
+	}
+}
+
+func TestConcurrentLoginsCannotExceedLimit(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+		t.Fatal(err)
+	}
+
+	const attempts = 20
+	var wg sync.WaitGroup
+	var invalid, tooMany atomic.Int32
+	unexpected := make(chan error, attempts)
+	for range attempts {
+		wg.Go(func() {
+			_, err := s.Login(ctx, "amy@example.com", "wrong-horse")
+			switch {
+			case errors.Is(err, ErrInvalidCredentials):
+				invalid.Add(1)
+			case errors.Is(err, ErrTooManyAttempts):
+				tooMany.Add(1)
+			default:
+				unexpected <- err
+			}
+		})
+	}
+	wg.Wait()
+	close(unexpected)
+	for err := range unexpected {
+		t.Fatalf("unexpected Login() error: %v", err)
+	}
+	if invalid.Load() != maxLoginFailures || tooMany.Load() != attempts-maxLoginFailures {
+		t.Fatalf("invalid = %d, tooMany = %d; want %d and %d", invalid.Load(), tooMany.Load(), maxLoginFailures, attempts-maxLoginFailures)
+	}
+}
+
+func TestLoginRejectsOverlongEmailWithoutCounting(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	email := strings.Repeat("a", 250) + "@x.co"
+
+	if _, err := s.Login(ctx, email, "whatever-pass"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("Login() error = %v, want ErrInvalidCredentials", err)
+	}
+	if _, err := s.redis.Get(ctx, loginFailKey(email)); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("failure counter for overlong email: err = %v, want ErrNil (nothing written)", err)
 	}
 }

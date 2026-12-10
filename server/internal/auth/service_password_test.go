@@ -37,7 +37,11 @@ func TestVerifyPassword(t *testing.T) {
 }
 
 func TestVerifyPasswordRejectsMalformedHash(t *testing.T) {
-	for _, hash := range []string{"", "plain", "$argon2i$v=19$m=65536,t=1,p=4$a$b", "$argon2id$v=19$m=x$a$b"} {
+	for _, hash := range []string{"", "plain", "$argon2i$v=19$m=65536,t=1,p=4$a$b", "$argon2id$v=19$m=x$a$b",
+		"$argon2id$v=19$m=65536,t=0,p=4$YWFhYWFhYWFhYWFhYWFhYQ$YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI",
+		"$argon2id$v=19$m=65536,t=1,p=0$YWFhYWFhYWFhYWFhYWFhYQ$YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI",
+		"$argon2id$v=19$m=4194304,t=1,p=4$YWFhYWFhYWFhYWFhYWFhYQ$YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI",
+	} {
 		if _, err := verifyPassword("x", hash); err == nil {
 			t.Fatalf("verifyPassword(%q) error = nil, want error", hash)
 		}
