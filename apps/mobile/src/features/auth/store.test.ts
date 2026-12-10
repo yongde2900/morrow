@@ -10,6 +10,8 @@ jest.mock('expo-secure-store', () => ({
   }),
 }));
 
+import * as SecureStore from 'expo-secure-store';
+
 import { fetcher } from '@/api/fetcher';
 
 import { useAuthStore } from './store';
@@ -39,6 +41,19 @@ describe('auth store', () => {
     await useAuthStore.getState().signOut();
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
     expect(mockSecureStore.size).toBe(0);
+  });
+
+  it('treats an unreadable secure-store as signed out', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('could not decrypt'));
+    await useAuthStore.getState().hydrate();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
+  });
+
+  it('signs out even when deleting the token fails', async () => {
+    await useAuthStore.getState().signIn('tok-1');
+    jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keychain locked'));
+    await useAuthStore.getState().signOut();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
   });
 
   it('feeds its token to the fetcher and signs out on UNAUTHENTICATED', async () => {

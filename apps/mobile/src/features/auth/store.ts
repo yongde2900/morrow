@@ -18,7 +18,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   status: 'loading',
   token: null,
   hydrate: async () => {
-    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    let token: string | null = null;
+    try {
+      token = await SecureStore.getItemAsync(TOKEN_KEY);
+    } catch {
+      // 讀不到（例如重新安裝後 keystore 無法解密）就當成未登入，不能卡在 loading。
+    }
     set({ token, status: token ? 'signedIn' : 'signedOut' });
   },
   signIn: async (token) => {
@@ -26,8 +31,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ token, status: 'signedIn' });
   },
   signOut: async () => {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    // 先更新狀態：就算刪除 secure-store 失敗，也不能停在帶著失效 token 的登入狀態。
     set({ token: null, status: 'signedOut' });
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
   },
 }));
 

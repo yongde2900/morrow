@@ -68,6 +68,16 @@ describe('fetcher', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('ignores UNAUTHENTICATED for a token that is no longer current', async () => {
+    token = 'old';
+    fetchMock.mockImplementation(async () => {
+      token = 'new';
+      return jsonResponse(401, { code: 'UNAUTHENTICATED', title: 'x', status: 401 });
+    });
+    await expect(fetcher('/v1/me')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('uses UNKNOWN when the error body is not a problem', async () => {
     fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
     await expect(fetcher('/v1/me')).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });

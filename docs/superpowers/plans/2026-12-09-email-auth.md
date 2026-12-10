@@ -2271,8 +2271,12 @@ git commit -m "Add auth API with bearer middleware and wire apisrv to Postgres a
 
 ### Task 5: App 的 token、fetcher 與測試環境
 
+> 2026-12-10 修訂（使用者核准）：secure-store 讀寫失敗時不能卡在 loading 或停在已登入；舊 token 晚到的 401 不登出新的 session。
+
 **Files:**
 - Modify: `apps/mobile/package.json`（依賴、`test` script、`jest` 設定）
+- Modify: `apps/mobile/tsconfig.json`（"types": ["jest"]，TypeScript 6 預設不載入全域型別）
+- Modify: `pnpm-workspace.yaml`（@parcel/watcher 不跑安裝腳本）
 - Modify: `Makefile`（`test` 目標加入 App 測試）
 - Modify: `.github/workflows/ci.yml`（`mobile` job 加入 App 測試）
 - Modify: `apps/mobile/src/api/fetcher.ts`（整份換成下方內容）
@@ -2408,6 +2412,16 @@ describe('fetcher', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('ignores UNAUTHENTICATED for a token that is no longer current', async () => {
+    token = 'old';
+    fetchMock.mockImplementation(async () => {
+      token = 'new';
+      return jsonResponse(401, { code: 'UNAUTHENTICATED', title: 'x', status: 401 });
+    });
+    await expect(fetcher('/v1/me')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('uses UNKNOWN when the error body is not a problem', async () => {
     fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
     await expect(fetcher('/v1/me')).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });
@@ -2418,17 +2432,19 @@ describe('fetcher', () => {
 `apps/mobile/src/features/auth/store.test.ts`：
 
 ```ts
-const secureStore = new Map<string, string>();
+const mockSecureStore = new Map<string, string>();
 
 jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(async (key: string) => secureStore.get(key) ?? null),
+  getItemAsync: jest.fn(async (key: string) => mockSecureStore.get(key) ?? null),
   setItemAsync: jest.fn(async (key: string, value: string) => {
-    secureStore.set(key, value);
+    mockSecureStore.set(key, value);
   }),
   deleteItemAsync: jest.fn(async (key: string) => {
-    secureStore.delete(key);
+    mockSecureStore.delete(key);
   }),
 }));
+
+import * as SecureStore from 'expo-secure-store';
 
 import { fetcher } from '@/api/fetcher';
 
@@ -2436,7 +2452,7 @@ import { useAuthStore } from './store';
 
 describe('auth store', () => {
   beforeEach(() => {
-    secureStore.clear();
+    mockSecureStore.clear();
     useAuthStore.setState({ status: 'loading', token: null });
   });
 
@@ -2458,7 +2474,20 @@ describe('auth store', () => {
     await useAuthStore.getState().signIn('tok-1');
     await useAuthStore.getState().signOut();
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
-    expect(secureStore.size).toBe(0);
+    expect(mockSecureStore.size).toBe(0);
+  });
+
+  it('treats an unreadable secure-store as signed out', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('could not decrypt'));
+    await useAuthStore.getState().hydrate();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
+  });
+
+  it('signs out even when deleting the token fails', async () => {
+    await useAuthStore.getState().signIn('tok-1');
+    jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keychain locked'));
+    await useAuthStore.getState().signOut();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
   });
 
   it('feeds its token to the fetcher and signs out on UNAUTHENTICATED', async () => {
@@ -2552,7 +2581,8 @@ export const fetcher = async <T>(url: string, init?: RequestInit): Promise<T> =>
 
   if (!res.ok) {
     const code = typeof body?.code === 'string' ? body.code : 'UNKNOWN';
-    if (code === 'UNAUTHENTICATED' && token) {
+    // 只有當這個請求用的 token 仍是目前的 token 時才登出；舊 token 晚到的 401 不能登出新的 session。
+    if (code === 'UNAUTHENTICATED' && token && token === hooks.getToken()) {
       hooks.onUnauthorized();
     }
     throw new ApiError(res.status, code, typeof body?.title === 'string' ? body.title : res.statusText);
@@ -2584,7 +2614,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   status: 'loading',
   token: null,
   hydrate: async () => {
-    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    let token: string | null = null;
+    try {
+      token = await SecureStore.getItemAsync(TOKEN_KEY);
+    } catch {
+      // 讀不到（例如重新安裝後 keystore 無法解密）就當成未登入，不能卡在 loading。
+    }
     set({ token, status: token ? 'signedIn' : 'signedOut' });
   },
   signIn: async (token) => {
@@ -2592,8 +2627,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ token, status: 'signedIn' });
   },
   signOut: async () => {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    // 先更新狀態：就算刪除 secure-store 失敗，也不能停在帶著失效 token 的登入狀態。
     set({ token: null, status: 'signedOut' });
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
   },
 }));
 

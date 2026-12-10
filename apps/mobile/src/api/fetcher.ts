@@ -37,7 +37,8 @@ export const fetcher = async <T>(url: string, init?: RequestInit): Promise<T> =>
 
   if (!res.ok) {
     const code = typeof body?.code === 'string' ? body.code : 'UNKNOWN';
-    if (code === 'UNAUTHENTICATED' && token) {
+    // 只有當這個請求用的 token 仍是目前的 token 時才登出；舊 token 晚到的 401 不能登出新的 session。
+    if (code === 'UNAUTHENTICATED' && token && token === hooks.getToken()) {
       hooks.onUnauthorized();
     }
     throw new ApiError(res.status, code, typeof body?.title === 'string' ? body.title : res.statusText);
