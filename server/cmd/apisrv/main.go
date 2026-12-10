@@ -3,31 +3,52 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-
-	"github.com/yongde2900/morrow/server/internal/api/gen"
+	"github.com/yongde2900/morrow/server/internal/auth"
 	"github.com/yongde2900/morrow/server/internal/handler"
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/redis"
 )
 
 func main() {
-	h := handler.New(handler.Config{
-		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
-		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),
-	})
-
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer)
-	gen.HandlerFromMux(gen.NewStrictHandler(h, nil), r)
-
-	addr := ":" + cmp.Or(os.Getenv("PORT"), "8080")
-	slog.Info("apisrv listening", "addr", addr)
-	if err := http.ListenAndServe(addr, r); err != nil {
+	if err := run(context.Background()); err != nil {
 		slog.Error("apisrv stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+func run(ctx context.Context) error {
+	dbURL, redisURL := os.Getenv("DATABASE_URL"), os.Getenv("REDIS_URL")
+	if dbURL == "" || redisURL == "" {
+		return errors.New("DATABASE_URL 和 REDIS_URL 都要設定（用 make api 啟動會自動帶入）")
+	}
+
+	database, err := db.Open(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+
+	rdb, err := redis.Open(ctx, redisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+
+	router, err := handler.NewRouter(handler.Config{
+		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
+		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),
+	}, auth.NewService(database, rdb))
+	if err != nil {
+		return err
+	}
+
+	addr := ":" + cmp.Or(os.Getenv("PORT"), "8080")
+	slog.Info("apisrv listening", "addr", addr)
+	return http.ListenAndServe(addr, router)
 }

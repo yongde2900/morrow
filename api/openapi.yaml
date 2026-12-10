@@ -12,6 +12,8 @@ servers:
 tags:
   - name: app
     description: App 啟動相關
+  - name: auth
+    description: 註冊、登入、登出、目前使用者
 
 paths:
   /v1/app/config:
@@ -30,7 +32,85 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /v1/auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: 用 email 和密碼註冊，成功後直接登入
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: 註冊成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: 用 email 和密碼登入
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: 登入成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: 登出，讓目前的 token 立刻失效
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: 已登出
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: 取得目前登入的使用者
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 登入或註冊時取得的 token
+
   responses:
     Problem:
       description: 錯誤（RFC 9457）
@@ -52,6 +132,42 @@ components:
           type: string
           description: 目前最新的 App 版本
           example: 1.2.0
+
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          example: amy@example.com
+        password:
+          type: string
+          description: 8–128 個字元
+          example: correct-horse-battery
+
+    User:
+      type: object
+      required: [id, email, createdAt]
+      properties:
+        id:
+          type: string
+          example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+        email:
+          type: string
+          example: amy@example.com
+        createdAt:
+          type: string
+          format: date-time
+
+    AuthResult:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          description: "之後的請求放在 `Authorization: Bearer <token>` header"
+        user:
+          $ref: "#/components/schemas/User"
 
     Problem:
       type: object

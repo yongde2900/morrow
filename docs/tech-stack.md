@@ -115,7 +115,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 
 ## 4. 認證
 
-- **登入方式**：Sign in with Apple、LINE Login、手機 OTP。只要提供第三方登入，就必須同時提供 Apple 登入。
+- **登入方式**：MVP 第一步是 email + 密碼（2026-12-09 決定，email 驗證和忘記密碼在接上寄信服務時加入）；之後加 Sign in with Apple、LINE Login。只要提供第三方登入，就必須同時提供 Apple 登入。手機 OTP 目前不做。
 - **Token**：不透明 token，session 存在 Redis。
   - 登出、封鎖、刪除帳號時，直接刪除 session，馬上失效。
   - 設定有效期限，每次使用時自動延長。

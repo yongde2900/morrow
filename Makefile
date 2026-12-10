@@ -10,7 +10,7 @@ REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 TEST_REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL MORROW_REDIS_PORT REDIS_URL TEST_REDIS_URL
 
-.PHONY: gen check-gen breaking test db-up db-down migrate migrate-create
+.PHONY: api gen check-gen breaking test db-up db-down migrate migrate-create
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -46,3 +46,7 @@ migrate:
 ## 建立一對新的 migration 檔案：make migrate-create name=create_users
 migrate-create:
 	cd server && go run ./cmd/dbmigrate create $(name)
+
+## 啟動 API 伺服器（先 make db-up、make migrate）
+api:
+	cd server && go run ./cmd/apisrv

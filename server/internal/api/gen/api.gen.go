@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
@@ -30,6 +31,24 @@ type AppConfig struct {
 	//
 	// Example: 1.0.0
 	MinSupportedVersion string `json:"minSupportedVersion"`
+}
+
+// AuthResult defines model for AuthResult.
+type AuthResult struct {
+	// Token 之後的請求放在 `Authorization: Bearer <token>` header
+	Token string `json:"token"`
+	User  User   `json:"user"`
+}
+
+// Credentials defines model for Credentials.
+type Credentials struct {
+	// Email Example: amy@example.com
+	Email string `json:"email"`
+
+	// Password 8–128 個字元
+	//
+	// Example: correct-horse-battery
+	Password string `json:"password"`
 }
 
 // Problem defines model for Problem.
@@ -50,11 +69,40 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// User defines model for User.
+type User struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Email Example: amy@example.com
+	Email string `json:"email"`
+
+	// Id Example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+	Id string `json:"id"`
+}
+
+// LoginJSONRequestBody defines body for Login for application/json ContentType.
+type LoginJSONRequestBody = Credentials
+
+// RegisterJSONRequestBody defines body for Register for application/json ContentType.
+type RegisterJSONRequestBody = Credentials
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetAppConfig 取得 App 設定
 	// (GET /v1/app/config)
 	GetAppConfig(w http.ResponseWriter, r *http.Request)
+	// Login 用 email 和密碼登入
+	// (POST /v1/auth/login)
+	Login(w http.ResponseWriter, r *http.Request)
+	// Logout 登出，讓目前的 token 立刻失效
+	// (POST /v1/auth/logout)
+	Logout(w http.ResponseWriter, r *http.Request)
+	// Register 用 email 和密碼註冊，成功後直接登入
+	// (POST /v1/auth/register)
+	Register(w http.ResponseWriter, r *http.Request)
+	// GetMe 取得目前登入的使用者
+	// (GET /v1/me)
+	GetMe(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -63,6 +111,30 @@ type Unimplemented struct{}
 // GetAppConfig 取得 App 設定
 // (GET /v1/app/config)
 func (_ Unimplemented) GetAppConfig(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Login 用 email 和密碼登入
+// (POST /v1/auth/login)
+func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Logout 登出，讓目前的 token 立刻失效
+// (POST /v1/auth/logout)
+func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Register 用 email 和密碼註冊，成功後直接登入
+// (POST /v1/auth/register)
+func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMe 取得目前登入的使用者
+// (GET /v1/me)
+func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -80,6 +152,62 @@ func (siw *ServerInterfaceWrapper) GetAppConfig(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAppConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Login operation middleware
+func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Login(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Logout operation middleware
+func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Logout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Register operation middleware
+func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Register(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -206,6 +334,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/app/config", wrapper.GetAppConfig)
 	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/auth/register", wrapper.Register)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/auth/login", wrapper.Login)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/auth/logout", wrapper.Logout)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/me", wrapper.GetMe)
+	})
 
 	return r
 }
@@ -250,11 +390,171 @@ func (response GetAppConfigdefaultApplicationProblemPlusJSONResponse) VisitGetAp
 	return err
 }
 
+type LoginRequestObject struct {
+	Body *LoginJSONRequestBody
+}
+
+type LoginResponseObject interface {
+	VisitLoginResponse(w http.ResponseWriter) error
+}
+
+type Login200JSONResponse AuthResult
+
+func (response Login200JSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LogindefaultApplicationProblemPlusJSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogoutRequestObject struct {
+}
+
+type LogoutResponseObject interface {
+	VisitLogoutResponse(w http.ResponseWriter) error
+}
+
+type Logout204Response struct {
+}
+
+func (response Logout204Response) VisitLogoutResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LogoutdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LogoutdefaultApplicationProblemPlusJSONResponse) VisitLogoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterRequestObject struct {
+	Body *RegisterJSONRequestBody
+}
+
+type RegisterResponseObject interface {
+	VisitRegisterResponse(w http.ResponseWriter) error
+}
+
+type Register201JSONResponse AuthResult
+
+func (response Register201JSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegisterdefaultApplicationProblemPlusJSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse User
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAppConfig 取得 App 設定
 	// (GET /v1/app/config)
 	GetAppConfig(ctx context.Context, request GetAppConfigRequestObject) (GetAppConfigResponseObject, error)
+	// Login 用 email 和密碼登入
+	// (POST /v1/auth/login)
+	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
+	// Logout 登出，讓目前的 token 立刻失效
+	// (POST /v1/auth/logout)
+	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// Register 用 email 和密碼註冊，成功後直接登入
+	// (POST /v1/auth/register)
+	Register(ctx context.Context, request RegisterRequestObject) (RegisterResponseObject, error)
+	// GetMe 取得目前登入的使用者
+	// (GET /v1/me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -323,26 +623,145 @@ func (sh *strictHandler) GetAppConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Login operation middleware
+func (sh *strictHandler) Login(w http.ResponseWriter, r *http.Request) {
+	var request LoginRequestObject
+
+	var body LoginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Login(ctx, request.(LoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Login")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LoginResponseObject); ok {
+		if err := validResponse.VisitLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Logout operation middleware
+func (sh *strictHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	var request LogoutRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Logout(ctx, request.(LogoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Logout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LogoutResponseObject); ok {
+		if err := validResponse.VisitLogoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Register operation middleware
+func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var request RegisterRequestObject
+
+	var body RegisterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Register(ctx, request.(RegisterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Register")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterResponseObject); ok {
+		if err := validResponse.VisitRegisterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	var request GetMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

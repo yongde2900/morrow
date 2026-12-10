@@ -1,10 +1,11 @@
-// Package handler 實作 oapi-codegen 產生的 StrictServerInterface。
+// Package handler 實作 oapi-codegen 產生的 StrictServerInterface，負責 API 型別和領域型別的轉換。
 package handler
 
 import (
 	"context"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
+	"github.com/yongde2900/morrow/server/internal/auth"
 )
 
 type Config struct {
@@ -13,14 +14,11 @@ type Config struct {
 }
 
 type Handler struct {
-	cfg Config
+	cfg  Config
+	auth *auth.Service
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
-
-func New(cfg Config) *Handler {
-	return &Handler{cfg: cfg}
-}
 
 func (h *Handler) GetAppConfig(ctx context.Context, _ gen.GetAppConfigRequestObject) (gen.GetAppConfigResponseObject, error) {
 	return gen.GetAppConfig200JSONResponse{
