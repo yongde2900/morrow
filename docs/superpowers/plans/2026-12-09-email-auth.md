@@ -819,6 +819,10 @@ git commit -m "Add apperr and Redis-backed sessions to the auth domain"
 - Create: `server/internal/auth/store.go`
 - Test: `server/internal/auth/service_password_test.go`
 - Test: `server/internal/auth/service_test.go`
+- Modify: `server/internal/platform/redis/redis.go`（新增 `IncrWithTTL`）
+- Test: `server/internal/platform/redis/redis_test.go`（新增兩個測試）
+
+> 2026-12-10 修訂（使用者核准）：登入失敗計數改用原子的 `IncrWithTTL`（MULTI: INCR + EXPIRE NX），避免 INCR 和 EXPIRE 之間程序中斷，留下沒有期限的計數而永久鎖住帳號。
 
 **Interfaces:**
 - Consumes: Task 2 的 `Service`、`createSession`、`UserIDFrom`、錯誤變數
@@ -828,6 +832,77 @@ git commit -m "Add apperr and Redis-backed sessions to the auth domain"
   - `(*Service).Register(ctx, email, password string) (*AuthResult, error)`
   - `(*Service).Login(ctx, email, password string) (*AuthResult, error)`
   - `(*Service).Me(ctx) (*User, error)`（從 ctx 取 user id；沒有或使用者不存在 → `ErrUnauthenticated`）
+  - `(*redis.Client).IncrWithTTL(ctx, key string, ttl time.Duration) (int64, error)`
+
+- [ ] **Step 0: `platform/redis` 新增 `IncrWithTTL`（先寫測試）**
+
+在 `server/internal/platform/redis/redis_test.go` 最後加上：
+
+```go
+func TestIncrWithTTLSetsTTLOnlyWhenMissing(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if n, err := c.IncrWithTTL(ctx, "f", time.Minute); err != nil || n != 1 {
+		t.Fatalf("first IncrWithTTL() = %d, %v; want 1", n, err)
+	}
+	if err := c.Expire(ctx, "f", 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.IncrWithTTL(ctx, "f", time.Minute); err != nil || n != 2 {
+		t.Fatalf("second IncrWithTTL() = %d, %v; want 2", n, err)
+	}
+	ttl, err := c.TTL(ctx, "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl <= 0 || ttl > 10*time.Second {
+		t.Fatalf("TTL = %v, want the existing (0, 10s] kept", ttl)
+	}
+}
+
+func TestIncrWithTTLRepairsKeyWithoutTTL(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if _, err := c.Incr(ctx, "g"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.IncrWithTTL(ctx, "g", time.Minute); err != nil || n != 2 {
+		t.Fatalf("IncrWithTTL() = %d, %v; want 2", n, err)
+	}
+	ttl, err := c.TTL(ctx, "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl <= 0 || ttl > time.Minute {
+		t.Fatalf("TTL = %v, want (0, 1m]", ttl)
+	}
+}
+```
+
+Run: `cd server && go test ./internal/platform/redis/...` → 編譯失敗（`IncrWithTTL` 未定義）。
+
+在 `server/internal/platform/redis/redis.go` 的 `Incr` 方法後面加上：
+
+```go
+// IncrWithTTL 把 key 加 1 並回傳新的值；key 還沒有過期時間時設為 ttl。
+// 兩個指令在同一個 MULTI 裡執行，不會留下「加了 1 卻沒有過期時間」的 key。
+func (c *Client) IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	var incr *goredis.IntCmd
+	_, err := c.rdb.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
+		incr = pipe.Incr(ctx, c.key(key))
+		pipe.ExpireNX(ctx, c.key(key), ttl)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return incr.Val(), nil
+}
+```
+
+Run: `cd server && go test -count=1 ./internal/platform/redis/...` → `ok`。
 
 - [ ] **Step 1: 加入依賴與 migration**
 
@@ -1401,16 +1476,11 @@ func (s *Service) loginFailures(ctx context.Context, key string) (int64, error) 
 	return strconv.ParseInt(v, 10, 64)
 }
 
-// recordLoginFailure 記一次失敗；第一次失敗時開始 15 分鐘的計數視窗。正常情況回傳 ErrInvalidCredentials。
+// recordLoginFailure 記一次失敗；第一次失敗時開始 15 分鐘的計數視窗（原子操作，計數一定會過期）。
+// 正常情況回傳 ErrInvalidCredentials。
 func (s *Service) recordLoginFailure(ctx context.Context, key string) error {
-	n, err := s.redis.Incr(ctx, key)
-	if err != nil {
+	if _, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow); err != nil {
 		return err
-	}
-	if n == 1 {
-		if err := s.redis.Expire(ctx, key, loginFailWindow); err != nil {
-			return err
-		}
 	}
 	return ErrInvalidCredentials
 }
@@ -1424,7 +1494,7 @@ Expected: 兩個 package 都 `ok`
 - [ ] **Step 9: Commit**
 
 ```bash
-git add server/go.mod server/go.sum server/db/migrations server/internal/auth
+git add server/go.mod server/go.sum server/db/migrations server/internal/auth server/internal/platform/redis
 git commit -m "Add users table, email registration and login with lockout"
 ```
 
