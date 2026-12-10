@@ -9,5 +9,8 @@
  */
 
 export * from './appConfig';
+export * from './authResult';
+export * from './credentials';
 export * from './problem';
 export * from './problemResponse';
+export * from './user';

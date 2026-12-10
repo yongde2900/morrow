@@ -50,6 +50,7 @@
   `moderation` 是底層領域（檢舉、封鎖、禁用詞、審核紀錄），不 import 任何其他領域，只存對方的 ID。新增依賴會違反這個方向時，把那段邏輯放進跨領域流程 package。
 - **跨領域流程 package**：依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題另建 package，不建立 `usecase/`、`flow/` 這類通用的集合 package。
 - **`platform/`**（`db`、`redis`、`cloudflare`、`river`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
+- **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
 - **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；handler 用 `httptest`。
@@ -73,8 +74,9 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
 ## 資料庫
 
-- 本機資料庫：`make db-up` 啟動（Postgres 18 + PostGIS + pgvector），`make db-down` 停止。
-- 連線設定：`make` 會讀根目錄的 `.env`；本機要換 port 只改 `MORROW_DB_PORT`。`make migrate` 用 `DATABASE_URL`，測試用 `TEST_DATABASE_URL`，兩者預設都跟著這個 port。不透過 make、直接執行 `go test` 時，`TEST_DATABASE_URL` 預設是 `localhost:5432`。
+- 本機資料庫：`make db-up` 啟動 Postgres 18（含 PostGIS、pgvector）和 Redis，`make db-down` 停止。
+- Redis：程式用 `REDIS_URL`，測試用 `TEST_REDIS_URL`（預設都是 `redis://localhost:6379/0`），換 port 改 `MORROW_REDIS_PORT`。需要 Redis 的測試用 `redistest.New(t)`，每個測試有自己的 key 前綴，測完自動清掉。
+- 連線設定：`make` 會讀根目錄的 `.env`；本機要換 Postgres 的 port 改 `MORROW_DB_PORT`（Redis 見上一項）。`make migrate` 用 `DATABASE_URL`，測試用 `TEST_DATABASE_URL`，兩者預設都跟著這個 port。不透過 make、直接執行 `go test` 時，`TEST_DATABASE_URL` 預設是 `localhost:5432`。
 - migration 放在 `server/db/migrations/`，用 `make migrate-create name=<名稱>` 建立，`make migrate` 套用。
 - migration 一律是成對的 `.tx.up.sql` / `.tx.down.sql`，在交易裡執行；只有不能在交易裡執行的語句（例如 `CREATE INDEX CONCURRENTLY`）才用 `.up.sql` / `.down.sql`。
 - 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。

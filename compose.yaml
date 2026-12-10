@@ -19,5 +19,15 @@ services:
       timeout: 3s
       retries: 30
 
+  redis:
+    image: redis:8.12.2-alpine
+    ports:
+      - "${MORROW_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   morrow-db:

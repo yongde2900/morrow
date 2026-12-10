@@ -5,9 +5,12 @@ BASE_REF ?= origin/main
 DB_PORT := $(or $(MORROW_DB_PORT),5432)
 DATABASE_URL ?= postgres://morrow:morrow@localhost:$(DB_PORT)/morrow?sslmode=disable
 TEST_DATABASE_URL ?= postgres://morrow:morrow@localhost:$(DB_PORT)/morrow?sslmode=disable
-export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL
+REDIS_PORT := $(or $(MORROW_REDIS_PORT),6379)
+REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
+TEST_REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
+export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL MORROW_REDIS_PORT REDIS_URL TEST_REDIS_URL
 
-.PHONY: gen check-gen breaking test db-up db-down migrate migrate-create
+.PHONY: api gen check-gen breaking test db-up db-down migrate migrate-create
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -28,11 +31,11 @@ test:
 	cd server && go vet ./... && go test ./...
 	pnpm --filter mobile typecheck
 
-## 啟動本機 Postgres，等到可以連線才返回
+## 啟動本機 Postgres 和 Redis，等到可以連線才返回
 db-up:
-	docker compose up -d --wait db
+	docker compose up -d --wait db redis
 
-## 停止本機 Postgres（保留資料）
+## 停止本機 Postgres 和 Redis（保留資料）
 db-down:
 	docker compose down
 
@@ -43,3 +46,7 @@ migrate:
 ## 建立一對新的 migration 檔案：make migrate-create name=create_users
 migrate-create:
 	cd server && go run ./cmd/dbmigrate create $(name)
+
+## 啟動 API 伺服器（先 make db-up、make migrate）
+api:
+	cd server && go run ./cmd/apisrv

@@ -1,32 +1,193 @@
 package handler_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/yongde2900/morrow/server/internal/api/gen"
+	"github.com/yongde2900/morrow/server/internal/auth"
 	"github.com/yongde2900/morrow/server/internal/handler"
+	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 )
 
-func TestGetAppConfig(t *testing.T) {
-	h := handler.New(handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"})
-	srv := gen.HandlerFromMux(gen.NewStrictHandler(h, nil), chi.NewRouter())
-
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/app/config", nil))
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	var got gen.AppConfig
-	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+func newServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	router, err := handler.NewRouter(
+		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
+		auth.NewService(dbtest.New(t), redistest.New(t)),
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got.MinSupportedVersion != "1.0.0" || got.LatestVersion != "1.2.0" {
-		t.Fatalf("got %+v", got)
+	srv := httptest.NewServer(router)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+type response struct {
+	status      int
+	contentType string
+	body        map[string]any
+}
+
+func call(t *testing.T, srv *httptest.Server, method, path, authorization, body string) response {
+	t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, srv.URL+path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	out := response{status: res.StatusCode, contentType: res.Header.Get("Content-Type")}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &out.body); err != nil {
+			t.Fatalf("%s %s: invalid JSON %q: %v", method, path, raw, err)
+		}
+	}
+	return out
+}
+
+func wantProblem(t *testing.T, got response, status int, code string) {
+	t.Helper()
+	if got.status != status || got.body["code"] != code {
+		t.Fatalf("got %d %v, want %d code %s", got.status, got.body, status, code)
+	}
+	if got.contentType != "application/problem+json" {
+		t.Fatalf("Content-Type = %q, want application/problem+json", got.contentType)
+	}
+}
+
+func TestGetAppConfigNeedsNoToken(t *testing.T) {
+	srv := newServer(t)
+	got := call(t, srv, http.MethodGet, "/v1/app/config", "", "")
+	if got.status != http.StatusOK || got.body["minSupportedVersion"] != "1.0.0" || got.body["latestVersion"] != "1.2.0" {
+		t.Fatalf("got %d %v", got.status, got.body)
+	}
+}
+
+func TestRegisterMeLogoutFlow(t *testing.T) {
+	srv := newServer(t)
+
+	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"Amy@Example.com","password":"correct-horse"}`)
+	if reg.status != http.StatusCreated {
+		t.Fatalf("register: %d %v", reg.status, reg.body)
+	}
+	token, _ := reg.body["token"].(string)
+	user, _ := reg.body["user"].(map[string]any)
+	if token == "" || user["email"] != "amy@example.com" || user["id"] == "" || user["createdAt"] == "" {
+		t.Fatalf("register body = %v", reg.body)
+	}
+
+	me := call(t, srv, http.MethodGet, "/v1/me", "Bearer "+token, "")
+	if me.status != http.StatusOK || me.body["id"] != user["id"] {
+		t.Fatalf("me: %d %v", me.status, me.body)
+	}
+	if createdAt, _ := me.body["createdAt"].(string); !strings.HasSuffix(createdAt, "Z") {
+		t.Fatalf("me createdAt = %q, want RFC 3339 UTC (Z suffix)", createdAt)
+	}
+
+	out := call(t, srv, http.MethodPost, "/v1/auth/logout", "Bearer "+token, "")
+	if out.status != http.StatusNoContent {
+		t.Fatalf("logout: %d %v", out.status, out.body)
+	}
+
+	wantProblem(t, call(t, srv, http.MethodGet, "/v1/me", "Bearer "+token, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
+}
+
+func TestLoginThenMe(t *testing.T) {
+	srv := newServer(t)
+	call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
+
+	login := call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":"amy@example.com","password":"correct-horse"}`)
+	if login.status != http.StatusOK {
+		t.Fatalf("login: %d %v", login.status, login.body)
+	}
+	token, _ := login.body["token"].(string)
+	if me := call(t, srv, http.MethodGet, "/v1/me", "bearer "+token, ""); me.status != http.StatusOK {
+		t.Fatalf("me with lowercase scheme: %d %v", me.status, me.body)
+	}
+}
+
+func TestProtectedEndpointsRejectMissingOrBadTokens(t *testing.T) {
+	srv := newServer(t)
+	for _, authorization := range []string{"", "Basic abc", "Bearer", "Bearer not-a-token"} {
+		wantProblem(t, call(t, srv, http.MethodGet, "/v1/me", authorization, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
+		wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/logout", authorization, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
+	}
+}
+
+func TestAuthErrorsAreProblems(t *testing.T) {
+	srv := newServer(t)
+	call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
+
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`), http.StatusConflict, "EMAIL_TAKEN")
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"not-an-email","password":"correct-horse"}`), http.StatusUnprocessableEntity, "INVALID_EMAIL")
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"bob@example.com","password":"short"}`), http.StatusUnprocessableEntity, "WEAK_PASSWORD")
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":"amy@example.com","password":"wrong-horse"}`), http.StatusUnauthorized, "INVALID_CREDENTIALS")
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":`), http.StatusBadRequest, "BAD_REQUEST")
+}
+
+// 依規格逐一檢查：所有標示 bearerAuth 的 operation，沒帶 token 都必須回 401。
+// 之後新增的 endpoint 只要在規格上標示 bearerAuth，就會自動被這個測試涵蓋。
+func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
+	spec, err := gen.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	pathParam := regexp.MustCompile(`\{[^}]+\}`)
+
+	checked := 0
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			reqs := spec.Security
+			if op.Security != nil {
+				reqs = *op.Security
+			}
+			protected := false
+			for _, req := range reqs {
+				if _, ok := req["bearerAuth"]; ok {
+					protected = true
+				}
+			}
+			if !protected {
+				continue
+			}
+			checked++
+			// 路徑參數用合法的 UUID 填入；有 body 的方法送 {}，避免在認證之前就因為格式錯誤回 400。
+			url := pathParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000000")
+			body := ""
+			if method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch {
+				body = "{}"
+			}
+			got := call(t, srv, method, url, "", body)
+			if got.status != http.StatusUnauthorized || got.body["code"] != "UNAUTHENTICATED" {
+				t.Errorf("%s %s without token = %d %v, want 401 UNAUTHENTICATED", method, path, got.status, got.body)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no bearerAuth operations found in the spec")
 	}
 }

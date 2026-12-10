@@ -1,0 +1,120 @@
+// Package auth 負責使用者帳號、登入和 session。
+package auth
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/redis"
+)
+
+const (
+	maxLoginFailures = 5
+	maxEmailLength   = 254
+	loginFailWindow  = 15 * time.Minute
+)
+
+// Service 是 auth 領域對外的入口。
+type Service struct {
+	db    *db.DB
+	redis *redis.Client
+	store *store
+}
+
+// NewService 建立 auth.Service。
+func NewService(d *db.DB, r *redis.Client) *Service {
+	return &Service{db: d, redis: r, store: &store{db: d}}
+}
+
+// Register 用 email 和密碼建立帳號，成功後直接登入。
+func (s *Service) Register(ctx context.Context, email, password string) (*AuthResult, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return nil, err
+	}
+	if err := validatePassword(password); err != nil {
+		return nil, err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	u := &User{ID: id, Email: email, PasswordHash: hash, CreatedAt: now, UpdatedAt: now}
+	if err := s.store.insertUser(ctx, u); err != nil {
+		return nil, err
+	}
+	return s.newAuthResult(ctx, u)
+}
+
+// Login 驗證 email 和密碼。email 不存在和密碼錯誤都回傳 ErrInvalidCredentials。
+// 每次嘗試先計數再比對，所以並行的請求也無法超過 15 分鐘 5 次的上限；超過時回傳 ErrTooManyAttempts，不再比對密碼。
+func (s *Service) Login(ctx context.Context, email, password string) (*AuthResult, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) > maxEmailLength {
+		return nil, ErrInvalidCredentials
+	}
+	key := loginFailKey(email)
+
+	attempts, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow)
+	if err != nil {
+		return nil, err
+	}
+	if attempts > maxLoginFailures {
+		return nil, ErrTooManyAttempts
+	}
+
+	u, err := s.store.getUserByEmail(ctx, email)
+	if errors.Is(err, errUserNotFound) {
+		_, _ = verifyPassword(password, dummyHash())
+		return nil, ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, err
+	}
+	ok, err := verifyPassword(password, u.PasswordHash)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrInvalidCredentials
+	}
+	if err := s.redis.Del(ctx, key); err != nil {
+		return nil, err
+	}
+	return s.newAuthResult(ctx, u)
+}
+
+// Me 回傳 context 裡目前登入的使用者；沒有 session 或使用者不存在時回傳 ErrUnauthenticated。
+func (s *Service) Me(ctx context.Context) (*User, error) {
+	id, ok := UserIDFrom(ctx)
+	if !ok {
+		return nil, ErrUnauthenticated
+	}
+	u, err := s.store.getUserByID(ctx, id)
+	if errors.Is(err, errUserNotFound) {
+		return nil, ErrUnauthenticated
+	}
+	return u, err
+}
+
+func (s *Service) newAuthResult(ctx context.Context, u *User) (*AuthResult, error) {
+	token, err := s.createSession(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &AuthResult{Token: token, User: u}, nil
+}
+
+func loginFailKey(email string) string {
+	return "login_fail:" + email
+}
