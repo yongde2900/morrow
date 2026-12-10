@@ -30,7 +30,6 @@ breaking:
 test:
 	cd server && go vet ./... && go test ./...
 	pnpm --filter mobile typecheck
-	pnpm --filter mobile test --ci
 
 ## 啟動本機 Postgres 和 Redis，等到可以連線才返回
 db-up:

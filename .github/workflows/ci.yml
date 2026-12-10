@@ -54,7 +54,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter mobile typecheck
-      - run: pnpm --filter mobile test --ci
 
   breaking:
     name: API 破壞性變更

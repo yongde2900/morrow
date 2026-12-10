@@ -2269,6 +2269,10 @@ git commit -m "Add auth API with bearer middleware and wire apisrv to Postgres a
 
 ---
 
+## App 部分（Task 5–6）
+
+> 2026-12-11 修訂：依 `CLAUDE.md`「一個 PR 只改一端」，Task 5–6 移到 App PR（`feat/email-auth-app`），在 server PR 合併後進行。已完成的程式碼保存在本機分支 `feat/email-auth-app-wip`；App PR 另外要修正設計文件「拆分」一節列出的問題。
+
 ### Task 5: App 的 token、fetcher 與測試環境
 
 > 2026-12-10 修訂（使用者核准）：secure-store 讀寫失敗時不能卡在 loading 或停在已登入；舊 token 晚到的 401 不登出新的 session。
