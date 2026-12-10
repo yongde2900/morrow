@@ -2,7 +2,7 @@
 
 > 日期：2026-12-10
 > 狀態：已核准
-> 修改對象：根目錄 `CLAUDE.md` 的「開發流程」、`docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節
+> 修改對象：根目錄 `CLAUDE.md` 的「開發流程」。規則完整寫在 `CLAUDE.md`，作為唯一來源；`docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節只加修訂註記，說明規則在 `CLAUDE.md`。
 
 ## 目的
 
