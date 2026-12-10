@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo-google-fonts/dm-serif-display": "^0.4.2",
+    "@expo-google-fonts/noto-sans-tc": "^0.4.4",
     "@expo/ui": "~58.1.1",
     "@tanstack/react-query": "^5.108.6",
     "expo": "~58.1.2",

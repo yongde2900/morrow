@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // 設計 token：和 docs/tech-stack.md「設計色票」一致。畫面和元件一律從這裡取顏色，不寫死色碼（ui/theme.test.ts 會檢查）。
 export const colors = {
   accent: '#D6336C',
@@ -12,3 +14,20 @@ export const colors = {
   // 錯誤文字：比 accent 深，在 ground 上的對比才達到 4.5:1。
   error: '#B4234F',
 } as const;
+
+// 字型 token：字型檔由 app.json 的 expo-font plugin 打包。
+// iOS 用字型檔內的 PostScript 名稱，Android 用檔名；名稱錯了不會報錯，只會變回系統字型。
+export const fonts = Platform.select({
+  ios: {
+    regular: 'NotoSansTC-Regular',
+    medium: 'NotoSansTC-Medium',
+    bold: 'NotoSansTC-Bold',
+    brand: 'DMSerifDisplay-Regular',
+  },
+  default: {
+    regular: 'NotoSansTC_400Regular',
+    medium: 'NotoSansTC_500Medium',
+    bold: 'NotoSansTC_700Bold',
+    brand: 'DMSerifDisplay_400Regular',
+  },
+});
