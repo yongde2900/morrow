@@ -33,6 +33,7 @@
 
 ## App 分層（`apps/mobile/src/`）
 
+- **介面設計**：App 畫面以 [Morrow App 介面設計](https://claude.ai/artifact/TGh3UM5pq6hdryEefizz8E) 畫布為準。畫布上標示為未來功能的預約、評價、私訊，MVP 先不做；MVP 才有的畫面在「MVP 補充畫面」那一排（M1–M5）。做 App 畫面前先看畫布上對應的畫面。
 - **`app/`**：Expo Router 頁面，只負責組合 feature。
 - **`features/<領域>/`**：`auth`、`feed`、`designer`、`work`、`social`、`moderation`。內部依需要建立 `components/`、`hooks/`（包裝 orval 產生的 hooks）、`store.ts`（Zustand 本機狀態）。
 - **`ui/`**：共用 UI 元件和設計 token。
