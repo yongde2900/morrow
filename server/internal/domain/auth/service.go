@@ -58,6 +58,7 @@ func (s *Service) Register(ctx context.Context, email, password string) (*AuthRe
 
 // Login 驗證 email 和密碼。email 不存在和密碼錯誤都回傳 ErrInvalidCredentials。
 // 每次嘗試先計數再比對，所以並行的請求也無法超過 15 分鐘 5 次的上限；超過時回傳 ErrTooManyAttempts，不再比對密碼。
+// 密碼正確但帳號刪除中時回傳 *PendingDeletionError，不建立 session。
 func (s *Service) Login(ctx context.Context, email, password string) (*AuthResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if len(email) > maxEmailLength {
@@ -90,6 +91,13 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 	}
 	if err := s.redis.Del(ctx, key); err != nil {
 		return nil, err
+	}
+	if u.DeletionScheduledAt != nil {
+		token, err := s.createCancelToken(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		return nil, &PendingDeletionError{ScheduledAt: *u.DeletionScheduledAt, CancelToken: token}
 	}
 	return s.newAuthResult(ctx, u)
 }

@@ -18,7 +18,23 @@ var (
 	ErrInvalidCredentials = apperr.New("INVALID_CREDENTIALS", http.StatusUnauthorized, "email 或密碼不正確")
 	ErrTooManyAttempts    = apperr.New("TOO_MANY_ATTEMPTS", http.StatusTooManyRequests, "登入失敗次數過多，請稍後再試")
 	ErrUnauthenticated    = apperr.New("UNAUTHENTICATED", http.StatusUnauthorized, "請先登入")
+	ErrInvalidPassword    = apperr.New("INVALID_PASSWORD", http.StatusUnprocessableEntity, "密碼不正確")
+	ErrInvalidCancelToken = apperr.New("INVALID_CANCEL_TOKEN", http.StatusUnauthorized, "請重新登入")
 )
+
+// CodeAccountPendingDeletion 是登入刪除中的帳號時回給 App 的錯誤碼。
+const CodeAccountPendingDeletion = "ACCOUNT_PENDING_DELETION"
+
+// PendingDeletionError 表示密碼正確但帳號刪除中，沒有建立 session。
+// CancelToken 是一次性的取消憑證，交給 CancelDeletion 使用；它能換到 session，不能寫進 log。
+type PendingDeletionError struct {
+	ScheduledAt time.Time
+	CancelToken string
+}
+
+func (e *PendingDeletionError) Error() string {
+	return CodeAccountPendingDeletion + ": 帳號刪除中"
+}
 
 // User 是登入用的帳號。
 type User struct {
