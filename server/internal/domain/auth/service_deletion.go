@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +26,7 @@ const cancelTokenTTL = 10 * time.Minute
 
 // RequestDeletion 比對目前登入使用者的密碼，把帳號標記為刪除中並撤銷全部 session，回傳預定刪除時間。
 // 密碼嘗試次數和 Login 共用。已經是刪除中時維持原本的時間。
+// 提交之後撤銷 session 失敗時回傳錯誤，這時帳號已經是刪除中；使用者重試是安全的，時間不變，session 會再撤銷一次。
 //
 // hide 在交易裡、鎖住使用者並寫入刪除欄位之後、提交之前呼叫，ctx 帶著這個交易。
 // hide 回傳錯誤時整個交易回滾，錯誤原樣回傳。
@@ -39,23 +41,23 @@ func (s *Service) RequestDeletion(ctx context.Context, password string, hide fun
 
 	var scheduled time.Time
 	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
-		u, err := s.store.lockUserByID(ctx, u.ID)
+		locked, err := s.store.lockUserByID(ctx, u.ID)
 		if errors.Is(err, errUserNotFound) {
 			return ErrUnauthenticated
 		}
 		if err != nil {
 			return err
 		}
-		if u.DeletionScheduledAt == nil {
+		if locked.DeletionScheduledAt == nil {
 			now := time.Now().UTC().Truncate(time.Microsecond)
 			due := now.Add(DeletionGracePeriod)
-			u.DeletionRequestedAt, u.DeletionScheduledAt, u.UpdatedAt = &now, &due, now
-			if err := s.store.updateDeletion(ctx, u); err != nil {
+			locked.DeletionRequestedAt, locked.DeletionScheduledAt, locked.UpdatedAt = &now, &due, now
+			if err := s.store.updateDeletion(ctx, locked); err != nil {
 				return err
 			}
 		}
-		scheduled = *u.DeletionScheduledAt
-		return hide(ctx, u.ID)
+		scheduled = *locked.DeletionScheduledAt
+		return hide(ctx, locked.ID)
 	})
 	if err != nil {
 		return time.Time{}, err
@@ -104,7 +106,12 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide
 }
 
 // UsersDueForDeletion 回傳預定刪除時間不晚於 now 的使用者，由舊到新，最多 limit 筆。
+// limit 需要大於 0。
 func (s *Service) UsersDueForDeletion(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+	// bun 把 limit <= 0 當成不限筆數。
+	if limit <= 0 {
+		return nil, fmt.Errorf("auth: limit must be positive, got %d", limit)
+	}
 	return s.store.userIDsDueForDeletion(ctx, now, limit)
 }
 

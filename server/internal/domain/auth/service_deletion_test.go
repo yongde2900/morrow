@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/apperr"
@@ -76,7 +77,8 @@ func assertRowLocked(t *testing.T, s *Service, id uuid.UUID) {
 	t.Helper()
 	err := s.db.Conn(context.Background()).NewSelect().Model(new(User)).
 		Where("id = ?", id).For("UPDATE NOWAIT").Scan(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "55P03") {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
 		t.Errorf("SELECT FOR UPDATE NOWAIT error = %v, want lock_not_available (55P03)", err)
 	}
 }
@@ -494,6 +496,18 @@ func TestUsersDueForDeletionReturnsDueUsersOldestFirst(t *testing.T) {
 	}
 }
 
+func TestUsersDueForDeletionRejectsNonPositiveLimit(t *testing.T) {
+	s := newTestService(t)
+	reg := registerUser(t, s, testEmail)
+	setPending(t, s, reg.User.ID, time.Now().Add(-time.Hour))
+
+	for _, limit := range []int{0, -1} {
+		if got, err := s.UsersDueForDeletion(context.Background(), time.Now(), limit); err == nil || got != nil {
+			t.Errorf("UsersDueForDeletion(limit %d) = %v, %v; want an error", limit, got, err)
+		}
+	}
+}
+
 func TestPurgeIfDueDeletesDueUser(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
@@ -618,7 +632,10 @@ func TestSessionsAreRevokedEvenIfRequestIsCancelledAfterCommit(t *testing.T) {
 			d := dbtest.New(t)
 			s := NewService(d, redistest.New(t))
 			reg := registerUser(t, s, testEmail)
-			setPending(t, s, reg.User.ID, time.Now().Add(-time.Hour))
+			// request 用從未申請過刪除的帳號，才會走到寫入刪除欄位。
+			if name == "purge" {
+				setPending(t, s, reg.User.ID, time.Now().Add(-time.Hour))
+			}
 			ctx, cancel := context.WithCancel(sessionCtx(reg))
 			defer cancel()
 			d.Bun().AddQueryHook(cancelOnCommit{cancel})
