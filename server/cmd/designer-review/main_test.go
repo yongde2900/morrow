@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/yongde2900/morrow/server/internal/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
 
 type fakeReviewer struct {

@@ -13,8 +13,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
-	"github.com/yongde2900/morrow/server/internal/auth"
-	"github.com/yongde2900/morrow/server/internal/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"

@@ -8,8 +8,8 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
-	"github.com/yongde2900/morrow/server/internal/auth"
-	"github.com/yongde2900/morrow/server/internal/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
 
 // NewRouter 組裝 API：路由、請求驗證與認證 middleware、錯誤轉換。

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
-	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
 )
 
 func (h *Handler) Register(ctx context.Context, req gen.RegisterRequestObject) (gen.RegisterResponseObject, error) {

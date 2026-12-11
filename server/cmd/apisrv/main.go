@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/yongde2900/morrow/server/internal/auth"
-	"github.com/yongde2900/morrow/server/internal/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
