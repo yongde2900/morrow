@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
-	"github.com/yongde2900/morrow/server/internal/auth"
-	"github.com/yongde2900/morrow/server/internal/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
 
 func (h *Handler) CreateDesignerApplication(ctx context.Context, req gen.CreateDesignerApplicationRequestObject) (gen.CreateDesignerApplicationResponseObject, error) {

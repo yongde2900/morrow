@@ -36,7 +36,7 @@
 
 本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
 
-- **領域 package**：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
+- **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
 - **handler**：實作 oapi-codegen 產生的 `StrictServerInterface`，每個領域一個檔案。`handler` 是唯一 import `api/gen` 的 package，負責 API 型別和領域型別的轉換；領域 package 不 import `api/gen` 或 `handler`。
 - **跨領域呼叫**：service 使用自己的 store；需要其他領域的資料時，呼叫對方公開的 `Service`，不使用對方的 store，也不直接查詢對方的資料表。
 - **領域依賴方向**（箭頭指向被依賴的一方）：
@@ -48,7 +48,37 @@
             moderation
   ```
   `moderation` 是底層領域（檢舉、封鎖、禁用詞、審核紀錄），不 import 任何其他領域，只存對方的 ID。新增依賴會違反這個方向時，把那段邏輯放進跨領域流程 package。
-- **跨領域流程 package**：依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題另建 package，不建立 `usecase/`、`flow/` 這類通用的集合 package。
+- **import 規則**：
+
+  下表列出每一層能 import 的 package（路徑省略前綴 `github.com/yongde2900/morrow/server/internal/`）：
+
+  | package | 可以 import | 不可以 import |
+  |---|---|---|
+  | `domain/<領域>` | 依賴方向圖上它能到達的領域、`platform/*`、`apperr` | `flow/*`、`handler`、`api/gen`、`worker`、圖上到不了的領域 |
+  | `flow/<流程>` | 任何 `domain/*`、`platform/*`、`apperr` | `handler`、`api/gen`、`worker`、其他 `flow/*` |
+  | `handler` | `domain/*`、`flow/*`、`platform/*`、`api/gen`、`apperr` | `worker` |
+  | `worker` | `domain/*`、`flow/*`、`platform/*`、`apperr` | `handler`、`api/gen` |
+  | `platform/*` | 其他 `platform/*` | `domain/*`、`flow/*`、`handler`、`api/gen`、`worker` |
+  | `cmd/*` | 任何 package | — |
+
+  各領域可以 import 的領域（依依賴方向圖，直接或間接到達的都算）：
+
+  | 領域 | 可以 import 的領域 |
+  |---|---|
+  | `auth` | 無 |
+  | `designer` | `auth` |
+  | `shop` | `designer`、`auth` |
+  | `work` | `designer`、`auth`、`moderation` |
+  | `social` | `work`、`designer`、`auth`、`moderation` |
+  | `moderation` | 無 |
+
+  `flow` 之間不互相 import（流程之間需要共用時，把共用的部分放回領域）。
+
+  `worker` 和 `handler` 一樣是外部事件的入口（River 的工作），只負責收到工作後呼叫 `Service`，不放商業邏輯。只跟一個領域有關的工作直接呼叫該領域；跨領域的工作呼叫 `flow`。River 的分工：
+
+  - 工作的參數型別（`JobArgs`）放在發起工作的領域或流程 package，讓它能在自己的交易裡排工作，不必 import `worker`。
+  - 執行工作的程式（`Worker` 實作）放在 `worker`，import 參數型別，呼叫對應的 `Service`。
+- **跨領域流程 package**：放在 `server/internal/flow/<流程>/`，依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。
 - **`platform/`**（`db`、`redis`、`cloudflare`、`river`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。

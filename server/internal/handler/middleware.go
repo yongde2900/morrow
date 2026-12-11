@@ -8,7 +8,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
-	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
 )
 
 // authMiddleware 只處理規格上標示 bearerAuth 的 operation：驗證 token，並把 session 放進 context。

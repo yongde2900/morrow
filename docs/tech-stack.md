@@ -52,8 +52,8 @@ morrow/
 │   │   ├── api/gen/          # oapi-codegen 產生，不要手改
 │   │   ├── handler/          # 實作產生的 API 介面
 │   │   ├── apperr/           # 共用錯誤型別
-│   │   ├── <領域>/           # auth、designer、shop、work、social、moderation
-│   │   ├── <跨領域流程>/     # account、enforcement
+│   │   ├── domain/<領域>/    # auth、designer、shop、work、social、moderation
+│   │   ├── flow/<流程>/      # account、enforcement
 │   │   └── platform/         # db、redis、cloudflare、river
 │   └── db/                   # migration
 ├── docs/
