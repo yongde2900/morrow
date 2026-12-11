@@ -73,6 +73,39 @@ func TestRiverTablesExist(t *testing.T) {
 	}
 }
 
+// 刪除帳號要由各領域自己刪資料，參照 users 的外鍵不能 cascade。
+func TestUserForeignKeysDoNotCascade(t *testing.T) {
+	d := dbtest.New(t)
+
+	for _, name := range []string{"designer_applications_user_id_fkey", "designers_user_id_fkey"} {
+		var deleteAction string
+		err := d.Bun().QueryRowContext(context.Background(),
+			"SELECT confdeltype FROM pg_constraint WHERE conname = ?", name).Scan(&deleteAction)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if deleteAction == "c" {
+			t.Errorf("%s cascades on delete", name)
+		}
+	}
+}
+
+// River 自己的 migrator 靠 river_migration 判斷哪些版本套用過。
+func TestRiverMigrationVersionsRecorded(t *testing.T) {
+	d := dbtest.New(t)
+
+	var versions string
+	err := d.Bun().QueryRowContext(context.Background(),
+		"SELECT coalesce(string_agg(version::text, ',' ORDER BY version), '') FROM river_migration WHERE line = 'main'").Scan(&versions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// River v0.51.2 的 migrate-get --all 包含 001 到 008。
+	if want := "1,2,3,4,5,6,7,8"; versions != want {
+		t.Fatalf("river_migration versions = %q, want %q", versions, want)
+	}
+}
+
 func status(t *testing.T, db *bun.DB) migrate.MigrationSlice {
 	t.Helper()
 	ms, err := migrate.NewMigrator(db, migrations.Migrations).MigrationsWithStatus(context.Background())

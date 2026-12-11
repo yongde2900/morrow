@@ -1,4 +1,8 @@
 -- 由 go run github.com/riverqueue/river/cmd/river@v0.51.2 migrate-get --all --up 產生（River v0.51.2）。
+-- River 的表只由 bun migration 管理，不用 River 的 migrator 或 CLI 套用。
+-- 升級 River 時，用 migrate-get 產生新版本的 SQL，另建一對新的 migration，不修改這個檔案。
+-- 新增 enum 值和使用它不能放在同一個交易，除非 enum 型別也在同一個交易裡建立（本檔屬於後者）。
+-- 檔尾的 river_migration 版本紀錄不是 migrate-get 的輸出，新的 migration 也要自己補上。
 -- River main migration 001 [up]
 CREATE TABLE river_migration(
   id bigserial PRIMARY KEY,
@@ -332,3 +336,7 @@ ALTER TABLE river_queue
 -- No-op. Postgres sequences already prevent automatically generated job IDs
 -- from being reused.
 SELECT 1;
+
+-- 記錄已套用的版本，讓 River 的 migrator 不會把上面的版本當成未套用。
+INSERT INTO river_migration (line, version)
+VALUES ('main', 1), ('main', 2), ('main', 3), ('main', 4), ('main', 5), ('main', 6), ('main', 7), ('main', 8);
