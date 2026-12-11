@@ -163,3 +163,96 @@ func TestIncrWithTTLRepairsKeyWithoutTTL(t *testing.T) {
 		t.Fatalf("TTL = %v, want (0, 1m]", ttl)
 	}
 }
+
+func TestHGetExReturnsValueAndResetsOnlyThatFieldTTL(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	for _, field := range []string{"a", "b"} {
+		if err := c.HSetEx(ctx, "h", field, "v-"+field, 10*time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := c.HGetEx(ctx, "h", "a", time.Hour)
+	if err != nil || got != "v-a" {
+		t.Fatalf("HGetEx() = %q, %v; want v-a, nil", got, err)
+	}
+	if ttl, err := c.HTTL(ctx, "h", "a"); err != nil || ttl <= 10*time.Second || ttl > time.Hour {
+		t.Fatalf("HTTL(a) = %v, %v; want about 1h", ttl, err)
+	}
+	if ttl, err := c.HTTL(ctx, "h", "b"); err != nil || ttl <= 0 || ttl > 10*time.Second {
+		t.Fatalf("HTTL(b) = %v, %v; want (0, 10s] untouched", ttl, err)
+	}
+}
+
+func TestHDelRemovesOnlyThatField(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	for _, field := range []string{"a", "b"} {
+		if err := c.HSetEx(ctx, "h", field, "v", time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.HDel(ctx, "h", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.HGetEx(ctx, "h", "a", time.Minute); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("HGetEx(a) after HDel error = %v, want ErrNil", err)
+	}
+	if v, err := c.HGetEx(ctx, "h", "b", time.Minute); err != nil || v != "v" {
+		t.Fatalf("HGetEx(b) = %q, %v; want v, nil", v, err)
+	}
+}
+
+func TestMissingFieldIsErrNil(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if _, err := c.HGetEx(ctx, "missing", "f", time.Minute); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("HGetEx() error = %v, want ErrNil", err)
+	}
+	if _, err := c.HTTL(ctx, "missing", "f"); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("HTTL() error = %v, want ErrNil", err)
+	}
+}
+
+// HGETEX 的回覆裡，空字串和不存在的 field 分不出來，所以不讓空字串寫進去。
+func TestHSetExRejectsEmptyValue(t *testing.T) {
+	c := redistest.New(t)
+
+	if err := c.HSetEx(context.Background(), "h", "f", "", time.Minute); err == nil {
+		t.Fatal("HSetEx() with empty value error = nil, want error")
+	}
+}
+
+func TestHashFieldExpires(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if err := c.HSetEx(ctx, "h", "f", "v", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if _, err := c.HTTL(ctx, "h", "f"); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("HTTL() after expiry error = %v, want ErrNil", err)
+	}
+	if _, err := c.HGetEx(ctx, "h", "f", time.Minute); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("HGetEx() after expiry error = %v, want ErrNil", err)
+	}
+}
+
+func TestGetDelReturnsValueOnce(t *testing.T) {
+	c := redistest.New(t)
+	ctx := context.Background()
+
+	if err := c.Set(ctx, "k", "v", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := c.GetDel(ctx, "k"); err != nil || v != "v" {
+		t.Fatalf("GetDel() = %q, %v; want v, nil", v, err)
+	}
+	if _, err := c.GetDel(ctx, "k"); !errors.Is(err, redis.ErrNil) {
+		t.Fatalf("second GetDel() error = %v, want ErrNil", err)
+	}
+}

@@ -10,7 +10,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
-// ErrNil 表示 key 不存在，用 errors.Is 判斷。
+// ErrNil 表示 key 或 Hash 的 field 不存在，用 errors.Is 判斷。
 var ErrNil = goredis.Nil
 
 // Client 只公開目前用到的操作；需要新操作時再加。
@@ -60,6 +60,56 @@ func (c *Client) Get(ctx context.Context, key string) (string, error) {
 // GetEx 取得 key 並把過期時間重設為 ttl；不存在時回傳 ErrNil。
 func (c *Client) GetEx(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	return c.rdb.GetEx(ctx, c.key(key), ttl).Result()
+}
+
+// GetDel 取得 key 並刪除；不存在時回傳 ErrNil。
+func (c *Client) GetDel(ctx context.Context, key string) (string, error) {
+	return c.rdb.GetDel(ctx, c.key(key)).Result()
+}
+
+// HSetEx 寫入 Hash 的一個 field，並把這個 field 的過期時間設為 ttl。
+// value 不能是空字串：HGETEX 的回覆分不出空字串和不存在的 field。
+func (c *Client) HSetEx(ctx context.Context, key, field, value string, ttl time.Duration) error {
+	if value == "" {
+		return errors.New("redis: empty hash value")
+	}
+	return c.rdb.HSetEXWithArgs(ctx, c.key(key), &goredis.HSetEXOptions{
+		ExpirationType: goredis.HSetEXExpirationEX,
+		ExpirationVal:  int64(ttl / time.Second),
+	}, field, value).Err()
+}
+
+// HGetEx 取得 field 並把它的過期時間重設為 ttl；不存在時回傳 ErrNil。
+func (c *Client) HGetEx(ctx context.Context, key, field string, ttl time.Duration) (string, error) {
+	values, err := c.rdb.HGetEXWithArgs(ctx, c.key(key), &goredis.HGetEXOptions{
+		ExpirationType: goredis.HGetEXExpirationEX,
+		ExpirationVal:  int64(ttl / time.Second),
+	}, field).Result()
+	if err != nil {
+		return "", err
+	}
+	if values[0] == "" {
+		return "", ErrNil
+	}
+	return values[0], nil
+}
+
+// HDel 刪除 Hash 的 fields。
+func (c *Client) HDel(ctx context.Context, key string, fields ...string) error {
+	return c.rdb.HDel(ctx, c.key(key), fields...).Err()
+}
+
+// HTTL 回傳 field 剩下的存活時間，只給測試使用；不存在時回傳 ErrNil，沒有過期時間時回傳負值。
+func (c *Client) HTTL(ctx context.Context, key, field string) (time.Duration, error) {
+	seconds, err := c.rdb.HTTL(ctx, c.key(key), field).Result()
+	if err != nil {
+		return 0, err
+	}
+	// -2 表示 key 或 field 不存在。
+	if seconds[0] == -2 {
+		return 0, ErrNil
+	}
+	return time.Duration(seconds[0]) * time.Second, nil
 }
 
 // Del 刪除 keys。
