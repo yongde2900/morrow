@@ -67,7 +67,7 @@ Expected: 全部通過，測試數量和搬移前相同。
   - 「領域 package」一項寫明位置 `server/internal/domain/<領域>/`。
   - 「跨領域流程 package」一項寫明位置 `server/internal/flow/<流程>/`，並把最後一句改成：「新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。」
   - 「`platform/`」一項不變。
-  - 在「領域依賴方向」之後加入 spec「`CLAUDE.md` 的 import 規則」的兩張表和「`flow` 之間不互相 import」那一句。
+  - 在「領域依賴方向」之後加入 spec「`CLAUDE.md` 的 import 規則」的兩張表、「`flow` 之間不互相 import」那一句，以及 `worker` 的角色和 River 工作參數、`Worker` 實作的分工。
 - `docs/tech-stack.md` 第 2 節：`<領域>/` 改成 `domain/<領域>/`，`<跨領域流程>/` 改成 `flow/<流程>/`。
 
 - [ ] **Step 6: Commit**
