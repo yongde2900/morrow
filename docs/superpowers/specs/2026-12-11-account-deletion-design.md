@@ -20,7 +20,7 @@
 - 刪除前匯出資料。
 - 寄信通知（還沒有寄信服務）。
 - 「我的」頁和設定頁：入口先放在暫時的首頁（使用者決定，2026-12-11）。
-- 對其他使用者隱藏刪除中帳號的內容：目前沒有任何畫面會顯示別人的資料。規則記在 §3.6，之後顯示使用者內容的功能照著做。
+- 對其他使用者隱藏刪除中帳號的內容：做法定在 §3.6，但目前沒有任何畫面會顯示別人的資料，所以這輪不建隱藏欄位。
 
 **不能發生**
 
@@ -162,9 +162,17 @@
 
 | 方法 | 行為 |
 |---|---|
-| `RequestDeletion(ctx, password) (time.Time, error)` | 取得目前登入的使用者 → 計數（上限同登入）→ 比對密碼，錯誤回 `ErrInvalidPassword` → 設定兩個刪除欄位（已經是刪除中時維持原本的時間）→ 撤銷全部 session → 回傳 `deletion_scheduled_at` |
-| `Login`（既有） | 密碼正確後，帳號刪除中時回 `*PendingDeletionError{ScheduledAt}`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
-| `CancelDeletion(ctx, cancelToken) (*AuthResult, error)` | 用 `GETDEL` 取出並作廢憑證，不存在回 `ErrInvalidCancelToken` → 清掉兩個刪除欄位（帳號不是刪除中時略過；使用者不存在回 `ErrInvalidCancelToken`）→ 建立 session |
+申請刪除和取消刪除的流程由 `account` 負責（§3.5），`auth` 只提供各個步驟：
+
+| 方法 | 行為 |
+|---|---|
+| `VerifyPassword(ctx, password) (uuid.UUID, error)` | 取得目前登入的使用者 → 計數（上限同登入）→ 比對密碼，錯誤回 `ErrInvalidPassword`，正確時歸零並回傳 user id |
+| `ScheduleDeletion(ctx, userID, now) (time.Time, error)` | 必須在交易裡呼叫。設定兩個刪除欄位；已經是刪除中時維持原本的時間。回傳 `deletion_scheduled_at` |
+| `RevokeAllSessions(ctx, userID) error` | `DEL user_sessions:<user id>` |
+| `Login`（既有） | 密碼正確後，帳號刪除中時回 `*PendingDeletionError{ScheduledAt, CancelToken}`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
+| `ConsumeCancelToken(ctx, cancelToken) (uuid.UUID, error)` | 用 `GETDEL` 取出並作廢憑證，不存在回 `ErrInvalidCancelToken` |
+| `ClearDeletion(ctx, userID) error` | 必須在交易裡呼叫。`SELECT … FOR UPDATE` 鎖住使用者後清掉兩個刪除欄位；不是刪除中時略過；使用者不存在回 `ErrInvalidCancelToken` |
+| `StartSession(ctx, userID) (*AuthResult, error)` | 建立 session，回傳 token 和使用者 |
 | `DueForDeletion(ctx, now, limit) ([]uuid.UUID, error)` | `deletion_scheduled_at <= now` 的使用者，由舊到新，最多 `limit` 筆 |
 | `LockForPurge(ctx, userID, now) (bool, error)` | 必須在交易裡呼叫。`SELECT … FOR UPDATE` 鎖住這個使用者，回傳它是否仍是刪除中而且已到期。和 `CancelDeletion` 互斥 |
 | `DeleteUser(ctx, userID) error` | 必須在交易裡、`LockForPurge` 之後呼叫。刪除 `users` 這一列，再撤銷全部 session |
@@ -175,11 +183,11 @@
 
 一個登入請求可能在申請刪除提交之前讀到「正常帳號」，卻在撤銷 session 之後才建立 session，讓刪除中的帳號在那台裝置留下一個可用的 session。這要另一台裝置在申請刪除的同一瞬間登入，機率很低；發生時那台裝置在 14 天內仍可使用，但刪除不受影響（到期時 `DeleteUser` 會刪掉整個 Hash），對其他人的隱藏也不受影響（§3.6 看資料庫的狀態）。所以不另外處理（使用者決定，2026-12-11）。
 
-只保留一個不花成本的順序：`RequestDeletion` 先提交刪除欄位，再撤銷 session。反過來會讓撤銷和提交之間登入的請求也拿到 session。
+只保留一個不花成本的順序：`account.RequestDeletion` 先提交刪除欄位，再撤銷 session。反過來會讓撤銷和提交之間登入的請求也拿到 session。
 
 2.5 的停權會遇到同樣的情況，而且後果較嚴重（被停權的人保有 session），到時候重新評估。
 
-`CancelDeletion` 和 `Purge` 的並行由 `LockForPurge` 的 `FOR UPDATE` 處理：取消先提交，`Purge` 讀到不是刪除中就跳過；`Purge` 先提交，取消讀不到使用者，回 `INVALID_CANCEL_TOKEN`，不會建立 session。
+取消刪除和 `Purge` 的並行由 `ClearDeletion`、`LockForPurge` 的 `FOR UPDATE` 處理：取消先提交，`Purge` 讀到不是刪除中就跳過；`Purge` 先提交，取消讀不到使用者，回 `INVALID_CANCEL_TOKEN`，不會建立 session。
 
 ### 3.4 `designer` 領域
 
@@ -193,6 +201,8 @@
 
 | 方法 | 行為 |
 |---|---|
+| `RequestDeletion(ctx, password) (time.Time, error)` | `auth.VerifyPassword` → 一個交易：`auth.ScheduleDeletion`，再呼叫各領域的 `HideUser`（§3.6，這輪沒有）→ 提交後 `auth.RevokeAllSessions` → 回傳刪除時間 |
+| `CancelDeletion(ctx, cancelToken) (*auth.AuthResult, error)` | `auth.ConsumeCancelToken` → 一個交易：`auth.ClearDeletion`，再呼叫各領域的 `UnhideUser`（這輪沒有）→ 提交後 `auth.StartSession` |
 | `Purge(ctx, now) (int, error)` | 用 `auth.DueForDeletion` 分批取得到期的使用者（每批 100 筆）。每個使用者一個交易：`auth.LockForPurge` → 不是刪除中或還沒到期就跳過（剛被取消）→ `designer.DeleteUserData` → `auth.DeleteUser`。回傳刪除的數量。單一使用者失敗時記 log、繼續下一個，最後回傳合併的錯誤 |
 
 刪除順序依領域依賴方向從上往下：之後加入 `social`、`work`、`shop` 時，加在 `designer` 之前的對應位置。資料庫以外的東西（例如 2.3 的 Cloudflare 影片），由各領域的刪除方法在交易提交之後處理，並設計成重跑也安全。
@@ -208,11 +218,32 @@
 
 ### 3.6 刪除中的帳號對其他人隱藏
 
-目前沒有畫面顯示其他使用者的資料，這輪不用做。之後的輪次（2.2 設計師頁、2.3 作品、2.4 留言等）凡是顯示某個使用者內容的查詢，都要排除刪除中的帳號：由該領域呼叫 `auth.Service` 取得帳號狀態，不直接查 `users`。這條寫進 `docs/tech-stack.md` 第 4 節。
+Apple 和 Google 都沒有規定刪除中的帳號要隱藏（2026-12-11 查過兩邊的說明）；這是產品上的選擇：按下刪除後，別人就不該再看到這個人的內容（使用者決定）。
+
+**做法：每個領域在自己的表上存隱藏狀態**（使用者決定，2026-12-11）
+
+- 顯示使用者內容的領域，在自己的表上加隱藏欄位（例如 `designers.hidden_at`、之後的 `works.owner_hidden_at`），並提供 `HideUser(ctx, userID)`、`UnhideUser(ctx, userID)`，都必須在交易裡呼叫。
+- 查詢只看自己的欄位，不 JOIN `users`（分層規則不允許），也不先向 `auth` 取清單。熱門查詢（例如影片流）可以建 `WHERE … IS NULL` 的部分索引。
+- `account.RequestDeletion` 和 `account.CancelDeletion` 在同一個交易裡呼叫各領域的 `HideUser`、`UnhideUser`，和 `auth` 的狀態一起提交，不會有「帳號已取消刪除，內容卻還隱藏」的情況。
+- 2.5 的停權、管理員隱藏使用者，可以共用同一個欄位。
+- 這輪沒有任何畫面顯示其他使用者的內容，所以不建隱藏欄位。2.2 做設計師頁時，`designers` 加上第一個。
+- 這條規則寫進 `CLAUDE.md` 的後端分層。
+
+**比較過的做法**
+
+| 做法 | 取捨 | 結果 |
+|---|---|---|
+| 各領域存自己的隱藏狀態 | 查詢最快、可以進索引，符合分層；同一個狀態存在好幾處，靠 `account` 在同一個交易裡更新 | 採用 |
+| 查詢時帶入刪除中的 user id 清單 | 不用改其他表；每次查詢先取清單，條件用不到索引 | 不採用 |
+| 查完再過濾 | 最簡單；每頁筆數不固定，影片流不適合 | 不採用 |
+| JOIN `users` | 違反「不直接查詢其他領域的資料表」 | 不採用 |
+
+跨領域的報表（例如 2.6 管理後台的統計）怎麼查，到 2.6 再定規則（使用者決定）。
 
 ### 3.7 handler
 
-- `server/internal/handler/auth.go`：實作 `RequestAccountDeletion`、`CancelAccountDeletion`；`Login` 的 `*PendingDeletionError` 轉成 403 problem 並帶 `deletionScheduledAt`。
+- `server/internal/handler/auth.go`：`RequestAccountDeletion`、`CancelAccountDeletion` 呼叫 `account.Service`；`Login` 的 `*PendingDeletionError` 轉成 403 problem 並帶 `deletionScheduledAt`、`deletionCancelToken`。
+- `handler.NewRouter` 多接收 `*account.Service`；`cmd/apisrv` 組裝。
 - `CancelAccountDeletion` 回應的 `user.isDesigner` 一樣呼叫 `designer.Service.IsDesigner`。
 
 ## 4. App（`apps/mobile/src/`）
@@ -246,14 +277,18 @@
 ### 5.1 後端
 
 - `auth`（`dbtest`、`redistest`）：
-  - 申請刪除：密碼正確 → 欄位有值、`scheduledAt` 是申請時間加 14 天；兩個裝置的 session 都失效；密碼錯誤 → `INVALID_PASSWORD`，欄位不變、session 還在；第 6 次嘗試 → `TOO_MANY_ATTEMPTS`；已是刪除中再申請 → 時間不變。
+  - `VerifyPassword`：正確 → user id；錯誤 → `INVALID_PASSWORD`；第 6 次嘗試 → `TOO_MANY_ATTEMPTS`。
+  - `ScheduleDeletion`：欄位有值、時間是 `now` 加 14 天；已是刪除中 → 時間不變。
   - 登入：刪除中帳號、密碼正確 → `ACCOUNT_PENDING_DELETION` 帶刪除時間、沒有建立 session；密碼錯誤 → `INVALID_CREDENTIALS`。
-  - 取消刪除：欄位清空、得到可用的 session；同一張憑證用第二次 → `INVALID_CANCEL_TOKEN`；超過 10 分鐘 → `INVALID_CANCEL_TOKEN`；憑證有效但帳號已不是刪除中 → 建立 session；帳號已刪除 → `INVALID_CANCEL_TOKEN`、沒有建立 session；兩個請求同時用同一張憑證，只有一個成功。
+  - 取消憑證：`ConsumeCancelToken` 同一張用第二次 → `INVALID_CANCEL_TOKEN`；超過 10 分鐘 → `INVALID_CANCEL_TOKEN`；兩個請求同時用同一張憑證，只有一個成功。
+  - `ClearDeletion`：欄位清空；不是刪除中 → 不變、不是錯誤；使用者不存在 → `INVALID_CANCEL_TOKEN`。
   - Session：token 格式是 `<user id>.<secret>`；格式不對、user id 和 secret 對不上（拿 A 的 secret 配 B 的 id）都回 `UNAUTHENTICATED`；驗證會延長這個 field 的期限，不影響同一個使用者的其他 session；登出只刪掉自己這個 field；field 過期後驗證失敗；撤銷全部後同一個使用者的每個 token 都失效，其他使用者不受影響。
   - `LockForPurge`：未到期、已取消、不存在 → false。
 - `designer`：`DeleteUserData` 刪掉設計師和所有申請；沒有資料時成功。
 - 外鍵：還有 `designers` 或申請時直接刪 `users` 會失敗。
 - `account`：
+  - 申請刪除：密碼正確 → 欄位有值、回傳刪除時間；兩個裝置的 session 都失效；密碼錯誤 → `INVALID_PASSWORD`，欄位不變、session 還在。
+  - 取消刪除：欄位清空、得到可用的 session；憑證有效但帳號已不是刪除中 → 建立 session；帳號已刪除 → `INVALID_CANCEL_TOKEN`、沒有建立 session。
   - 到期的帳號被刪除：`users`、`designers`、申請都不在，session 失效；之後同一個 email 可以註冊。
   - 未到期、已取消的帳號不受影響。
   - 取消刪除和 `Purge` 並行：結束後帳號不是「已取消卻被刪掉」。
@@ -279,4 +314,5 @@
 
 - `CLAUDE.md`「資料庫」：加入 §3.1 的外鍵規則。
 - `CLAUDE.md`：補上 `make worker`。
-- `docs/tech-stack.md` 第 4 節：刪除帳號保留 14 天、期間可取消；顯示使用者內容時排除刪除中的帳號（§3.6）；token 格式和 session 的 Hash 存法（§3.3）；Redis 需要 8.0 以上。
+- `CLAUDE.md` 後端分層：加入 §3.6 的隱藏規則（顯示使用者內容的領域存自己的隱藏狀態，由 `account` 在同一個交易裡設定）。
+- `docs/tech-stack.md` 第 4 節：刪除帳號保留 14 天、期間可取消；刪除中的帳號對其他人隱藏（§3.6）；token 格式和 session 的 Hash 存法（§3.3）；Redis 需要 8.0 以上。
