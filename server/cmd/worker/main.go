@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	upstream "github.com/riverqueue/river"
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
@@ -22,8 +23,12 @@ import (
 	"github.com/yongde2900/morrow/server/internal/worker"
 )
 
-// stopTimeout 是收到停止訊號後，等執行中的工作完成的時間。
-const stopTimeout = 30 * time.Second
+const (
+	// stopTimeout 是收到停止訊號後，等執行中的工作完成的時間。
+	stopTimeout = 30 * time.Second
+	// cancelTimeout 是取消執行中的工作後，等它們結束的時間。
+	cancelTimeout = 10 * time.Second
+)
 
 func main() {
 	if err := run(context.Background()); err != nil {
@@ -68,10 +73,19 @@ func run(ctx context.Context) error {
 
 	<-signalCtx.Done()
 	stopSignals() // 再按一次 Ctrl-C 直接結束程式。
-	stopCtx, cancel := context.WithTimeout(ctx, stopTimeout)
+	return stopClient(ctx, client, stopTimeout)
+}
+
+// stopClient 等執行中的工作完成；超過 timeout 就取消它們，並回傳逾時的錯誤。
+// 回傳後呼叫端才能關閉資料庫和 Redis。
+func stopClient(ctx context.Context, client *upstream.Client[pgx.Tx], timeout time.Duration) error {
+	stopCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if err := client.Stop(stopCtx); err != nil {
-		return fmt.Errorf("stop river: %w", err)
+	err := client.Stop(stopCtx)
+	if err == nil {
+		return nil
 	}
-	return nil
+	cancelCtx, cancelHard := context.WithTimeout(ctx, cancelTimeout)
+	defer cancelHard()
+	return errors.Join(fmt.Errorf("stop river: %w", err), client.StopAndCancel(cancelCtx))
 }

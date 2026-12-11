@@ -9,18 +9,28 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river"
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
 
-const purgeBatchSize = 100
+const (
+	purgeBatchSize = 100
+	// 定期工作每天會再排一次，失敗的工作不需要重試太多次。
+	purgeMaxAttempts = 3
+)
 
 // PurgeArgs 是永久刪除到期帳號的 River 工作參數。
 type PurgeArgs struct{}
 
 // Kind 實作 river.JobArgs。
 func (PurgeArgs) Kind() string { return "account_purge" }
+
+// InsertOpts 實作 river.JobArgsWithInsertOpts。
+func (PurgeArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: purgeMaxAttempts}
+}
 
 // Service 是 account 流程對外的入口。
 type Service struct {

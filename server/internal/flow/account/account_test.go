@@ -370,3 +370,10 @@ func TestPurgeArgsKind(t *testing.T) {
 		t.Fatalf("Kind() = %q, want account_purge", got)
 	}
 }
+
+// 定期工作每天會再排一次，失敗的工作不需要 River 預設的 25 次重試。
+func TestPurgeArgsLimitsAttempts(t *testing.T) {
+	if got := (PurgeArgs{}).InsertOpts().MaxAttempts; got != 3 {
+		t.Fatalf("InsertOpts().MaxAttempts = %d, want 3", got)
+	}
+}
