@@ -70,7 +70,7 @@
 
 ### 2.2 Schema
 
-- `DesignerSkill`：enum `cut`（剪髮）、`color`（染髮）、`perm`（燙髮）、`nail`（美甲）、`lash`（美睫）、`brow`（霧眉）、`makeup`（彩妝）。中文標籤由 App 對應，API 只傳代碼。
+- `DesignerSkill`：enum `hair`（美髮）、`nail`（美甲）、`lash`（美睫）、`brow`（霧眉）、`makeup`（彩妝）。中文標籤由 App 對應，API 只傳代碼。畫布 M5 把剪髮、染髮、燙髮分成三個標籤，這裡合併成「美髮」（使用者決定，2026-12-11）。
 - `DesignerApplicationInput`：`{ displayName: string, shopName: string, instagram: string, skills: DesignerSkill[] }`，四個都必填。
 - `DesignerApplication`：`{ id: string, status: "pending" | "approved" | "rejected", displayName, shopName, instagram, skills, rejectionReason?: string, createdAt: date-time, reviewedAt?: date-time }`。`rejectionReason` 只在 `rejected` 時有值；`reviewedAt` 在 `approved`、`rejected` 時有值。`instagram` 是正規化後的帳號（不含 `@`）。
 - `MyDesignerApplication`：`{ application: DesignerApplication | null }`，`application` 必填、可為 `null`（從沒申請過）。這是我的決定：用 200 + `null` 而不是 404，App 的查詢不必把「沒申請過」當錯誤處理。
@@ -85,7 +85,7 @@
 | `displayName` | 1–30 字 | `INVALID_DISPLAY_NAME` |
 | `shopName` | 1–50 字 | `INVALID_SHOP_NAME` |
 | `instagram` | 去掉開頭一個 `@`、轉小寫後，符合 `^[a-z0-9._]{1,30}$` | `INVALID_INSTAGRAM` |
-| `skills` | 1–7 個，都是 `DesignerSkill`，不能重複 | `INVALID_SKILLS` |
+| `skills` | 1–5 個，都是 `DesignerSkill`，不能重複 | `INVALID_SKILLS` |
 
 目前沒有依規格驗證請求的 middleware（`docs/tech-stack.md` 第 5 節列了 kin-openapi 的驗證 middleware，但還沒加），JSON 解碼也不檢查 enum，所以不在 enum 內的 skill 會進到 service，回 422 `INVALID_SKILLS`。這輪不加驗證 middleware：它會影響所有既有 endpoint，另開一輪處理。存入時 `skills` 依 enum 的順序排序。
 
@@ -192,7 +192,7 @@
 
 - **申請表**（`app/designer/apply.tsx`，依畫布 M5）：
   - 標題「申請成為設計師」，說明「審核通過後就能上傳作品。我們會在 3 個工作天內回覆。」
-  - 欄位：姓名或稱呼、任職店家（placeholder「店名與分店」）、Instagram 帳號（placeholder「@」）、擅長項目（7 個可複選的標籤）。
+  - 欄位：姓名或稱呼、任職店家（placeholder「店名與分店」）、Instagram 帳號（placeholder「@」）、擅長項目（5 個可複選的標籤：美髮、美甲、美睫、霧眉、彩妝）。
   - 底部說明「送出後，我們會透過你填的 Instagram 或店家確認身分。聯繫方式可以在審核通過後於個人頁設定。」和「送出申請」按鈕。
   - 送出前依 §2.3 檢查，欄位下方顯示錯誤；後端錯誤依 `code` 對應中文訊息。
   - 從駁回狀態進來時，帶入上一次申請的內容。
