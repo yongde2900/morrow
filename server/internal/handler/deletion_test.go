@@ -51,6 +51,16 @@ func TestRequestAccountDeletionErrors(t *testing.T) {
 	}
 }
 
+func TestRequestAccountDeletionAttemptLimit(t *testing.T) {
+	srv, _ := newServer(t)
+	authorization, _ := registerAmy(t, srv)
+
+	for range 5 {
+		wantProblem(t, call(t, srv, http.MethodPost, "/v1/me/deletion", authorization, `{"password":"wrong-horse"}`), http.StatusUnprocessableEntity, "INVALID_PASSWORD")
+	}
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/me/deletion", authorization, `{"password":"wrong-horse"}`), http.StatusTooManyRequests, "TOO_MANY_ATTEMPTS")
+}
+
 func TestAccountDeletionAndCancelFlow(t *testing.T) {
 	srv, designerSvc := newServer(t)
 	ctx := context.Background()

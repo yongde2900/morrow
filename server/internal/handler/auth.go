@@ -76,7 +76,7 @@ func (h *Handler) CancelAccountDeletion(ctx context.Context, req gen.CancelAccou
 // pendingDeletionResponse 是登入刪除中帳號的 403 Problem，帶刪除時間和取消憑證。
 func pendingDeletionResponse(pending *auth.PendingDeletionError) gen.LoginResponseObject {
 	scheduled := pending.ScheduledAt.UTC()
-	body := newProblem(http.StatusForbidden, auth.CodeAccountPendingDeletion, "帳號刪除中")
+	body := newProblem(http.StatusForbidden, auth.CodeAccountPendingDeletion, auth.TitleAccountPendingDeletion)
 	body.DeletionScheduledAt, body.DeletionCancelToken = &scheduled, &pending.CancelToken
 	return gen.LogindefaultApplicationProblemPlusJSONResponse{StatusCode: http.StatusForbidden, Body: body}
 }

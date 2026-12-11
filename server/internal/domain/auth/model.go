@@ -22,8 +22,11 @@ var (
 	ErrInvalidCancelToken = apperr.New("INVALID_CANCEL_TOKEN", http.StatusUnauthorized, "請重新登入")
 )
 
-// CodeAccountPendingDeletion 是登入刪除中的帳號時回給 App 的錯誤碼。
-const CodeAccountPendingDeletion = "ACCOUNT_PENDING_DELETION"
+// 登入刪除中的帳號時回給 App 的錯誤碼和 problem title。
+const (
+	CodeAccountPendingDeletion  = "ACCOUNT_PENDING_DELETION"
+	TitleAccountPendingDeletion = "帳號刪除中"
+)
 
 // PendingDeletionError 表示密碼正確但帳號刪除中，沒有建立 session。
 // CancelToken 是一次性的取消憑證，交給 CancelDeletion 使用；它能換到 session，不能寫進 log。
@@ -33,7 +36,7 @@ type PendingDeletionError struct {
 }
 
 func (e *PendingDeletionError) Error() string {
-	return CodeAccountPendingDeletion + ": 帳號刪除中"
+	return CodeAccountPendingDeletion + ": " + TitleAccountPendingDeletion
 }
 
 // User 是登入用的帳號。
