@@ -318,7 +318,7 @@ git commit -m "Add designer-review command to approve or reject applications"
 - Consumes: `gen.GetSpec()`、`problem.go` 的 `writeProblem`
 - Produces: `requestValidator(spec *openapi3.T) (func(http.Handler) http.Handler, error)`（package 內部），`NewRouter` 以 `r.Use(middleware.RequestID, middleware.Recoverer, validator)` 掛上
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 `validate_test.go`（`handler_test` package，用既有的 `newServer`、`call`、`wantProblem`、`registerUser`）：
 
@@ -347,18 +347,18 @@ func TestRequestValidationKeepsAuthAndRouting(t *testing.T)
 Run: `cd server && go test ./internal/handler/`
 Expected: FAIL（`skills ["cut"]` 仍回 422 等）
 
-- [ ] **Step 2: 實作**
+- [x] **Step 2: 實作**
 
 - `requestValidator`：複製一份規格後把 `Servers` 設為 nil，用 `gorillamux.NewRouter` 建路由；`FindRoute` 失敗（找不到路徑或方法）就交給下一層。找到時呼叫 `openapi3filter.ValidateRequest`，`Options` 設 `AuthenticationFunc: openapi3filter.NoopAuthenticationFunc`，不驗證回應。失敗時 `slog.InfoContext` 記下錯誤，`writeProblem(w, 400, "BAD_REQUEST", "請求格式不正確")`，不呼叫下一層。
 - `ValidateRequest` 讀完 body 後會放回 `r.Body`，下一層照常解碼；Flow 測試的 201 就是證明。
 - 規格只載入一次：`NewRouter` 已經呼叫的 `gen.GetSpec()` 結果傳給 `requestValidator` 和 `protectedOperations`。
 
-- [ ] **Step 3: 測試通過**
+- [x] **Step 3: 測試通過**
 
 Run: `cd server && go mod tidy && go test ./internal/handler/ && cd .. && make test`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add server
