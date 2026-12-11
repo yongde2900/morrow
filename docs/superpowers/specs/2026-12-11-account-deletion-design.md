@@ -24,7 +24,7 @@
 
 **不能發生**
 
-- 申請刪除之後，這個帳號在任何裝置上還有可用的 session。
+- 申請刪除之後，這個帳號在任何裝置上還有可用的 session（例外：§3.3 接受的並行情況）。
 - 已取消刪除的帳號被背景工作刪掉。
 - 刪到一半：有些領域的資料刪了，帳號卻還在（或反過來）。
 - 還沒到期的帳號被刪除。
@@ -171,14 +171,13 @@
 
 `*PendingDeletionError` 是 `auth` 定義的錯誤型別，帶刪除時間和取消憑證；handler 把它轉成帶 `deletionScheduledAt`、`deletionCancelToken` 的 problem。`ErrInvalidCancelToken` 是 `apperr`（`INVALID_CANCEL_TOKEN`、401、「請重新登入」）。`ErrInvalidPassword` 是 `apperr`（`INVALID_PASSWORD`、422、「密碼不正確」）。
 
-**並行：登入和申請刪除同時發生**
+**並行：登入和申請刪除同時發生（接受的風險）**
 
-一個登入請求可能在申請刪除提交之前讀到「正常帳號」，卻在撤銷 session 之後才建立 session，結果刪除中的帳號留下一個可用的 session。做法（我的決定）：
+一個登入請求可能在申請刪除提交之前讀到「正常帳號」，卻在撤銷 session 之後才建立 session，讓刪除中的帳號在那台裝置留下一個可用的 session。這要另一台裝置在申請刪除的同一瞬間登入，機率很低；發生時那台裝置在 14 天內仍可使用，但刪除不受影響（到期時 `DeleteUser` 會刪掉整個 Hash），對其他人的隱藏也不受影響（§3.6 看資料庫的狀態）。所以不另外處理（使用者決定，2026-12-11）。
 
-1. `RequestDeletion` 先提交刪除欄位，再撤銷 session。
-2. `Login` 建立 session（寫進使用者的 Hash）之後，再讀一次帳號狀態。讀到刪除中時，刪掉剛建立的 session，改回 `ACCOUNT_PENDING_DELETION`（同時發取消憑證）。
+只保留一個不花成本的順序：`RequestDeletion` 先提交刪除欄位，再撤銷 session。反過來會讓撤銷和提交之間登入的請求也拿到 session。
 
-這樣不論先後，那個 session 不是被撤銷時刪掉，就是被登入自己的第二次讀取發現。
+2.5 的停權會遇到同樣的情況，而且後果較嚴重（被停權的人保有 session），到時候重新評估。
 
 `CancelDeletion` 和 `Purge` 的並行由 `LockForPurge` 的 `FOR UPDATE` 處理：取消先提交，`Purge` 讀到不是刪除中就跳過；`Purge` 先提交，取消讀不到使用者，回 `INVALID_CANCEL_TOKEN`，不會建立 session。
 
@@ -249,7 +248,6 @@
 - `auth`（`dbtest`、`redistest`）：
   - 申請刪除：密碼正確 → 欄位有值、`scheduledAt` 是申請時間加 14 天；兩個裝置的 session 都失效；密碼錯誤 → `INVALID_PASSWORD`，欄位不變、session 還在；第 6 次嘗試 → `TOO_MANY_ATTEMPTS`；已是刪除中再申請 → 時間不變。
   - 登入：刪除中帳號、密碼正確 → `ACCOUNT_PENDING_DELETION` 帶刪除時間、沒有建立 session；密碼錯誤 → `INVALID_CREDENTIALS`。
-  - 登入和申請刪除並行：重複多次，結束後刪除中的帳號沒有任何可用的 session。
   - 取消刪除：欄位清空、得到可用的 session；同一張憑證用第二次 → `INVALID_CANCEL_TOKEN`；超過 10 分鐘 → `INVALID_CANCEL_TOKEN`；憑證有效但帳號已不是刪除中 → 建立 session；帳號已刪除 → `INVALID_CANCEL_TOKEN`、沒有建立 session；兩個請求同時用同一張憑證，只有一個成功。
   - Session：token 格式是 `<user id>.<secret>`；格式不對、user id 和 secret 對不上（拿 A 的 secret 配 B 的 id）都回 `UNAUTHENTICATED`；驗證會延長這個 field 的期限，不影響同一個使用者的其他 session；登出只刪掉自己這個 field；field 過期後驗證失敗；撤銷全部後同一個使用者的每個 token 都失效，其他使用者不受影響。
   - `LockForPurge`：未到期、已取消、不存在 → false。
