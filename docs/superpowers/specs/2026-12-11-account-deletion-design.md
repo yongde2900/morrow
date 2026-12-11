@@ -35,7 +35,7 @@
 |---|---|
 | 刪除方式 | 先標記為刪除中，保留 14 天後永久刪除（使用者決定，2026-12-11；原本提的是 30 天，改為 14 天） |
 | 確認 | 申請時再輸入一次密碼 |
-| 保留期間登入 | 密碼正確時先回「帳號刪除中」和刪除日期，App 顯示 M7；選「取消刪除並登入」才建立 session（使用者決定） |
+| 保留期間登入 | 密碼正確時先回「帳號刪除中」、刪除日期和一次性的取消憑證，App 顯示 M7；選「取消刪除並登入」才用憑證換到 session（使用者決定） |
 | 保留期間註冊 | 同一個 email 不能註冊，帳號還在 |
 | 外鍵 `ON DELETE` | 只在同一個領域內用 `CASCADE`；跨領域不寫（預設擋下刪除），由 `account` 依序呼叫各領域刪除（使用者決定，§3.1） |
 | 讓所有 session 失效 | 每個使用者的 session 存在同一個 Redis Hash，token 帶 user id；申請刪除時刪掉整個 Hash（使用者決定，§3.3） |
@@ -91,20 +91,21 @@
 | Endpoint | 需要登入 | 成功 | 錯誤 `code` |
 |---|---|---|---|
 | `POST /v1/me/deletion`，body `DeletionRequest` | 是 | 200 `AccountDeletion` | `BAD_REQUEST`（400）、`UNAUTHENTICATED`（401）、`INVALID_PASSWORD`（422）、`TOO_MANY_ATTEMPTS`（429） |
-| `POST /v1/auth/deletion/cancel`，body `Credentials` | 否 | 200 `AuthResult` | `BAD_REQUEST`（400）、`INVALID_CREDENTIALS`（401）、`TOO_MANY_ATTEMPTS`（429） |
+| `POST /v1/auth/deletion/cancel`，body `DeletionCancel` | 否 | 200 `AuthResult`（和登入成功相同，含 token） | `BAD_REQUEST`（400）、`INVALID_CANCEL_TOKEN`（401） |
 | `POST /v1/auth/login`（既有） | 否 | 不變 | 新增 `ACCOUNT_PENDING_DELETION`（403） |
 
 - **申請刪除**：成功後這個帳號的所有 session（包含發出請求的這一個）都已失效，App 自己清掉 token。
 - **密碼錯誤用 422 `INVALID_PASSWORD`，不用 401**：App 收到 401 會當成 session 失效而登出（`apps/mobile/src/api/fetcher.ts`），輸錯密碼不應該被登出（我的決定）。
-- **取消刪除**：email 和密碼正確時，清掉刪除標記並建立 session，回應和登入一樣。帳號不是刪除中時，等同登入（我的決定：App 重送或兩台裝置同時取消都不會出錯）。帳號已被永久刪除時，回 `INVALID_CREDENTIALS`。
+- **取消刪除**：用登入 403 附上的取消憑證（§3.3「取消憑證」），清掉刪除標記並建立 session，回應和登入成功一樣。憑證有效但帳號已經不是刪除中（例如另一台裝置先取消了），一樣建立 session（我的決定）。憑證不存在、過期、已用過，或帳號已被永久刪除，回 401 `INVALID_CANCEL_TOKEN`；App 這時還沒有 session，401 不會觸發登出，只回到登入頁請使用者重新登入（使用者決定：用取消憑證取代再送一次 email 和密碼）。
 - **登入**：密碼正確但帳號刪除中時回 403 `ACCOUNT_PENDING_DELETION`，不建立 session。密碼錯誤時照舊回 `INVALID_CREDENTIALS`，不透露帳號是否刪除中。
-- **嘗試次數**：申請刪除和取消刪除都和登入共用同一個「依 email 計數、15 分鐘 5 次」的上限（`login_fail:<email>`）。成功時歸零，和登入相同。登入時密碼正確但帳號刪除中，也算成功、歸零。
+- **嘗試次數**：申請刪除和登入共用同一個「依 email 計數、15 分鐘 5 次」的上限（`login_fail:<email>`）。成功時歸零，和登入相同。登入時密碼正確但帳號刪除中，也算成功、歸零。取消刪除不比對密碼，不計數；憑證是 256 bits 隨機值，猜不到。
 
 ### 2.2 Schema
 
 - `DeletionRequest`：`{ password: string }`，必填。
 - `AccountDeletion`：`{ scheduledAt: date-time }`，必填，帳號會在這個時間之後被永久刪除。
-- `Problem`：新增選填欄位 `deletionScheduledAt: date-time`，只在 `code` 是 `ACCOUNT_PENDING_DELETION` 時有值，App 用它顯示 M7 的刪除日期。RFC 9457 允許在 problem 加上擴充欄位（我的決定：不用另一種登入回應，`AuthResult` 不變）。
+- `DeletionCancel`：`{ cancelToken: string }`，必填。
+- `Problem`：新增兩個選填欄位，只在 `code` 是 `ACCOUNT_PENDING_DELETION` 時有值：`deletionScheduledAt: date-time`（M7 的刪除日期）、`deletionCancelToken: string`（取消憑證）。RFC 9457 允許在 problem 加上擴充欄位（我的決定：不用另一種登入回應，`AuthResult` 不變）。
 
 `scheduledAt` 是申請時間加 14 天（精確時間）。背景工作每天執行一次，實際刪除會在 `scheduledAt` 之後的 24 小時內發生。App 顯示的日期是 `scheduledAt` 在裝置時區的日期。
 
@@ -149,27 +150,37 @@
 - **Redis 版本**：`HSETEX`、`HGETEX` 需要 Redis 8.0 以上。本機 compose 是 8.12；部署時選擇的 Redis 服務要符合，寫進 `docs/tech-stack.md`。
 - **既有的 token**：格式不同，上線後全部失效，所有人重新登入一次。目前只有開發資料，不處理。舊的 `session:<hash>` key 會在 30 天內自己過期。
 
+**取消憑證**
+
+- 登入時密碼正確但帳號刪除中，產生 32 bytes 隨機值（base64url）作為取消憑證，Redis 存 `deletion_cancel:<sha256 hex>` → user id，期限 10 分鐘。
+- 只能用來呼叫取消刪除，不是 session，不能呼叫其他 API。
+- 取消時用 `GETDEL` 一次取出並刪除，所以只能用一次，兩個並行的請求只有一個拿得到。
+- 同一個帳號在 10 分鐘內多次登入會有多張有效的憑證，任何一張都能取消，可以接受。
+- `platform/redis.Client` 新增 `GetDel`。
+
 **`Service` 新增或修改的方法**
 
 | 方法 | 行為 |
 |---|---|
 | `RequestDeletion(ctx, password) (time.Time, error)` | 取得目前登入的使用者 → 計數（上限同登入）→ 比對密碼，錯誤回 `ErrInvalidPassword` → 設定兩個刪除欄位（已經是刪除中時維持原本的時間）→ 撤銷全部 session → 回傳 `deletion_scheduled_at` |
 | `Login`（既有） | 密碼正確後，帳號刪除中時回 `*PendingDeletionError{ScheduledAt}`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
-| `CancelDeletion(ctx, email, password) (*AuthResult, error)` | 驗證同登入 → 清掉兩個刪除欄位（帳號不是刪除中時略過）→ 建立 session |
+| `CancelDeletion(ctx, cancelToken) (*AuthResult, error)` | 用 `GETDEL` 取出並作廢憑證，不存在回 `ErrInvalidCancelToken` → 清掉兩個刪除欄位（帳號不是刪除中時略過；使用者不存在回 `ErrInvalidCancelToken`）→ 建立 session |
 | `DueForDeletion(ctx, now, limit) ([]uuid.UUID, error)` | `deletion_scheduled_at <= now` 的使用者，由舊到新，最多 `limit` 筆 |
 | `LockForPurge(ctx, userID, now) (bool, error)` | 必須在交易裡呼叫。`SELECT … FOR UPDATE` 鎖住這個使用者，回傳它是否仍是刪除中而且已到期。和 `CancelDeletion` 互斥 |
 | `DeleteUser(ctx, userID) error` | 必須在交易裡、`LockForPurge` 之後呼叫。刪除 `users` 這一列，再撤銷全部 session |
 
-`*PendingDeletionError` 是 `auth` 定義的錯誤型別，帶刪除時間；handler 把它轉成帶 `deletionScheduledAt` 的 problem。`ErrInvalidPassword` 是 `apperr`（`INVALID_PASSWORD`、422、「密碼不正確」）。
+`*PendingDeletionError` 是 `auth` 定義的錯誤型別，帶刪除時間和取消憑證；handler 把它轉成帶 `deletionScheduledAt`、`deletionCancelToken` 的 problem。`ErrInvalidCancelToken` 是 `apperr`（`INVALID_CANCEL_TOKEN`、401、「請重新登入」）。`ErrInvalidPassword` 是 `apperr`（`INVALID_PASSWORD`、422、「密碼不正確」）。
 
 **並行：登入和申請刪除同時發生**
 
 一個登入請求可能在申請刪除提交之前讀到「正常帳號」，卻在撤銷 session 之後才建立 session，結果刪除中的帳號留下一個可用的 session。做法（我的決定）：
 
 1. `RequestDeletion` 先提交刪除欄位，再撤銷 session。
-2. `Login` 和 `CancelDeletion` 建立 session（寫進使用者的 Hash）之後，再讀一次帳號狀態。`Login` 讀到刪除中時，刪掉剛建立的 session，回 `ACCOUNT_PENDING_DELETION`。
+2. `Login` 建立 session（寫進使用者的 Hash）之後，再讀一次帳號狀態。讀到刪除中時，刪掉剛建立的 session，改回 `ACCOUNT_PENDING_DELETION`（同時發取消憑證）。
 
-這樣不論先後，那個 session 不是被撤銷時讀到，就是被登入自己的第二次讀取發現。`CancelDeletion` 的第二次讀取若發現帳號已被永久刪除（使用者不存在），一樣刪掉 session，回 `INVALID_CREDENTIALS`。
+這樣不論先後，那個 session 不是被撤銷時刪掉，就是被登入自己的第二次讀取發現。
+
+`CancelDeletion` 和 `Purge` 的並行由 `LockForPurge` 的 `FOR UPDATE` 處理：取消先提交，`Purge` 讀到不是刪除中就跳過；`Purge` 先提交，取消讀不到使用者，回 `INVALID_CANCEL_TOKEN`，不會建立 session。
 
 ### 3.4 `designer` 領域
 
@@ -227,9 +238,9 @@
   - 登入收到 `ACCOUNT_PENDING_DELETION` 時進入。
   - 標題「你的帳號將在 <日期> 刪除」，說明「你在 <申請日期> 申請刪除帳號。取消刪除後，帳號會恢復正常，可以繼續使用。」卡片「選擇維持刪除，帳號會在 <日期> 永久刪除，無法復原。」
   - 登入的 403 回應只有刪除時間，沒有申請時間。申請日期用刪除時間減 14 天計算（我的決定：不為了一行文字多加欄位）。
-  - 「取消刪除並登入」呼叫 `POST /v1/auth/deletion/cancel`，帶登入時輸入的 email 和密碼，成功後和登入成功一樣進入首頁。
+  - 「取消刪除並登入」呼叫 `POST /v1/auth/deletion/cancel`，帶登入 403 附上的取消憑證，成功後和登入成功一樣存 token、進入首頁。`INVALID_CANCEL_TOKEN` 時顯示「請重新登入」，回到登入頁。
   - 「維持刪除」回到登入頁。
-  - email 和密碼只存在記憶體（不持久化的 Zustand store），不放進路由參數。
+  - 取消憑證和刪除時間只存在記憶體（不持久化的 Zustand store），不放進路由參數。App 不保留密碼。
 
 ## 5. 測試
 
@@ -239,7 +250,7 @@
   - 申請刪除：密碼正確 → 欄位有值、`scheduledAt` 是申請時間加 14 天；兩個裝置的 session 都失效；密碼錯誤 → `INVALID_PASSWORD`，欄位不變、session 還在；第 6 次嘗試 → `TOO_MANY_ATTEMPTS`；已是刪除中再申請 → 時間不變。
   - 登入：刪除中帳號、密碼正確 → `ACCOUNT_PENDING_DELETION` 帶刪除時間、沒有建立 session；密碼錯誤 → `INVALID_CREDENTIALS`。
   - 登入和申請刪除並行：重複多次，結束後刪除中的帳號沒有任何可用的 session。
-  - 取消刪除：欄位清空、得到可用的 session；不是刪除中的帳號 → 等同登入；密碼錯誤 → `INVALID_CREDENTIALS`；帳號已刪除 → `INVALID_CREDENTIALS`。
+  - 取消刪除：欄位清空、得到可用的 session；同一張憑證用第二次 → `INVALID_CANCEL_TOKEN`；超過 10 分鐘 → `INVALID_CANCEL_TOKEN`；憑證有效但帳號已不是刪除中 → 建立 session；帳號已刪除 → `INVALID_CANCEL_TOKEN`、沒有建立 session；兩個請求同時用同一張憑證，只有一個成功。
   - Session：token 格式是 `<user id>.<secret>`；格式不對、user id 和 secret 對不上（拿 A 的 secret 配 B 的 id）都回 `UNAUTHENTICATED`；驗證會延長這個 field 的期限，不影響同一個使用者的其他 session；登出只刪掉自己這個 field；field 過期後驗證失敗；撤銷全部後同一個使用者的每個 token 都失效，其他使用者不受影響。
   - `LockForPurge`：未到期、已取消、不存在 → false。
 - `designer`：`DeleteUserData` 刪掉設計師和所有申請；沒有資料時成功。
@@ -252,8 +263,8 @@
 - worker：`AccountPurge` 呼叫 `Purge`（用 River 的測試工具執行一次）。
 - handler（httptest）：
   - 申請刪除：未登入 → 401；body 缺 `password` → 400；密碼錯誤 → 422 `INVALID_PASSWORD`；成功 → 200 `scheduledAt`，同一個 token 之後打 `/v1/me` → 401。
-  - 登入刪除中的帳號 → 403 `ACCOUNT_PENDING_DELETION`，problem 帶 `deletionScheduledAt`。
-  - 取消刪除 → 200 `AuthResult`，token 可以使用。
+  - 登入刪除中的帳號 → 403 `ACCOUNT_PENDING_DELETION`，problem 帶 `deletionScheduledAt`、`deletionCancelToken`。
+  - 取消刪除 → 200 `AuthResult`，token 可以使用；錯誤的憑證 → 401 `INVALID_CANCEL_TOKEN`。
 
 ### 5.2 App
 
@@ -261,7 +272,7 @@
 
 - M6：密碼欄位、錯誤訊息、成功後清掉 token 回到登入頁。
 - 登入收到 `ACCOUNT_PENDING_DELETION` → M7，日期正確。
-- M7：「取消刪除並登入」成功進入首頁；「維持刪除」回登入頁；email 和密碼沒有持久化。
+- M7：「取消刪除並登入」成功進入首頁；`INVALID_CANCEL_TOKEN` 回登入頁；「維持刪除」回登入頁；取消憑證沒有持久化。
 - 模擬器手動驗證一次：申請刪除 → 回到登入頁 → 登入看到 M7 → 維持刪除 → 再登入 → 取消刪除並登入 → 首頁。
 
 ## 6. 文件更新
