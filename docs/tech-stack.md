@@ -184,8 +184,13 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 | ink | `#2B1B24` |
 | muted | `#6E5763` |
 | ground | `#FFF7F8` |
-| border | `#F0E1E6` / `#EBD5DD` |
+| surface / onAccent | `#FFFFFF` |
+| border | `#EBD5DD`（輸入框、按鈕外框） |
+| divider | `#F0E1E6`（分隔線、卡片外框） |
 | chip | `#FFF0F4` |
+| error | `#B4234F`（錯誤文字；accent 在 ground 上對比不足 4.5:1） |
+
+程式碼中的定義：`apps/mobile/src/ui/theme.ts`（兩邊要一致）。
 
 字型：Noto Sans TC；品牌字樣「Morrow」使用 DM Serif Display。
 
