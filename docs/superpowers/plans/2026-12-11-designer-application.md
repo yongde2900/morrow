@@ -18,6 +18,7 @@
 - 狀態值：`pending`、`approved`、`rejected`。
 - 一個帳號同時最多一筆 `pending`（部分唯一索引 `designer_applications_one_pending`）；已是設計師不能申請；`Apply` 和 `Approve` 在交易開頭取得 `pg_advisory_xact_lock(hashtextextended(<user id 字串>, 0))`。
 - 規格只做新增，`make breaking` 必須通過。
+- 請求驗證 middleware 只檢查規格上的必填、型別、enum、Content-Type、JSON 格式，失敗回 400 `BAD_REQUEST`（title「請求格式不正確」）；長度、格式、數量、不重複只在 domain 檢查，不寫進規格。
 - 分層以根目錄 `CLAUDE.md` 為準：只有 `handler` import `api/gen`；`designer` 不查 `users` 表（只用外鍵）；App 依 `app/` → `features/` → `ui/`、`api/`、`lib/`，只有 `features/` 使用 `api/gen/`。
 - App 顯示的錯誤依 `code` 對應中文，不顯示後端的 `title`。
 - App 文案：說明「審核通過後就能上傳作品。我們會在 3 個工作天內回覆。」；底部說明「送出後，我們會透過你填的 Instagram 或店家確認身分。聯繫方式可以在審核通過後於個人頁設定。」
@@ -30,11 +31,11 @@
 - 中文稱呼或店名剛好 30／50 個字：以 rune 計，不能用 byte 長度誤判超過（Task 1 的邊界測試用中文字）。
 - IG 欄位貼上 `  @Amy.Hair  `：前後空白、`@`、大寫都要被接受並正規化為 `amy.hair`；`@@amy`（兩個 `@`）要拒絕（Task 1）。
 - 核准上一筆和再申請同時發生：不能出現已是設計師又有 `pending`（Task 2 的並行測試）。
-- 被駁回後重新申請：表單要帶入上一次的內容，送出後首頁入口立刻變成「審核中」而不是停在「查看原因」（Task 6）。
+- 被駁回後重新申請：表單要帶入上一次的內容，送出後首頁入口立刻變成「審核中」而不是停在「查看原因」（Task 7）。
 
 ---
 
-## server 部分（Task 1–4）
+## server 部分（Task 1–5）
 
 ### Task 1: designer 資料表與申請
 
@@ -303,13 +304,74 @@ git add server/cmd/designer-review Makefile CLAUDE.md
 git commit -m "Add designer-review command to approve or reject applications"
 ```
 
+### Task 5: 請求驗證 middleware
+
+設計文件 §2.4。這個任務在 Task 1–4 完成後追加（使用者決定，2026-12-11）。
+
+**Files:**
+- Create: `server/internal/handler/validate.go`
+- Modify: `server/internal/handler/router.go`
+- Modify: `server/go.mod`、`server/go.sum`（kin-openapi 的 `routers/gorillamux` 需要 `github.com/gorilla/mux`）
+- Test: `server/internal/handler/validate_test.go`；修改 `designer_test.go`
+
+**Interfaces:**
+- Consumes: `gen.GetSpec()`、`problem.go` 的 `writeProblem`
+- Produces: `requestValidator(spec *openapi3.T) (func(http.Handler) http.Handler, error)`（package 內部），`NewRouter` 以 `r.Use(middleware.RequestID, middleware.Recoverer, validator)` 掛上
+
+- [ ] **Step 1: 寫失敗的測試**
+
+`validate_test.go`（`handler_test` package，用既有的 `newServer`、`call`、`wantProblem`、`registerUser`）：
+
+```go
+func TestRequestValidationRejectsSpecViolations(t *testing.T)
+// 帶 token POST /v1/designer-applications，以下都回 400 BAD_REQUEST（application/problem+json）：
+//   skills ["cut"]；缺 instagram；displayName 是數字 123；skills 是字串 "hair"
+// POST /v1/auth/register 缺 password → 400 BAD_REQUEST
+// POST /v1/auth/login body 是 `{"email":`（JSON 不完整）→ 400 BAD_REQUEST
+// POST /v1/designer-applications 帶正確 JSON 但 Content-Type 是 text/plain → 400 BAD_REQUEST
+
+func TestRequestValidationLeavesDomainRulesToService(t *testing.T)
+// displayName "" → 422 INVALID_DISPLAY_NAME；skills [] → 422 INVALID_SKILLS；
+// skills ["hair","hair","nail","lash","brow","makeup"] → 422 INVALID_SKILLS
+// 多出規格沒有的欄位（例如 "note":"x"）且其餘正確 → 201
+
+func TestRequestValidationKeepsAuthAndRouting(t *testing.T)
+// 不帶 token、body 正確 → 401 UNAUTHENTICATED
+// 不帶 token、skills ["cut"] → 400 BAD_REQUEST（設計文件 §2.4 的已知順序）
+// GET /v1/does-not-exist → 404；DELETE /v1/me → 405（皆不是 400）
+// GET /v1/me、GET /v1/me/designer-application 帶 token → 200（沒有 body 的請求照常通過）
+```
+
+`designer_test.go` 的 `TestDesignerApplicationValidationErrors` 移除 `skills ["cut"]` 那一筆（改由上面的測試涵蓋）。
+
+Run: `cd server && go test ./internal/handler/`
+Expected: FAIL（`skills ["cut"]` 仍回 422 等）
+
+- [ ] **Step 2: 實作**
+
+- `requestValidator`：複製一份規格後把 `Servers` 設為 nil，用 `gorillamux.NewRouter` 建路由；`FindRoute` 失敗（找不到路徑或方法）就交給下一層。找到時呼叫 `openapi3filter.ValidateRequest`，`Options` 設 `AuthenticationFunc: openapi3filter.NoopAuthenticationFunc`，不驗證回應。失敗時 `slog.InfoContext` 記下錯誤，`writeProblem(w, 400, "BAD_REQUEST", "請求格式不正確")`，不呼叫下一層。
+- `ValidateRequest` 讀完 body 後會放回 `r.Body`，下一層照常解碼；Flow 測試的 201 就是證明。
+- 規格只載入一次：`NewRouter` 已經呼叫的 `gen.GetSpec()` 結果傳給 `requestValidator` 和 `protectedOperations`。
+
+- [ ] **Step 3: 測試通過**
+
+Run: `cd server && go mod tidy && go test ./internal/handler/ && cd .. && make test`
+Expected: PASS
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add server
+git commit -m "Validate requests against the OpenAPI spec"
+```
+
 ---
 
-## App 部分（Task 5–6）
+## App 部分（Task 6–7）
 
 > server PR 合併後，在 `.worktrees/designer-application-app`（分支 `feat/designer-application-app`）執行。開始前先看畫布 M5（`project/ProApply.dc.html`）。
 
-### Task 5: designer feature
+### Task 6: designer feature
 
 **Files:**
 - Create: `apps/mobile/src/features/designer/skills.ts`
@@ -384,7 +446,7 @@ git add apps/mobile/src/features/designer
 git commit -m "Add the designer application form, status and entry components"
 ```
 
-### Task 6: 頁面、入口與模擬器驗證
+### Task 7: 頁面、入口與模擬器驗證
 
 **Files:**
 - Create: `apps/mobile/src/app/designer/apply.tsx`、`apps/mobile/src/app/designer/application.tsx`
@@ -392,7 +454,7 @@ git commit -m "Add the designer application form, status and entry components"
 - Test: `apps/mobile/src/__tests__/designer.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 5 的元件與 hooks、`useCurrentUser`
+- Consumes: Task 6 的元件與 hooks、`useCurrentUser`
 - Produces: 路由 `/designer/apply`、`/designer/application`
 
 - [ ] **Step 1: 寫失敗的測試**（mock `@/api/gen/endpoints/designer/designer` 與 `expo-router`，比照 `src/__tests__/register.test.tsx`）

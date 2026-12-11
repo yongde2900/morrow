@@ -63,7 +63,7 @@
 
 | Endpoint | 需要登入 | 成功 | 錯誤 `code` |
 |---|---|---|---|
-| `POST /v1/designer-applications`，body `DesignerApplicationInput` | 是 | 201 `DesignerApplication` | `UNAUTHENTICATED`（401）、`INVALID_DISPLAY_NAME`、`INVALID_SHOP_NAME`、`INVALID_INSTAGRAM`、`INVALID_SKILLS`（皆 422）、`APPLICATION_PENDING`（409）、`ALREADY_DESIGNER`（409） |
+| `POST /v1/designer-applications`，body `DesignerApplicationInput` | 是 | 201 `DesignerApplication` | `BAD_REQUEST`（400，不符合規格，見 §2.4）、`UNAUTHENTICATED`（401）、`INVALID_DISPLAY_NAME`、`INVALID_SHOP_NAME`、`INVALID_INSTAGRAM`、`INVALID_SKILLS`（皆 422）、`APPLICATION_PENDING`（409）、`ALREADY_DESIGNER`（409） |
 | `GET /v1/me/designer-application` | 是 | 200 `MyDesignerApplication` | `UNAUTHENTICATED`（401） |
 | `GET /v1/me`（既有） | 是 | 200 `User`，新增 `isDesigner` | 不變 |
 | `POST /v1/auth/register`、`POST /v1/auth/login`（既有） | 否 | `AuthResult.user` 是 `User`，一樣帶 `isDesigner` | 不變 |
@@ -87,9 +87,20 @@
 | `instagram` | 去掉開頭一個 `@`、轉小寫後，符合 `^[a-z0-9._]{1,30}$` | `INVALID_INSTAGRAM` |
 | `skills` | 1–5 個，都是 `DesignerSkill`，不能重複 | `INVALID_SKILLS` |
 
-目前沒有依規格驗證請求的 middleware（`docs/tech-stack.md` 第 5 節列了 kin-openapi 的驗證 middleware，但還沒加），JSON 解碼也不檢查 enum，所以不在 enum 內的 skill 會進到 service，回 422 `INVALID_SKILLS`。這輪不加驗證 middleware：它會影響所有既有 endpoint，另開一輪處理。存入時 `skills` 依 enum 的順序排序。
+不在 enum 內的 skill 由請求驗證 middleware 擋下，回 400 `BAD_REQUEST`（§2.4），不會進到 service；service 仍保留 enum 檢查，因為審核指令和之後的呼叫端不經過 middleware。存入時 `skills` 依 enum 的順序排序。
 
 多個欄位都錯時，依上表順序回傳第一個錯誤。App 在送出前也做相同的檢查，所以這種情況只在 App 舊版本或直接呼叫 API 時出現。
+
+### 2.4 請求驗證 middleware
+
+`docs/tech-stack.md` 第 5 節的 kin-openapi 驗證 middleware 在這輪加入（使用者決定，2026-12-11），套用在所有 endpoint。
+
+- **只負責規格上的基本檢查**：必填欄位、型別、enum、Content-Type、JSON 格式。長度、格式、數量、不重複等規則不寫進規格，只在 domain 檢查，回 422 和各自的 `code`（使用者決定：額外的邏輯在 domain 處理）。
+- **失敗時**：400 `BAD_REQUEST`、title「請求格式不正確」，和目前 JSON 解碼失敗的回應相同；哪個欄位錯只寫進 log。
+- **位置**：chi 層的 middleware，在產生的 strict handler 之前，用 `openapi3filter.ValidateRequest`。
+- **認證**：middleware 不檢查 security（`openapi3filter.NoopAuthenticationFunc`），401 仍由既有的 auth middleware 回。所以沒帶 token 又送錯 body 時先回 400。這是我的決定：規格是公開的，先回 400 不洩漏資訊。
+- **規格上沒有的路徑或方法**：middleware 放行，維持 chi 原本的 404／405。
+- 載入規格時清掉 `servers`，路由比對不受 host 影響。回應不驗證。
 
 ## 3. 後端
 
@@ -157,6 +168,7 @@
 - `server/internal/handler/designer.go` 實作兩個新 operation，把 `designer` 的型別轉成 API 型別。
 - `GetMe` 另外呼叫 `designer.Service.IsDesigner` 填入 `isDesigner`。`handler` 同時使用 `auth` 和 `designer` 符合分層（handler 在所有領域之上）。
 - `handler.NewRouter` 多接收 `*designer.Service`；`cmd/apisrv` 組裝。
+- `NewRouter` 掛上 §2.4 的請求驗證 middleware。
 
 ### 3.3 審核指令（`server/cmd/designer-review/`）
 
@@ -224,6 +236,7 @@
   - 申請 → `GET /v1/me/designer-application` 回 `pending`；沒申請過回 `{application: null}`。
   - 核准（直接呼叫 service）後 `/v1/me` 和登入回應的 `isDesigner` 為 true；註冊回應為 false。
   - 錯誤回應是 `application/problem+json`，`code` 正確。
+  - 請求驗證（§2.4）：不在 enum 的 skill、缺必填欄位、型別錯誤 → 400 `BAD_REQUEST`；domain 的規則（空字串、0 個 skill）仍回 422；沒帶 token 但 body 正確 → 401；規格上沒有的路徑 → 404；既有的 register、login 也套用。
 - 審核指令：`approve`、`reject` 的參數解析和錯誤結束碼。
 
 ### 5.2 App
