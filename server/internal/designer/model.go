@@ -1,0 +1,82 @@
+package designer
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/uptrace/bun"
+
+	"github.com/yongde2900/morrow/server/internal/apperr"
+)
+
+// 回給 App 的錯誤。
+var (
+	ErrInvalidDisplayName = apperr.New("INVALID_DISPLAY_NAME", http.StatusUnprocessableEntity, "姓名或稱呼需要 1 到 30 個字")
+	ErrInvalidShopName    = apperr.New("INVALID_SHOP_NAME", http.StatusUnprocessableEntity, "任職店家需要 1 到 50 個字")
+	ErrInvalidInstagram   = apperr.New("INVALID_INSTAGRAM", http.StatusUnprocessableEntity, "Instagram 帳號格式不正確")
+	ErrInvalidSkills      = apperr.New("INVALID_SKILLS", http.StatusUnprocessableEntity, "請選擇 1 到 5 個擅長項目")
+	ErrApplicationPending = apperr.New("APPLICATION_PENDING", http.StatusConflict, "已經有一筆申請在審核中")
+	ErrAlreadyDesigner    = apperr.New("ALREADY_DESIGNER", http.StatusConflict, "你已經是設計師")
+)
+
+// Skill 是設計師的擅長項目。
+type Skill string
+
+const (
+	SkillHair   Skill = "hair"
+	SkillNail   Skill = "nail"
+	SkillLash   Skill = "lash"
+	SkillBrow   Skill = "brow"
+	SkillMakeup Skill = "makeup"
+)
+
+// AllSkills 是所有擅長項目；存入的順序依它排序。
+var AllSkills = []Skill{SkillHair, SkillNail, SkillLash, SkillBrow, SkillMakeup}
+
+// Status 是設計師申請的審核狀態。
+type Status string
+
+const (
+	StatusPending  Status = "pending"
+	StatusApproved Status = "approved"
+	StatusRejected Status = "rejected"
+)
+
+// ApplicationInput 是申請人填寫的內容。
+type ApplicationInput struct {
+	DisplayName string
+	ShopName    string
+	Instagram   string
+	Skills      []Skill
+}
+
+// Application 是一筆設計師申請。
+type Application struct {
+	bun.BaseModel `bun:"table:designer_applications"`
+
+	ID              uuid.UUID  `bun:"id,pk,type:uuid"`
+	UserID          uuid.UUID  `bun:"user_id,type:uuid,notnull"`
+	Status          Status     `bun:"status,notnull"`
+	DisplayName     string     `bun:"display_name,notnull"`
+	ShopName        string     `bun:"shop_name,notnull"`
+	Instagram       string     `bun:"instagram,notnull"`
+	Skills          []Skill    `bun:"skills,array,notnull"`
+	RejectionReason *string    `bun:"rejection_reason"`
+	CreatedAt       time.Time  `bun:"created_at,notnull"`
+	ReviewedAt      *time.Time `bun:"reviewed_at"`
+	UpdatedAt       time.Time  `bun:"updated_at,notnull"`
+}
+
+// Designer 是核准後的設計師身分。
+type Designer struct {
+	bun.BaseModel `bun:"table:designers"`
+
+	UserID        uuid.UUID `bun:"user_id,pk,type:uuid"`
+	ApplicationID uuid.UUID `bun:"application_id,type:uuid,notnull"`
+	DisplayName   string    `bun:"display_name,notnull"`
+	Instagram     *string   `bun:"instagram"`
+	Skills        []Skill   `bun:"skills,array,notnull"`
+	CreatedAt     time.Time `bun:"created_at,notnull"`
+	UpdatedAt     time.Time `bun:"updated_at,notnull"`
+}
