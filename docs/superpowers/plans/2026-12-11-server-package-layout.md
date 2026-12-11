@@ -39,7 +39,7 @@
 **Interfaces:**
 - Produces: import 路徑 `internal/domain/auth`、`internal/domain/designer`；`internal/flow/` 這個 PR 不建立（沒有 package 的空目錄不進 git）。
 
-- [ ] **Step 1: 搬移**
+- [x] **Step 1: 搬移**
 
 ```bash
 mkdir -p server/internal/domain
@@ -47,21 +47,21 @@ git mv server/internal/auth server/internal/domain/auth
 git mv server/internal/designer server/internal/domain/designer
 ```
 
-- [ ] **Step 2: 改 import 路徑**
+- [x] **Step 2: 改 import 路徑**
 
 把 `server/` 底下所有 `.go` 檔的 `"github.com/yongde2900/morrow/server/internal/auth"` 改成 `".../internal/domain/auth"`，`designer` 同理；改完跑 `gofmt -l server` 確認沒有需要重新排版的檔案（import 排序可能改變）。
 
-- [ ] **Step 3: 確認沒有殘留**
+- [x] **Step 3: 確認沒有殘留**
 
 Run: `grep -rn 'server/internal/auth\|server/internal/designer' --include='*.go' server`
 Expected: 沒有輸出。
 
-- [ ] **Step 4: 建置與測試**
+- [x] **Step 4: 建置與測試**
 
 Run: `make db-up && cd server && go build ./... && go vet ./... && go test ./...`
 Expected: 全部通過，測試數量和搬移前相同。
 
-- [ ] **Step 5: 更新文件**
+- [x] **Step 5: 更新文件**
 
 - `CLAUDE.md`「後端分層」：
   - 「領域 package」一項寫明位置 `server/internal/domain/<領域>/`。
@@ -70,7 +70,7 @@ Expected: 全部通過，測試數量和搬移前相同。
   - 在「領域依賴方向」之後加入 spec「`CLAUDE.md` 的 import 規則」的兩張表、「`flow` 之間不互相 import」那一句，以及 `worker` 的角色和 River 工作參數、`Worker` 實作的分工。
 - `docs/tech-stack.md` 第 2 節：`<領域>/` 改成 `domain/<領域>/`，`<跨領域流程>/` 改成 `flow/<流程>/`。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A server CLAUDE.md docs/tech-stack.md
