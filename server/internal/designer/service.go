@@ -3,6 +3,7 @@ package designer
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +18,8 @@ import (
 const (
 	maxDisplayNameLength = 30
 	maxShopNameLength    = 50
+
+	maxRejectionReasonLength = 200
 )
 
 var instagramPattern = regexp.MustCompile(`^[a-z0-9._]{1,30}$`)
@@ -81,6 +84,66 @@ func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplicationInp
 // LatestApplication 回傳使用者最近一筆申請；從沒申請過時回傳 nil, nil。
 func (s *Service) LatestApplication(ctx context.Context, userID uuid.UUID) (*Application, error) {
 	return s.store.latestApplication(ctx, userID)
+}
+
+// ListPending 回傳所有審核中的申請，由舊到新。
+func (s *Service) ListPending(ctx context.Context) ([]Application, error) {
+	return s.store.pendingApplications(ctx)
+}
+
+// Approve 核准申請並建立設計師身分。
+// 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
+func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Application, error) {
+	var a *Application
+	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
+		found, err := s.store.findApplication(ctx, applicationID)
+		if err != nil {
+			return err
+		}
+		// 和同一個人的 Apply 依序執行。
+		if err := s.store.lockUser(ctx, found.UserID); err != nil {
+			return err
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		a, err = s.store.reviewApplication(ctx, applicationID, StatusApproved, nil, now)
+		if err != nil {
+			return err
+		}
+		return s.store.insertDesigner(ctx, &Designer{
+			UserID:        a.UserID,
+			ApplicationID: a.ID,
+			DisplayName:   a.DisplayName,
+			Instagram:     &a.Instagram,
+			Skills:        a.Skills,
+			CreatedAt:     now,
+			UpdatedAt:     now,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// Reject 駁回申請；reason 去掉前後空白後需要 1 到 200 個字。
+// 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
+func (s *Service) Reject(ctx context.Context, applicationID uuid.UUID, reason string) (*Application, error) {
+	reason = strings.TrimSpace(reason)
+	if n := utf8.RuneCountInString(reason); n < 1 || n > maxRejectionReasonLength {
+		return nil, ErrInvalidRejectionReason
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	a, err := s.store.reviewApplication(ctx, applicationID, StatusRejected, &reason, now)
+	if errors.Is(err, ErrApplicationNotPending) {
+		// 沒有更新到任何一筆，再查一次區分「不存在」和「已審核過」。
+		if _, err := s.store.findApplication(ctx, applicationID); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 // IsDesigner 回傳使用者是不是設計師。

@@ -18,6 +18,10 @@ var (
 	ErrInvalidSkills      = apperr.New("INVALID_SKILLS", http.StatusUnprocessableEntity, "請選擇 1 到 5 個擅長項目")
 	ErrApplicationPending = apperr.New("APPLICATION_PENDING", http.StatusConflict, "已經有一筆申請在審核中")
 	ErrAlreadyDesigner    = apperr.New("ALREADY_DESIGNER", http.StatusConflict, "你已經是設計師")
+
+	ErrApplicationNotFound    = apperr.New("APPLICATION_NOT_FOUND", http.StatusNotFound, "找不到這筆申請")
+	ErrApplicationNotPending  = apperr.New("APPLICATION_NOT_PENDING", http.StatusConflict, "這筆申請已經審核過")
+	ErrInvalidRejectionReason = apperr.New("INVALID_REJECTION_REASON", http.StatusUnprocessableEntity, "駁回原因需要 1 到 200 個字")
 )
 
 // Skill 是設計師的擅長項目。

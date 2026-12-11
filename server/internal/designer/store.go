@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -43,6 +44,53 @@ func (s *store) latestApplication(ctx context.Context, userID uuid.UUID) (*Appli
 		return nil, err
 	}
 	return a, nil
+}
+
+// findApplication 依 ID 取申請；不存在時回傳 ErrApplicationNotFound。
+func (s *store) findApplication(ctx context.Context, id uuid.UUID) (*Application, error) {
+	a := new(Application)
+	err := s.db.Conn(ctx).NewSelect().Model(a).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrApplicationNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// pendingApplications 回傳審核中的申請，由舊到新。
+func (s *store) pendingApplications(ctx context.Context) ([]Application, error) {
+	var apps []Application
+	err := s.db.Conn(ctx).NewSelect().Model(&apps).Where("status = ?", StatusPending).Order("created_at ASC", "id ASC").Scan(ctx)
+	return apps, err
+}
+
+// reviewApplication 把審核中的申請改成 status；沒有這筆審核中的申請時回傳 ErrApplicationNotPending。
+// reason 只有駁回時有值。
+func (s *store) reviewApplication(ctx context.Context, id uuid.UUID, status Status, reason *string, now time.Time) (*Application, error) {
+	a := new(Application)
+	err := s.db.Conn(ctx).NewUpdate().Model(a).
+		Set("status = ?", status).
+		Set("rejection_reason = ?", reason).
+		Set("reviewed_at = ?", now).
+		Set("updated_at = ?", now).
+		Where("id = ?", id).
+		Where("status = ?", StatusPending).
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrApplicationNotPending
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (s *store) insertDesigner(ctx context.Context, d *Designer) error {
+	_, err := s.db.Conn(ctx).NewInsert().Model(d).Exec(ctx)
+	return err
 }
 
 func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, error) {
