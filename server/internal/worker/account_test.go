@@ -56,6 +56,13 @@ func TestAccountPurgeDeletesDueUser(t *testing.T) {
 	}
 }
 
+func TestAccountPurgeTimeout(t *testing.T) {
+	got := worker.NewAccountPurge(nil).Timeout(&river.Job[account.PurgeArgs]{})
+	if got != 30*time.Minute {
+		t.Fatalf("Timeout() = %v, want 30m", got)
+	}
+}
+
 func TestPeriodicJobsHasOneJob(t *testing.T) {
 	if got := len(worker.PeriodicJobs()); got != 1 {
 		t.Fatalf("len(PeriodicJobs()) = %d, want 1", got)

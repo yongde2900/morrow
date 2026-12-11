@@ -10,7 +10,11 @@ import (
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 )
 
-const accountPurgeInterval = 24 * time.Hour
+const (
+	accountPurgeInterval = 24 * time.Hour
+	// accountPurgeTimeout 取代 River 預設的 1 分鐘：到期帳號逐一刪除，數量多時需要較久。
+	accountPurgeTimeout = 30 * time.Minute
+)
 
 // AccountPurge 永久刪除到期的帳號。
 type AccountPurge struct {
@@ -27,6 +31,11 @@ func NewAccountPurge(accountSvc *account.Service) *AccountPurge {
 func (w *AccountPurge) Work(ctx context.Context, _ *river.Job[account.PurgeArgs]) error {
 	_, err := w.account.Purge(ctx, time.Now())
 	return err
+}
+
+// Timeout 實作 river.Worker。
+func (w *AccountPurge) Timeout(*river.Job[account.PurgeArgs]) time.Duration {
+	return accountPurgeTimeout
 }
 
 // PeriodicJobs 回傳要定期執行的工作：每 24 小時刪除一次到期帳號，啟動時也執行一次。
