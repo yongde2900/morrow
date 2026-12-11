@@ -78,13 +78,14 @@ func (s *store) deleteUser(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-// userIDsDueForDeletion 回傳預定刪除時間不晚於 now 的使用者，由舊到新。
-func (s *store) userIDsDueForDeletion(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+// userIDsDueForDeletion 回傳預定刪除時間不晚於 now 的使用者，id 大於 after 的使用者，依 id 排序。
+func (s *store) userIDsDueForDeletion(ctx context.Context, now time.Time, after uuid.UUID, limit int) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	err := s.db.Conn(ctx).NewSelect().Model((*User)(nil)).
 		Column("id").
 		Where("deletion_scheduled_at <= ?", now).
-		Order("deletion_scheduled_at", "id").
+		Where("id > ?", after).
+		Order("id").
 		Limit(int64(limit)).
 		Scan(ctx, &ids)
 	return ids, err

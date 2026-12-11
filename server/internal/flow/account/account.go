@@ -52,12 +52,13 @@ func unhide(context.Context, uuid.UUID) error { return nil }
 func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 	purged := 0
 	var errs []error
+	// 游標往後走，刪除失敗的帳號這次不會再被取出，也不會擋住後面的帳號。
+	after := uuid.Nil
 	for {
-		ids, err := s.auth.UsersDueForDeletion(ctx, now, purgeBatchSize)
+		ids, err := s.auth.UsersDueForDeletion(ctx, now, after, purgeBatchSize)
 		if err != nil {
 			return purged, errors.Join(append(errs, err)...)
 		}
-		failed := 0
 		for _, id := range ids {
 			ok, err := s.auth.PurgeIfDue(ctx, id, now, func(ctx context.Context) error {
 				return s.designer.DeleteUserData(ctx, id)
@@ -69,14 +70,11 @@ func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 			if err != nil {
 				slog.ErrorContext(ctx, "purge account", "user_id", id, "deleted", ok, "error", err)
 				errs = append(errs, fmt.Errorf("account: purge %s: %w", id, err))
-				if !ok {
-					failed++
-				}
 			}
 		}
-		// 刪除失敗的使用者下一批會再被取出，整批都失敗就停止，避免無窮迴圈。
-		if len(ids) < purgeBatchSize || failed == len(ids) {
+		if len(ids) < purgeBatchSize {
 			return purged, errors.Join(errs...)
 		}
+		after = ids[len(ids)-1]
 	}
 }

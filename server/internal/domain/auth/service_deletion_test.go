@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -466,7 +467,7 @@ func TestInvalidCancelTokenError(t *testing.T) {
 	}
 }
 
-func TestUsersDueForDeletionReturnsDueUsersOldestFirst(t *testing.T) {
+func TestUsersDueForDeletionPagesDueUsersByID(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -479,20 +480,27 @@ func TestUsersDueForDeletionReturnsDueUsersOldestFirst(t *testing.T) {
 		ids = append(ids, reg.User.ID)
 	}
 	registerUser(t, s, "normal@example.com")
+	due := slices.Clone(ids[:3])
+	slices.SortFunc(due, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 
-	got, err := s.UsersDueForDeletion(ctx, now, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []uuid.UUID{ids[1], ids[2], ids[0]}; !slices.Equal(got, want) {
-		t.Fatalf("UsersDueForDeletion() = %v, want %v", got, want)
-	}
-	got, err = s.UsersDueForDeletion(ctx, now, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []uuid.UUID{ids[1], ids[2]}; !slices.Equal(got, want) {
-		t.Fatalf("UsersDueForDeletion(limit 2) = %v, want %v", got, want)
+	for _, tt := range []struct {
+		name  string
+		after uuid.UUID
+		limit int
+		want  []uuid.UUID
+	}{
+		{"first page", uuid.Nil, 10, due},
+		{"limit", uuid.Nil, 2, due[:2]},
+		{"after cursor", due[0], 10, due[1:]},
+		{"after last", due[2], 10, nil},
+	} {
+		got, err := s.UsersDueForDeletion(ctx, now, tt.after, tt.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: UsersDueForDeletion() = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -502,7 +510,7 @@ func TestUsersDueForDeletionRejectsNonPositiveLimit(t *testing.T) {
 	setPending(t, s, reg.User.ID, time.Now().Add(-time.Hour))
 
 	for _, limit := range []int{0, -1} {
-		if got, err := s.UsersDueForDeletion(context.Background(), time.Now(), limit); err == nil || got != nil {
+		if got, err := s.UsersDueForDeletion(context.Background(), time.Now(), uuid.Nil, limit); err == nil || got != nil {
 			t.Errorf("UsersDueForDeletion(limit %d) = %v, %v; want an error", limit, got, err)
 		}
 	}

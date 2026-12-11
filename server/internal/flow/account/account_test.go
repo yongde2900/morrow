@@ -241,23 +241,36 @@ func TestPurgeStopsWhenTheOnlyDueUserKeepsFailing(t *testing.T) {
 	f.assertKept(t, reg.User.ID)
 }
 
-func TestPurgeStopsWhenAWholeBatchFails(t *testing.T) {
+// 持續失敗的使用者超過一批時，排在後面的帳號仍要刪得到。
+func TestPurgeIsNotBlockedByMoreThanABatchOfFailingUsers(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
 	log := captureLog(t)
-	ids := f.insertUsers(t, 100, time.Now().Add(-time.Hour))
-	for _, id := range ids {
+	due := time.Now().Add(-time.Hour)
+	failing := f.insertUsers(t, 101, due)
+	for _, id := range failing {
 		application := uuid.New()
 		f.exec(t, `INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
 			VALUES (?, ?, 'approved', 'Amy', 'Amy Hair', 'amy', '{hair}', now())`, application, id)
 		f.exec(t, "INSERT INTO designers (user_id, application_id, display_name, skills) VALUES (?, ?, 'Amy', '{hair}')", id, application)
 	}
-	f.blockPurge(t, ids...)
+	f.blockPurge(t, failing...)
+	// 正常的使用者 id 最大、到期時間最晚，怎麼排都在失敗的使用者後面。
+	healthy := uuid.Max
+	f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, 'healthy@example.com', 'x')", healthy)
+	f.setPending(t, healthy, due.Add(time.Minute))
 
-	if n, err := f.purge(t); n != 0 || err == nil {
-		t.Fatalf("Purge() = %d, %v; want 0 and an error", n, err)
+	n, err := f.purge(t)
+	if n != 1 || err == nil {
+		t.Fatalf("Purge() = %d, %v; want 1 and an error", n, err)
 	}
-	if got := strings.Count(log.String(), "level=ERROR"); got != 100 {
-		t.Errorf("logged errors = %d, want each user tried once", got)
+	f.assertGone(t, healthy)
+	for _, id := range failing {
+		if got := strings.Count(err.Error(), "account: purge "+id.String()); got != 1 {
+			t.Fatalf("user %s appears %d times in the error, want 1", id, got)
+		}
+	}
+	if got := strings.Count(log.String(), "level=ERROR"); got != len(failing) {
+		t.Errorf("logged errors = %d, want %d", got, len(failing))
 	}
 }
 

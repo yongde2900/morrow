@@ -105,14 +105,14 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide
 	return s.newAuthResult(ctx, u)
 }
 
-// UsersDueForDeletion 回傳預定刪除時間不晚於 now 的使用者，由舊到新，最多 limit 筆。
-// limit 需要大於 0。
-func (s *Service) UsersDueForDeletion(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+// UsersDueForDeletion 回傳預定刪除時間不晚於 now 的使用者 id，依 id 排序，最多 limit 筆。
+// 只回傳大於 after 的 id：第一批傳 uuid.Nil，之後傳上一批的最後一個。limit 需要大於 0。
+func (s *Service) UsersDueForDeletion(ctx context.Context, now time.Time, after uuid.UUID, limit int) ([]uuid.UUID, error) {
 	// bun 把 limit <= 0 當成不限筆數。
 	if limit <= 0 {
 		return nil, fmt.Errorf("auth: limit must be positive, got %d", limit)
 	}
-	return s.store.userIDsDueForDeletion(ctx, now, limit)
+	return s.store.userIDsDueForDeletion(ctx, now, after, limit)
 }
 
 // PurgeIfDue 在使用者仍然到期時永久刪除帳號並撤銷全部 session，回傳 true。
