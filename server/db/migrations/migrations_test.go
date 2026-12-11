@@ -90,6 +90,23 @@ func TestUserForeignKeysDoNotCascade(t *testing.T) {
 	}
 }
 
+// 刪除申請時 Postgres 要查 designers.application_id，沒有索引會掃整張表。
+func TestDesignersApplicationIDIsIndexed(t *testing.T) {
+	d := dbtest.New(t)
+
+	var exists bool
+	err := d.Bun().QueryRowContext(context.Background(), `SELECT EXISTS (
+		SELECT 1 FROM pg_index i
+		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+		WHERE i.indrelid = 'designers'::regclass AND a.attname = 'application_id')`).Scan(&exists)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("designers.application_id is not indexed")
+	}
+}
+
 // River 自己的 migrator 靠 river_migration 判斷哪些版本套用過。
 func TestRiverMigrationVersionsRecorded(t *testing.T) {
 	d := dbtest.New(t)
