@@ -12,4 +12,6 @@ export interface User {
   id: string;
   email: string;
   createdAt: string;
+  /** 設計師申請核准後為 true */
+  isDesigner: boolean;
 }

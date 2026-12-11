@@ -23,7 +23,8 @@ export const RegisterResponse = zod.object({
   "user": zod.object({
   "id": zod.string(),
   "email": zod.string(),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
 })
 
@@ -40,7 +41,8 @@ export const LoginResponse = zod.object({
   "user": zod.object({
   "id": zod.string(),
   "email": zod.string(),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
 })
 
@@ -55,6 +57,7 @@ export const LogoutResponse = zod.void()
 export const GetMeResponse = zod.object({
   "id": zod.string(),
   "email": zod.string(),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
 

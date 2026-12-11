@@ -14,6 +14,8 @@ tags:
     description: App 啟動相關
   - name: auth
     description: 註冊、登入、登出、目前使用者
+  - name: designer
+    description: 設計師身分和設計師申請
 
 paths:
   /v1/app/config:
@@ -104,6 +106,46 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /v1/designer-applications:
+    post:
+      operationId: createDesignerApplication
+      tags: [designer]
+      summary: 送出設計師申請
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignerApplicationInput"
+      responses:
+        "201":
+          description: 已送出，等待審核
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignerApplication"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/designer-application:
+    get:
+      operationId: getMyDesignerApplication
+      tags: [designer]
+      summary: 取得自己最近一筆設計師申請
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyDesignerApplication"
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -147,7 +189,7 @@ components:
 
     User:
       type: object
-      required: [id, email, createdAt]
+      required: [id, email, createdAt, isDesigner]
       properties:
         id:
           type: string
@@ -158,6 +200,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        isDesigner:
+          type: boolean
+          description: 設計師申請核准後為 true
 
     AuthResult:
       type: object
@@ -168,6 +213,81 @@ components:
           description: "之後的請求放在 `Authorization: Bearer <token>` header"
         user:
           $ref: "#/components/schemas/User"
+
+    DesignerSkill:
+      type: string
+      description: 擅長項目；中文標籤由 App 對應
+      enum: [hair, nail, lash, brow, makeup]
+
+    DesignerApplicationStatus:
+      type: string
+      enum: [pending, approved, rejected]
+
+    DesignerApplicationInput:
+      type: object
+      required: [displayName, shopName, instagram, skills]
+      properties:
+        displayName:
+          type: string
+          description: 姓名或稱呼，1–30 個字
+          example: Amy
+        shopName:
+          type: string
+          description: 任職店家，1–50 個字
+          example: Mori Hair
+        instagram:
+          type: string
+          description: Instagram 帳號，可以帶開頭的 `@`
+          example: amy.hair
+        skills:
+          type: array
+          description: 1–5 個，不能重複
+          items:
+            $ref: "#/components/schemas/DesignerSkill"
+
+    DesignerApplication:
+      type: object
+      required: [id, status, displayName, shopName, instagram, skills, createdAt]
+      properties:
+        id:
+          type: string
+          example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+        status:
+          $ref: "#/components/schemas/DesignerApplicationStatus"
+        displayName:
+          type: string
+          example: Amy
+        shopName:
+          type: string
+          example: Mori Hair
+        instagram:
+          type: string
+          description: 正規化後的帳號（小寫、不含 `@`）
+          example: amy.hair
+        skills:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignerSkill"
+        rejectionReason:
+          type: string
+          description: 只在 rejected 時有值
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+          description: 在 approved、rejected 時有值
+
+    MyDesignerApplication:
+      type: object
+      required: [application]
+      properties:
+        application:
+          description: 最近一筆申請；從沒申請過時為 null
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/DesignerApplication"
 
     Problem:
       type: object

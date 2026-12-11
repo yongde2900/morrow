@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/designer"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
@@ -43,7 +44,7 @@ func run(ctx context.Context) error {
 	router, err := handler.NewRouter(handler.Config{
 		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
 		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),
-	}, auth.NewService(database, rdb))
+	}, auth.NewService(database, rdb), designer.NewService(database))
 	if err != nil {
 		return err
 	}

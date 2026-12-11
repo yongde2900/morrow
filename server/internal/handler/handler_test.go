@@ -12,23 +12,28 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/designer"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 )
 
-func newServer(t *testing.T) *httptest.Server {
+// newServer 回傳 API 伺服器，以及和它共用資料庫的 designer.Service，讓測試直接審核申請。
+func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
 	t.Helper()
+	d := dbtest.New(t)
+	designerSvc := designer.NewService(d)
 	router, err := handler.NewRouter(
 		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
-		auth.NewService(dbtest.New(t), redistest.New(t)),
+		auth.NewService(d, redistest.New(t)),
+		designerSvc,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, designerSvc
 }
 
 type response struct {
@@ -79,7 +84,7 @@ func wantProblem(t *testing.T, got response, status int, code string) {
 }
 
 func TestGetAppConfigNeedsNoToken(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	got := call(t, srv, http.MethodGet, "/v1/app/config", "", "")
 	if got.status != http.StatusOK || got.body["minSupportedVersion"] != "1.0.0" || got.body["latestVersion"] != "1.2.0" {
 		t.Fatalf("got %d %v", got.status, got.body)
@@ -87,7 +92,7 @@ func TestGetAppConfigNeedsNoToken(t *testing.T) {
 }
 
 func TestRegisterMeLogoutFlow(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 
 	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"Amy@Example.com","password":"correct-horse"}`)
 	if reg.status != http.StatusCreated {
@@ -116,7 +121,7 @@ func TestRegisterMeLogoutFlow(t *testing.T) {
 }
 
 func TestLoginThenMe(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
 
 	login := call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":"amy@example.com","password":"correct-horse"}`)
@@ -130,7 +135,7 @@ func TestLoginThenMe(t *testing.T) {
 }
 
 func TestProtectedEndpointsRejectMissingOrBadTokens(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	for _, authorization := range []string{"", "Basic abc", "Bearer", "Bearer not-a-token"} {
 		wantProblem(t, call(t, srv, http.MethodGet, "/v1/me", authorization, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
 		wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/logout", authorization, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
@@ -138,7 +143,7 @@ func TestProtectedEndpointsRejectMissingOrBadTokens(t *testing.T) {
 }
 
 func TestAuthErrorsAreProblems(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
 
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`), http.StatusConflict, "EMAIL_TAKEN")
@@ -155,7 +160,7 @@ func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	pathParam := regexp.MustCompile(`\{[^}]+\}`)
 
 	checked := 0
