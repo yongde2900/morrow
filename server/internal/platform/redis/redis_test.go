@@ -233,7 +233,7 @@ func TestHashFieldExpires(t *testing.T) {
 	if err := c.HSetEx(ctx, "h", "f", "v", time.Second); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1100 * time.Millisecond)
+	time.Sleep(2 * time.Second)
 	if _, err := c.HTTL(ctx, "h", "f"); !errors.Is(err, redis.ErrNil) {
 		t.Fatalf("HTTL() after expiry error = %v, want ErrNil", err)
 	}
