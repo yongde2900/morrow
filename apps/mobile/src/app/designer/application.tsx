@@ -33,5 +33,5 @@ export default function ApplicationScreen() {
     return <ApplicationPlaceholder header={header} failed={application === undefined && !isLoading} />;
   }
 
-  return <ApplicationStatus header={header} application={application} onReapply={() => router.push('/designer/apply')} />;
+  return <ApplicationStatus header={header} application={application} onReapply={() => router.replace('/designer/apply')} />;
 }

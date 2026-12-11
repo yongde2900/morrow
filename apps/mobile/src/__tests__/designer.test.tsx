@@ -185,7 +185,8 @@ describe('ApplicationScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: '重新申請' }));
 
-    expect(mockRouter.push).toHaveBeenCalledWith('/designer/apply');
+    expect(mockRouter.replace).toHaveBeenCalledWith('/designer/apply');
+    expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
   it('goes to the form when the user never applied', async () => {
