@@ -50,7 +50,7 @@
   - `auth.User` 新增 `DeletionRequestedAt *time.Time`（`bun:"deletion_requested_at"`）、`DeletionScheduledAt *time.Time`（`bun:"deletion_scheduled_at"`）
   - `(*designer.Service).DeleteUserData(ctx context.Context, userID uuid.UUID) error`：用 context 裡的連線（呼叫者負責交易），先刪 `designers`，再刪該使用者所有 `designer_applications`；沒有資料不是錯誤。
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 `designer/service_test.go`：
 - `TestDeleteUserDataRemovesDesignerAndApplications`：使用者申請兩次（第一次駁回、第二次核准）→ `DeleteUserData` → `IsDesigner` 為 false、`LatestApplication` 回 `nil, nil`；另一個使用者的申請不受影響。
@@ -61,12 +61,12 @@
 - `users` 只設定其中一個刪除欄位 → 違反 check（`23514`）。
 - `river_job` 表存在（`SELECT to_regclass('river_job') IS NOT NULL`）。
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `cd server && go test ./internal/domain/designer/ ./db/migrations/`
 Expected: FAIL（`DeleteUserData` 未定義、刪除 `users` 成功、欄位不存在）
 
-- [ ] **Step 3: migration**
+- [x] **Step 3: migration**
 
 `add_user_deletion` up：
 - `ALTER TABLE users ADD COLUMN deletion_requested_at timestamptz, ADD COLUMN deletion_scheduled_at timestamptz, ADD CONSTRAINT users_deletion_check CHECK ((deletion_requested_at IS NULL) = (deletion_scheduled_at IS NULL));`
@@ -77,16 +77,16 @@ down 反向還原（外鍵改回 `ON DELETE CASCADE`）。
 
 `river` up：`go run github.com/riverqueue/river/cmd/river@v0.51.2 migrate-get --all --up`（全部版本）的輸出；down：`--all --down` 的輸出。檔案開頭加一行註解寫明產生的指令和 River 版本。
 
-- [ ] **Step 4: 實作 `DeleteUserData` 和 `User` 欄位**
+- [x] **Step 4: 實作 `DeleteUserData` 和 `User` 欄位**
 
 store 加兩個 `DELETE … WHERE user_id = ?`，service 依序呼叫（先 `designers`）。
 
-- [ ] **Step 5: 套用並確認測試通過**
+- [x] **Step 5: 套用並確認測試通過**
 
 Run: `make migrate && cd server && go test ./internal/domain/... ./db/migrations/`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add server/db/migrations server/internal/domain
@@ -111,7 +111,7 @@ git commit -m "Add user deletion columns, River tables, and designer data deleti
   - `revokeAllSessions(ctx, userID uuid.UUID) error`
   - `Authenticate`、`Logout` 簽名不變
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 `redis_test.go`：`HSetEx` 後 `HGetEx` 讀到值且 `HTTL` 被重設為新的 ttl；不同 field 的期限互不影響；`HDel` 後讀不到；field 過期（用 1 秒 ttl，等待超過 1 秒）後讀不到；`GetDel` 第二次回 `ErrNil`。
 
@@ -123,21 +123,21 @@ git commit -m "Add user deletion columns, River tables, and designer data deleti
 - `revokeAllSessions` 後該使用者的兩個 token 都失效，另一個使用者的 token 仍有效。
 - Redis 裡沒有 token 原文：建立後掃描這個測試的前綴下所有 key 和 field，都不包含 secret。
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `cd server && go test ./internal/platform/redis/ ./internal/domain/auth/`
 Expected: FAIL
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 `platform/redis` 用 go-redis 的 `HSetEXWithArgs`、`HGetEXWithArgs`、`HDel`、`HTTL`、`GetDel`。`auth`：session key 改成 `user_sessions:<user id>`；`Authenticate` 先拆 token（任一段不對就回 `ErrUnauthenticated`，不查 Redis），再 `HGetEx(…, sessionTTL)`；`Logout` 用 `HDel`；`revokeAllSessions` 用 `Del`。session context 裡改存 user id 和 field，`Logout` 才知道要刪哪個 field。
 
-- [ ] **Step 4: 確認測試通過**
+- [x] **Step 4: 確認測試通過**
 
 Run: `cd server && go test ./internal/platform/redis/ ./internal/domain/auth/ ./internal/handler/`
 Expected: PASS（handler 測試只把 token 當不透明字串，應該不用改）
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/internal/platform/redis server/internal/domain/auth
@@ -159,13 +159,13 @@ git commit -m "Store sessions in a per-user Redis hash with the user id in the t
   - `type PendingDeletionError struct { ScheduledAt time.Time; CancelToken string }`，`Error() string`；常數 `CodeAccountPendingDeletion = "ACCOUNT_PENDING_DELETION"`
   - `(*Service).RequestDeletion(ctx, password string, hide func(ctx context.Context, userID uuid.UUID) error) (time.Time, error)`
   - `(*Service).CancelDeletion(ctx, cancelToken string, unhide func(ctx context.Context, userID uuid.UUID) error) (*AuthResult, error)`
-  - `(*Service).UsersDueForDeletion(ctx, now time.Time, limit int) ([]uuid.UUID, error)`
+  - `(*Service).UsersDueForDeletion(ctx, now time.Time, after uuid.UUID, limit int) ([]uuid.UUID, error)`（執行時修訂：游標分頁）
   - `(*Service).PurgeIfDue(ctx, userID uuid.UUID, now time.Time, deleteData func(ctx context.Context) error) (bool, error)`
   - `Login` 簽名不變，帳號刪除中時回 `*PendingDeletionError`
 
 各方法的步驟依 spec §3.3 的表格，順序不能改。三個帶函式的方法都先用 `SELECT … FOR UPDATE` 鎖住 `users` 那一列，才呼叫傳入的函式；交易提交之後才處理 Redis（撤銷或建立 session）。每個方法的註解寫明傳入的函式在哪個時間點、在哪個交易裡被呼叫。
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 `service_deletion_test.go`（`dbtest`、`redistest`）：
 - `RequestDeletion`：
@@ -185,28 +185,28 @@ git commit -m "Store sessions in a per-user Redis hash with the user id in the t
   - 帳號已被 `PurgeIfDue` 刪除 → `ErrInvalidCancelToken`，沒有建立 session。
   - `unhide` 回傳錯誤 → 欄位不變、沒有建立 session。
   - Redis 裡只有雜湊：`deletion_cancel:` 開頭的 key 不包含憑證原文。
-- `UsersDueForDeletion`：只回 `deletion_scheduled_at <= now` 的使用者，由舊到新，遵守 `limit`。
+- `UsersDueForDeletion`：只回 `deletion_scheduled_at <= now` 且 `id > after` 的使用者，依 `id` 排序，遵守 `limit`。
 - `PurgeIfDue`：
   - 到期 → `deleteData` 被呼叫、`users` 那一列不見、session 失效、回 `true`。
   - 未到期、不是刪除中、不存在 → `deleteData` 沒被呼叫、回 `false`。
   - `deleteData` 回傳錯誤 → 回傳該錯誤、使用者和 session 都還在。
   - 和 `CancelDeletion` 並行（重複 20 次，每次重新建立刪除中且已到期的使用者）：結束後只會是「已取消且使用者存在」或「使用者不存在且取消回 `ErrInvalidCancelToken`」。
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `cd server && go test ./internal/domain/auth/`
 Expected: FAIL（方法未定義）
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 `now` 由呼叫端或 `time.Now().UTC().Truncate(time.Microsecond)` 取得，和既有程式一致。`RequestDeletion` 從 context 取得目前登入的使用者（`UserIDFrom`），用使用者的 email 計數。取消憑證的 Redis key 前綴 `deletion_cancel:`。
 
-- [ ] **Step 4: 確認測試通過**
+- [x] **Step 4: 確認測試通過**
 
 Run: `cd server && go test -count=1 ./internal/domain/auth/`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/internal/domain/auth
@@ -227,7 +227,7 @@ git commit -m "Add account deletion, cancellation, and purge to auth"
   - `(*Service).Purge(ctx, now time.Time) (int, error)`
   - `type PurgeArgs struct{}`，`func (PurgeArgs) Kind() string { return "account_purge" }`（River `JobArgs`）
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 `account_test.go`（`dbtest`、`redistest`，建立真的 `auth`、`designer` service）：
 - 到期的使用者（有設計師資料和申請）→ `Purge` 回 1；`users`、`designers`、申請都不在；session 失效；同一個 email 可以 `Register`。
@@ -236,21 +236,21 @@ git commit -m "Add account deletion, cancellation, and purge to auth"
 - 其中一個使用者刪除失敗：測試裡建立 `CREATE TABLE purge_blocker (user_id uuid REFERENCES designers (user_id))`，插入該使用者一筆，讓 `designer.DeleteUserData` 因外鍵失敗 → 其他使用者照常刪除；失敗的使用者、`users` 列和設計師資料都還在；`Purge` 回傳的錯誤不是 nil。
 - `RequestDeletion` → `CancelDeletion` 走完一次：欄位清空，拿到可用的 token。
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `cd server && go test ./internal/flow/account/`
 Expected: FAIL
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
-`Purge` 迴圈：`UsersDueForDeletion(ctx, now, 100)` → 每個呼叫 `PurgeIfDue`，`deleteData` 呼叫 `designer.DeleteUserData`；失敗記 `slog.Error`、收集進 `errors.Join`、繼續；這批全部失敗或拿到的筆數小於 100 就停止（避免同一批失敗的使用者一直被重新取出造成無窮迴圈）。
+`Purge` 迴圈：`UsersDueForDeletion(ctx, now, after, 100)`，`after` 從 `uuid.Nil` 開始、每批換成最後一個 id → 每個呼叫 `PurgeIfDue`，`deleteData` 呼叫 `designer.DeleteUserData`；失敗記 `slog.Error`、收集進 `errors.Join`、繼續；拿到的筆數小於 100 就停止。（執行時修訂：原本「整批失敗就停止」會讓 100 個以上持續失敗的使用者擋住其他人。）
 
-- [ ] **Step 4: 確認測試通過**
+- [x] **Step 4: 確認測試通過**
 
 Run: `cd server && go test -count=1 ./internal/flow/account/`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/internal/flow/account
@@ -268,7 +268,7 @@ git commit -m "Add the account flow for deletion, cancellation, and purge"
 - Consumes: Task 4 的 `account.Service`、Task 3 的 `*auth.PendingDeletionError`
 - Produces: `handler.NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service, accountSvc *account.Service) (http.Handler, error)`
 
-- [ ] **Step 1: 改規格並產生程式碼**
+- [x] **Step 1: 改規格並產生程式碼**
 
 依 spec §2：
 - `POST /v1/me/deletion`：`operationId: requestAccountDeletion`、tag `auth`、`security: bearerAuth`、body `DeletionRequest`（`required: [password]`、`password: string`）、200 `AccountDeletion`（`required: [scheduledAt]`、`scheduledAt: string, format: date-time`）、default `Problem`。
@@ -278,25 +278,25 @@ git commit -m "Add the account flow for deletion, cancellation, and purge"
 Run: `make gen && make breaking`
 Expected: 產生成功；沒有破壞性變更。
 
-- [ ] **Step 2: 寫失敗的 handler 測試**
+- [x] **Step 2: 寫失敗的 handler 測試**
 
 `handler_test.go`（httptest，沿用既有的 helper）：
 - 申請刪除：未登入 → 401 `UNAUTHENTICATED`；body 沒有 `password` → 400 `BAD_REQUEST`；密碼錯誤 → 422 `INVALID_PASSWORD`；成功 → 200，`scheduledAt` 是現在加 14 天（容許幾秒誤差）；同一個 token 之後打 `GET /v1/me` → 401。
 - 登入刪除中的帳號 → 403，`Content-Type: application/problem+json`，`code` 是 `ACCOUNT_PENDING_DELETION`，帶 `deletionScheduledAt`、`deletionCancelToken`。
 - 取消刪除：用上一步的憑證 → 200 `AuthResult`，`user.isDesigner` 正確，token 可以打 `/v1/me`；再用一次 → 401 `INVALID_CANCEL_TOKEN`。
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 - `RequestAccountDeletion`、`CancelAccountDeletion` 呼叫 `account.Service`；`CancelAccountDeletion` 的 `isDesigner` 呼叫 `designer.Service.IsDesigner`。
 - `Login`：`errors.As(err, &pending)` 時回傳產生的 default problem 回應型別，status 403，帶兩個擴充欄位；其他錯誤照舊交給既有的錯誤處理。
 - `cmd/apisrv` 組裝 `account.NewService` 傳給 `NewRouter`；既有測試的 `NewRouter` 呼叫一起更新。
 
-- [ ] **Step 4: 確認測試通過**
+- [x] **Step 4: 確認測試通過**
 
 Run: `cd server && go test -count=1 ./internal/handler/ && cd .. && make check-gen`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/openapi.yaml server apps/mobile/src/api/gen
@@ -320,18 +320,18 @@ git commit -m "Add the account deletion and cancellation API"
   - `worker.AccountPurge`：`river.Worker[account.PurgeArgs]` 的實作，`Work` 呼叫 `account.Purge(ctx, time.Now())`，回傳它的錯誤
   - `worker.PeriodicJobs() []*river.PeriodicJob`：一個 `AccountPurge`，`river.PeriodicInterval(24 * time.Hour)`，`RunOnStart: true`
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 - `worker/account_test.go`：建立一個到期的使用者 → 直接呼叫 `(&AccountPurge{…}).Work(ctx, &river.Job[account.PurgeArgs]{})` → 使用者被刪除。
 - `platform/river/river_test.go`：`NewClient` 能用 `dbtest` 的資料庫建立 client，`Start` 後 `Stop` 沒有錯誤（確認 River 的表由 migration 建好）。
 - `worker` 測試確認 `PeriodicJobs()` 只有一個 job。
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `cd server && go test ./internal/worker/ ./internal/platform/river/`
 Expected: FAIL
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 `cmd/worker`：讀 `DATABASE_URL`、`REDIS_URL`（缺少時錯誤訊息比照 `cmd/apisrv`），組裝 `auth`、`designer`、`account`、River client，`Start` 後等 `SIGINT`／`SIGTERM` 再 `Stop`。`go get github.com/riverqueue/river@v0.51.2 github.com/riverqueue/river/riverdriver/riverpgxv5@v0.51.2`。
 
@@ -345,21 +345,21 @@ worker:
 
 並加進 `.PHONY`。
 
-- [ ] **Step 4: 文件**
+- [x] **Step 4: 文件**
 
 - `CLAUDE.md`「資料庫」加外鍵規則（spec §3.1 的四點）。
 - `CLAUDE.md`「後端分層」加隱藏規則（spec §3.6：顯示使用者內容的領域在自己的表存隱藏狀態，提供 `HideUser`、`UnhideUser`，由 `account` 放進傳給 `auth` 的函式，在同一個交易裡設定；查詢只看自己的欄位）。
 - `CLAUDE.md` 常用指令附近補上 `make worker`。
 - `docs/tech-stack.md` 第 4 節依 spec §6。
 
-- [ ] **Step 5: 全部驗證**
+- [x] **Step 5: 全部驗證**
 
 Run: `make db-up && make migrate && make check-gen && make test && make breaking`
 Expected: 全部通過。
 
 手動：`make api`（`PORT` 用沒被占用的 port）和 `make worker` 同時啟動，用 curl 註冊 → 申請刪除 → 登入看到 403 → 取消 → 登入成功；把某個測試帳號的 `deletion_scheduled_at` 用 psql 改成過去的時間，重啟 `make worker`，確認帳號被刪除（啟動時會執行一次）。結果寫進報告。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add server Makefile CLAUDE.md docs/tech-stack.md

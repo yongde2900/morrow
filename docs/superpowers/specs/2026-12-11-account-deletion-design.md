@@ -169,7 +169,7 @@
 |---|---|
 | `RequestDeletion(ctx, password, hide func(ctx context.Context, userID uuid.UUID) error) (time.Time, error)` | 取得目前登入的使用者 → 計數（上限同登入）→ 比對密碼，錯誤回 `ErrInvalidPassword`，正確時歸零 → 開交易：鎖住使用者、設定兩個刪除欄位（已經是刪除中時維持原本的時間）→ 呼叫 `hide` → 提交 → 撤銷全部 session → 回傳 `deletion_scheduled_at` |
 | `CancelDeletion(ctx, cancelToken, unhide func(ctx context.Context, userID uuid.UUID) error) (*AuthResult, error)` | 用 `GETDEL` 取出並作廢憑證，不存在回 `ErrInvalidCancelToken` → 開交易：鎖住使用者（不存在回 `ErrInvalidCancelToken`）、清掉兩個刪除欄位（不是刪除中時略過）→ 呼叫 `unhide` → 提交 → 建立 session |
-| `UsersDueForDeletion(ctx, now, limit) ([]uuid.UUID, error)` | `deletion_scheduled_at <= now` 的使用者，由舊到新，最多 `limit` 筆 |
+| `UsersDueForDeletion(ctx, now, after, limit) ([]uuid.UUID, error)` | `deletion_scheduled_at <= now` 且 `id > after` 的使用者，依 `id` 排序，最多 `limit` 筆（游標分頁；第一批傳 `uuid.Nil`） |
 | `PurgeIfDue(ctx, userID, now, deleteData func(ctx context.Context) error) (bool, error)` | 開交易：鎖住使用者 → 不存在、不是刪除中或還沒到期就結束，回傳 `false` → 呼叫 `deleteData` → 刪除 `users` 這一列 → 提交 → 撤銷全部 session → 回傳 `true` |
 | `Login`（既有） | 密碼正確後，帳號刪除中時回 `*PendingDeletionError{ScheduledAt, CancelToken}`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
 
@@ -205,7 +205,7 @@
 |---|---|
 | `RequestDeletion(ctx, password) (time.Time, error)` | 呼叫 `auth.RequestDeletion`，傳入的 `hide` 依序呼叫各領域的 `HideUser`（§3.6，這輪沒有，傳入的函式直接回 `nil`） |
 | `CancelDeletion(ctx, cancelToken) (*auth.AuthResult, error)` | 呼叫 `auth.CancelDeletion`，傳入的 `unhide` 依序呼叫各領域的 `UnhideUser`（這輪沒有） |
-| `Purge(ctx, now) (int, error)` | 用 `auth.UsersDueForDeletion` 分批取得到期的使用者（每批 100 筆）。每個使用者呼叫一次 `auth.PurgeIfDue`，傳入的 `deleteData` 呼叫 `designer.DeleteUserData`；回傳 `false`（剛被取消）就跳過。回傳刪除的數量。單一使用者失敗時記 log、繼續下一個，最後回傳合併的錯誤 |
+| `Purge(ctx, now) (int, error)` | 用 `auth.UsersDueForDeletion` 分批取得到期的使用者（每批 100 筆，以上一批最後一個 id 當游標；每個使用者在同一次執行只試一次，取到的筆數小於 100 就停止，所以持續失敗的使用者不會擋住其他人）。每個使用者呼叫一次 `auth.PurgeIfDue`，傳入的 `deleteData` 呼叫 `designer.DeleteUserData`；回傳 `false`（剛被取消）就跳過。回傳刪除的數量。單一使用者失敗時記 log、繼續下一個，最後回傳合併的錯誤 |
 
 `account` 只決定呼叫哪些領域和順序，不碰交易和鎖。刪除順序依領域依賴方向從上往下：之後加入 `social`、`work`、`shop` 時，加在 `designer` 之前的對應位置。資料庫以外的東西（例如 2.3 的 Cloudflare 影片），由各領域的刪除方法在交易提交之後處理，並設計成重跑也安全。
 
