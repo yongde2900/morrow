@@ -3,7 +3,9 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 
 import { useClearQueryCacheOnSignOut } from '@/features/auth/hooks/useClearQueryCacheOnSignOut';
-import { useAuthStore } from '@/features/auth/store';
+import { initAuth, useAuthStore } from '@/features/auth/store';
+
+initAuth();
 
 const queryClient = new QueryClient();
 

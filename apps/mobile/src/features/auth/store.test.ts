@@ -14,7 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { fetcher } from '@/api/fetcher';
 
-import { useAuthStore } from './store';
+import { initAuth, useAuthStore } from './store';
 
 describe('auth store', () => {
   beforeEach(() => {
@@ -56,11 +56,12 @@ describe('auth store', () => {
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
   });
 
-  it('feeds its token to the fetcher and signs out on UNAUTHENTICATED', async () => {
+  it('initAuth feeds the token to the fetcher and signs out on UNAUTHENTICATED', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
       new Response(JSON.stringify({ code: 'UNAUTHENTICATED', title: 'x', status: 401 }), { status: 401 }),
     );
     global.fetch = fetchMock;
+    initAuth();
     await useAuthStore.getState().signIn('tok-1');
 
     await expect(fetcher('/v1/me')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });

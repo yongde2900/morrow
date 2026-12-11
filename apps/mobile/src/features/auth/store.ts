@@ -37,10 +37,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 }));
 
-// 所有 API 請求都帶目前的 token；後端回 UNAUTHENTICATED 時登出，保護路由會帶回登入頁。
-configureFetcher({
-  getToken: () => useAuthStore.getState().token,
-  onUnauthorized: () => {
-    void useAuthStore.getState().signOut();
-  },
-});
+// initAuth 讓所有 API 請求都帶目前的 token；後端回 UNAUTHENTICATED 時登出，保護路由會帶回登入頁。
+// 根 layout 在模組層、任何請求之前呼叫一次。
+export const initAuth = () => {
+  configureFetcher({
+    getToken: () => useAuthStore.getState().token,
+    onUnauthorized: () => {
+      void useAuthStore.getState().signOut();
+    },
+  });
+};
