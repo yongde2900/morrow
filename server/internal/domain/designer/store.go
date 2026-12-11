@@ -96,3 +96,13 @@ func (s *store) insertDesigner(ctx context.Context, d *Designer) error {
 func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, error) {
 	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
 }
+
+func (s *store) deleteDesigner(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.db.Conn(ctx).NewDelete().Model((*Designer)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	return err
+}
+
+func (s *store) deleteApplications(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.db.Conn(ctx).NewDelete().Model((*Application)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	return err
+}

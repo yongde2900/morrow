@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
@@ -211,5 +212,54 @@ func TestIsDesigner(t *testing.T) {
 	makeDesigner(t, d, userID)
 	if got, err := s.IsDesigner(ctx, userID); !got || err != nil {
 		t.Fatalf("IsDesigner() after = %v, %v; want true", got, err)
+	}
+}
+
+func TestDeleteUserDataRemovesDesignerAndApplications(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID, otherID := createUser(t, d), createUser(t, d)
+
+	if _, err := s.Reject(ctx, apply(t, s, userID).ID, "資料不足"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Approve(ctx, apply(t, s, userID).ID); err != nil {
+		t.Fatal(err)
+	}
+	other := apply(t, s, otherID)
+
+	if err := s.DeleteUserData(ctx, userID); err != nil {
+		t.Fatalf("DeleteUserData() error = %v", err)
+	}
+
+	if ok, err := s.IsDesigner(ctx, userID); err != nil || ok {
+		t.Fatalf("IsDesigner() = %v, %v; want false, nil", ok, err)
+	}
+	if a, err := s.LatestApplication(ctx, userID); err != nil || a != nil {
+		t.Fatalf("LatestApplication() = %v, %v; want nil, nil", a, err)
+	}
+	if a, err := s.LatestApplication(ctx, otherID); err != nil || a == nil || a.ID != other.ID {
+		t.Fatalf("other LatestApplication() = %v, %v; want %v", a, err, other.ID)
+	}
+}
+
+func TestDeleteUserDataWithoutDataSucceeds(t *testing.T) {
+	s, d := newTestService(t)
+
+	if err := s.DeleteUserData(context.Background(), createUser(t, d)); err != nil {
+		t.Fatalf("DeleteUserData() error = %v, want nil", err)
+	}
+}
+
+func TestDeletingUserWithDesignerDataFails(t *testing.T) {
+	s, d := newTestService(t)
+	userID := createUser(t, d)
+	apply(t, s, userID)
+
+	_, err := d.Bun().ExecContext(context.Background(), "DELETE FROM users WHERE id = ?", userID)
+
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Fatalf("DELETE FROM users error = %v, want foreign key violation (23503)", err)
 	}
 }

@@ -152,6 +152,16 @@ func (s *Service) IsDesigner(ctx context.Context, userID uuid.UUID) (bool, error
 	return s.store.designerExists(ctx, userID)
 }
 
+// DeleteUserData 刪除使用者的設計師身分和所有申請；沒有資料不是錯誤。
+// 不自己開交易，呼叫者負責用 RunInTx 包起來。
+func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
+	// designers 參照 designer_applications，要先刪。
+	if err := s.store.deleteDesigner(ctx, userID); err != nil {
+		return err
+	}
+	return s.store.deleteApplications(ctx, userID)
+}
+
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 	out := ApplicationInput{
