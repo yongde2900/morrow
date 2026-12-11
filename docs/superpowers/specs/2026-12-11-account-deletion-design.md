@@ -1,0 +1,268 @@
+# 刪除帳號設計
+
+> 日期：2026-12-11
+> 狀態：設計中
+
+開發順序 2.1「認證與帳號」的一輪：使用者在 App 內申請刪除自己的帳號，帳號保留 14 天，期間重新登入可以取消，期滿後由背景工作永久刪除所有資料。兩個平台的上架規定都要求 App 內能刪除帳號（`docs/tech-stack.md` 第 9 節）。
+
+## 0. 目標與範圍
+
+**目標**
+
+- 使用者在 App 輸入密碼確認後申請刪除帳號（畫布 M6），所有裝置立刻登出。
+- 帳號保留 14 天。這段期間登入時先看到「帳號刪除中」（畫布 M7），可以選擇取消刪除並登入，或維持刪除。
+- 14 天到期後，背景工作依各領域的刪除方法永久刪除這個帳號的所有資料；之後同一個 email 可以重新註冊。
+- 定下外鍵 `ON DELETE` 的使用規則（§3.1），之後每張表都照這條規則。
+
+**不做**
+
+- Google Play 要求的網頁版刪除方式：等有網頁（`apps/web`）時再做，上架準備（3）前要完成。
+- 刪除前匯出資料。
+- 寄信通知（還沒有寄信服務）。
+- 「我的」頁和設定頁：入口先放在暫時的首頁（使用者決定，2026-12-11）。
+- 對其他使用者隱藏刪除中帳號的內容：目前沒有任何畫面會顯示別人的資料。規則記在 §3.6，之後顯示使用者內容的功能照著做。
+
+**不能發生**
+
+- 申請刪除之後，這個帳號在任何裝置上還有可用的 session。
+- 已取消刪除的帳號被背景工作刪掉。
+- 刪到一半：有些領域的資料刪了，帳號卻還在（或反過來）。
+- 還沒到期的帳號被刪除。
+
+## 1. 決策
+
+| 項目 | 決定 |
+|---|---|
+| 刪除方式 | 先標記為刪除中，保留 14 天後永久刪除（使用者決定，2026-12-11；原本提的是 30 天，改為 14 天） |
+| 確認 | 申請時再輸入一次密碼 |
+| 保留期間登入 | 密碼正確時先回「帳號刪除中」和刪除日期，App 顯示 M7；選「取消刪除並登入」才建立 session（使用者決定） |
+| 保留期間註冊 | 同一個 email 不能註冊，帳號還在 |
+| 外鍵 `ON DELETE` | 只在同一個領域內用 `CASCADE`；跨領域不寫（預設擋下刪除），由 `account` 依序呼叫各領域刪除（使用者決定，§3.1） |
+| 讓所有 session 失效 | Redis 為每個使用者多存一份 session 清單，申請刪除時全部刪掉（使用者決定，§3.3） |
+| 到期刪除 | 導入 River，每天跑一次排程工作（使用者決定，§3.5） |
+| 入口 | 暫時的首頁，登出按鈕旁邊（使用者決定） |
+| M6 的資料清單 | 列出平台留存的所有資料，包含之後才有的作品集、留言、按讚等（使用者決定）。清單是固定文案，不依功能是否上線增減 |
+
+### 做法比較
+
+**資料怎麼處理**
+
+| 做法 | 取捨 | 結果 |
+|---|---|---|
+| 保留 14 天後刪除 | 誤刪可以救回；要多做排程刪除、取消刪除 | 採用 |
+| 立刻永久刪除 | 最單純；誤刪救不回來 | 不採用 |
+
+**外鍵規則**
+
+| 做法 | 取捨 | 結果 |
+|---|---|---|
+| 同領域才 `CASCADE`，跨領域擋下，`account` 依序刪 | 每個領域能一起清掉資料庫以外的東西（影片、Redis）；漏了哪個領域會被外鍵擋下；每個領域要寫刪除方法 | 採用 |
+| 指向 `users` 的外鍵一律 `CASCADE` | 最省事；資料庫以外的東西漏了不會有錯誤；資料多時一次刪很多表 | 不採用 |
+| 個別判斷 | 規則模糊，每次加表都要重新討論 | 不採用 |
+
+**讓所有 session 失效**
+
+| 做法 | 取捨 | 結果 |
+|---|---|---|
+| 每個使用者一份 session 清單 | 直接刪 session，2.5 停權、之後「登出所有裝置」都能用；登入多寫一筆，清單會留下過期的 key | 採用 |
+| 每次驗證 token 都查 Postgres | Redis 不用改；每個請求多一次查詢，session 沒被刪只是被擋 | 不採用 |
+
+**到期刪除**
+
+| 做法 | 取捨 | 結果 |
+|---|---|---|
+| River 每天的排程工作 | tech-stack 已選定，2.3 一定會用到；這輪變大 | 採用 |
+| 先做成指令，之後搬到 River | 這輪較小；到 2.3 要搬一次，上線前要記得設定外部排程 | 不採用 |
+
+### 拆分
+
+依 `CLAUDE.md`「一個 PR 只改一端」，這一輪拆成兩個 PR：
+
+- **server PR（`feat/account-deletion`）**：本文件、計畫，§2 API、§3 後端、§5.1 後端測試、§6 文件更新，以及兩邊由 `make gen` 產生的程式碼。
+- **App PR（`feat/account-deletion-app`）**：server PR 合併後開始。§4 App、§5.2 App 測試。
+
+## 2. API
+
+先改 `api/openapi.yaml`，再 `make gen`。所有變更都是新增，沒有破壞性變更。
+
+### 2.1 Endpoint
+
+| Endpoint | 需要登入 | 成功 | 錯誤 `code` |
+|---|---|---|---|
+| `POST /v1/me/deletion`，body `DeletionRequest` | 是 | 200 `AccountDeletion` | `BAD_REQUEST`（400）、`UNAUTHENTICATED`（401）、`INVALID_PASSWORD`（422）、`TOO_MANY_ATTEMPTS`（429） |
+| `POST /v1/auth/deletion/cancel`，body `Credentials` | 否 | 200 `AuthResult` | `BAD_REQUEST`（400）、`INVALID_CREDENTIALS`（401）、`TOO_MANY_ATTEMPTS`（429） |
+| `POST /v1/auth/login`（既有） | 否 | 不變 | 新增 `ACCOUNT_PENDING_DELETION`（403） |
+
+- **申請刪除**：成功後這個帳號的所有 session（包含發出請求的這一個）都已失效，App 自己清掉 token。
+- **密碼錯誤用 422 `INVALID_PASSWORD`，不用 401**：App 收到 401 會當成 session 失效而登出（`apps/mobile/src/api/fetcher.ts`），輸錯密碼不應該被登出（我的決定）。
+- **取消刪除**：email 和密碼正確時，清掉刪除標記並建立 session，回應和登入一樣。帳號不是刪除中時，等同登入（我的決定：App 重送或兩台裝置同時取消都不會出錯）。帳號已被永久刪除時，回 `INVALID_CREDENTIALS`。
+- **登入**：密碼正確但帳號刪除中時回 403 `ACCOUNT_PENDING_DELETION`，不建立 session。密碼錯誤時照舊回 `INVALID_CREDENTIALS`，不透露帳號是否刪除中。
+- **嘗試次數**：申請刪除和取消刪除都和登入共用同一個「依 email 計數、15 分鐘 5 次」的上限（`login_fail:<email>`）。成功時歸零，和登入相同。登入時密碼正確但帳號刪除中，也算成功、歸零。
+
+### 2.2 Schema
+
+- `DeletionRequest`：`{ password: string }`，必填。
+- `AccountDeletion`：`{ scheduledAt: date-time }`，必填，帳號會在這個時間之後被永久刪除。
+- `Problem`：新增選填欄位 `deletionScheduledAt: date-time`，只在 `code` 是 `ACCOUNT_PENDING_DELETION` 時有值，App 用它顯示 M7 的刪除日期。RFC 9457 允許在 problem 加上擴充欄位（我的決定：不用另一種登入回應，`AuthResult` 不變）。
+
+`scheduledAt` 是申請時間加 14 天（精確時間）。背景工作每天執行一次，實際刪除會在 `scheduledAt` 之後的 24 小時內發生。App 顯示的日期是 `scheduledAt` 在裝置時區的日期。
+
+## 3. 後端
+
+### 3.1 外鍵 `ON DELETE` 規則
+
+寫進 `CLAUDE.md`「資料庫」段落，之後每張表都照著做：
+
+- **同一個領域內**，子資料離開父資料就沒有意義時，用 `ON DELETE CASCADE`。
+- **跨領域的外鍵**不寫 `ON DELETE`（預設 `NO ACTION`，擋下刪除）。刪除時由跨領域流程 package（例如 `account`）依領域依賴方向，從最上層往下呼叫各領域 `Service` 的刪除方法，最後刪被依賴的那一方。
+- 子資料要在父資料刪掉之後保留時，用 `ON DELETE SET NULL`。
+- `moderation` 只存其他領域的 ID、不設外鍵（既有規則），不受影響。
+
+**這輪的 migration**：`designer_applications.user_id` 和 `designers.user_id` 目前是 `ON DELETE CASCADE`（`designer` 指向 `auth`，跨領域），改成不寫 `ON DELETE`。`designers.application_id` 是同一個領域內的外鍵，維持現狀，由 `designer` 的刪除方法先刪 `designers` 再刪申請。
+
+### 3.2 `users` 新增欄位
+
+同一個 migration（`<時間戳>_add_user_deletion.tx.up.sql` / `.tx.down.sql`，連同 §3.1 的外鍵變更）：
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `deletion_requested_at` | `timestamptz null` | 申請刪除的時間 |
+| `deletion_scheduled_at` | `timestamptz null` | 申請時間加 14 天 |
+
+- `check`：兩個欄位同時為 null 或同時有值。
+- 部分索引 on `(deletion_scheduled_at) where deletion_scheduled_at is not null`：背景工作找到期的帳號。
+- 兩個欄位都是 null 表示正常帳號；有值表示刪除中。
+
+### 3.3 `auth` 領域
+
+**Session 清單**
+
+- 建立 session 時，把它的 key 加進 Redis 的 set `user_sessions:<user id>`，並把這個 set 的有效期限設為 `sessionTTL`（30 天）。
+- 登出時從 set 移除。
+- 撤銷某個使用者的全部 session（`revokeAllSessions`）：讀出 set 的成員，把那些 session key 和 set 本身一起刪掉。
+- 建立 session 時順便清掉 set 裡已經不存在的 key，避免一直變大。
+- `platform/redis.Client` 新增需要的 set 操作（例如 `SAdd`、`SRem`、`SMembers`、`Exists`），一樣自動加上 key 前綴。
+- 這輪上線前建立的 session 不在清單裡，撤銷不到。目前只有開發資料，不處理。
+
+**`Service` 新增或修改的方法**
+
+| 方法 | 行為 |
+|---|---|
+| `RequestDeletion(ctx, password) (time.Time, error)` | 取得目前登入的使用者 → 計數（上限同登入）→ 比對密碼，錯誤回 `ErrInvalidPassword` → 設定兩個刪除欄位（已經是刪除中時維持原本的時間）→ 撤銷全部 session → 回傳 `deletion_scheduled_at` |
+| `Login`（既有） | 密碼正確後，帳號刪除中時回 `*PendingDeletionError{ScheduledAt}`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
+| `CancelDeletion(ctx, email, password) (*AuthResult, error)` | 驗證同登入 → 清掉兩個刪除欄位（帳號不是刪除中時略過）→ 建立 session |
+| `DueForDeletion(ctx, now, limit) ([]uuid.UUID, error)` | `deletion_scheduled_at <= now` 的使用者，由舊到新，最多 `limit` 筆 |
+| `LockForPurge(ctx, userID, now) (bool, error)` | 必須在交易裡呼叫。`SELECT … FOR UPDATE` 鎖住這個使用者，回傳它是否仍是刪除中而且已到期。和 `CancelDeletion` 互斥 |
+| `DeleteUser(ctx, userID) error` | 必須在交易裡、`LockForPurge` 之後呼叫。刪除 `users` 這一列，再撤銷全部 session |
+
+`*PendingDeletionError` 是 `auth` 定義的錯誤型別，帶刪除時間；handler 把它轉成帶 `deletionScheduledAt` 的 problem。`ErrInvalidPassword` 是 `apperr`（`INVALID_PASSWORD`、422、「密碼不正確」）。
+
+**並行：登入和申請刪除同時發生**
+
+一個登入請求可能在申請刪除提交之前讀到「正常帳號」，卻在撤銷 session 之後才建立 session，結果刪除中的帳號留下一個可用的 session。做法（我的決定）：
+
+1. `RequestDeletion` 先提交刪除欄位，再撤銷 session。
+2. `Login` 和 `CancelDeletion` 建立 session（含加進清單）之後，再讀一次帳號狀態。`Login` 讀到刪除中時，刪掉剛建立的 session，回 `ACCOUNT_PENDING_DELETION`。
+
+這樣不論先後，那個 session 不是被撤銷時讀到，就是被登入自己的第二次讀取發現。`CancelDeletion` 的第二次讀取若發現帳號已被永久刪除（使用者不存在），一樣刪掉 session，回 `INVALID_CREDENTIALS`。
+
+### 3.4 `designer` 領域
+
+| 方法 | 行為 |
+|---|---|
+| `DeleteUserData(ctx, userID) error` | 必須在交易裡呼叫。先刪 `designers`，再刪這個使用者的所有 `designer_applications`。沒有資料時不是錯誤 |
+
+### 3.5 `account` 流程與 River
+
+**`account` package（`server/internal/account/`）**
+
+| 方法 | 行為 |
+|---|---|
+| `Purge(ctx, now) (int, error)` | 用 `auth.DueForDeletion` 分批取得到期的使用者（每批 100 筆）。每個使用者一個交易：`auth.LockForPurge` → 不是刪除中或還沒到期就跳過（剛被取消）→ `designer.DeleteUserData` → `auth.DeleteUser`。回傳刪除的數量。單一使用者失敗時記 log、繼續下一個，最後回傳合併的錯誤 |
+
+刪除順序依領域依賴方向從上往下：之後加入 `social`、`work`、`shop` 時，加在 `designer` 之前的對應位置。資料庫以外的東西（例如 2.3 的 Cloudflare 影片），由各領域的刪除方法在交易提交之後處理，並設計成重跑也安全。
+
+**River**
+
+- `platform/river`：建立 River client（`riverpgxv5`，使用 `platform/db` 的 pgx 連線池）。
+- River 的資料表由 `cmd/dbmigrate` 在 bun migration 之後用 `rivermigrate` 建立，`make migrate` 一次完成。
+- `server/internal/worker/`：River 的 job 定義和 worker。`AccountPurge` 呼叫 `account.Purge(ctx, time.Now())`。
+- `cmd/worker`：組裝依賴、註冊 worker，以 periodic job 每 24 小時執行一次 `AccountPurge`，啟動時也執行一次。多個 worker 同時執行時，由 River 的 leader 排程，不會重複。
+- `make worker`：本機啟動 worker（和 `make api` 一樣讀 `.env`）。
+- compose 不加 worker 服務：本機和 API 一樣用 `make` 啟動。
+
+### 3.6 刪除中的帳號對其他人隱藏
+
+目前沒有畫面顯示其他使用者的資料，這輪不用做。之後的輪次（2.2 設計師頁、2.3 作品、2.4 留言等）凡是顯示某個使用者內容的查詢，都要排除刪除中的帳號：由該領域呼叫 `auth.Service` 取得帳號狀態，不直接查 `users`。這條寫進 `docs/tech-stack.md` 第 4 節。
+
+### 3.7 handler
+
+- `server/internal/handler/auth.go`：實作 `RequestAccountDeletion`、`CancelAccountDeletion`；`Login` 的 `*PendingDeletionError` 轉成 403 problem 並帶 `deletionScheduledAt`。
+- `CancelAccountDeletion` 回應的 `user.isDesigner` 一樣呼叫 `designer.Service.IsDesigner`。
+
+## 4. App（`apps/mobile/src/`）
+
+> 在 App PR（`feat/account-deletion-app`）實作。
+
+放在 `features/auth/`（帳號的登入和刪除都屬於 auth）。
+
+### 4.1 入口
+
+暫時的首頁（`app/index.tsx`）在登出按鈕旁邊加一個「刪除帳號」按鈕，點了到 M6。做「我的」頁和設定頁時搬過去。
+
+### 4.2 畫面
+
+- **刪除帳號**（`app/account/delete.tsx`，依畫布 M6）：
+  - 標題「刪除帳號」，說明「送出後會立刻登出所有裝置。帳號會保留 14 天，這段期間重新登入就能取消刪除。」
+  - 卡片標題「14 天後會永久刪除，無法復原」，清單：帳號和登入資料、個人資料和風格偏好、設計師資料和身分審核紀錄、作品集：上傳的影片和照片、你發表的留言、按讚、收藏和追蹤的紀錄。卡片底部「刪除完成前，這個 email 不能用來註冊新帳號。」
+  - 「輸入密碼確認」欄位；`INVALID_PASSWORD` 時顯示「密碼不正確」，`TOO_MANY_ATTEMPTS` 沿用登入的訊息。
+  - 紅色（`#B4234F`）「刪除帳號」按鈕、「取消」返回。
+  - 成功後清掉本機 token，回到登入頁。
+- **帳號刪除中**（`app/account/pending-deletion.tsx`，依畫布 M7）：
+  - 登入收到 `ACCOUNT_PENDING_DELETION` 時進入。
+  - 標題「你的帳號將在 <日期> 刪除」，說明「你在 <申請日期> 申請刪除帳號。取消刪除後，帳號會恢復正常，可以繼續使用。」卡片「選擇維持刪除，帳號會在 <日期> 永久刪除，無法復原。」
+  - 登入的 403 回應只有刪除時間，沒有申請時間。申請日期用刪除時間減 14 天計算（我的決定：不為了一行文字多加欄位）。
+  - 「取消刪除並登入」呼叫 `POST /v1/auth/deletion/cancel`，帶登入時輸入的 email 和密碼，成功後和登入成功一樣進入首頁。
+  - 「維持刪除」回到登入頁。
+  - email 和密碼只存在記憶體（不持久化的 Zustand store），不放進路由參數。
+
+## 5. 測試
+
+### 5.1 後端
+
+- `auth`（`dbtest`、`redistest`）：
+  - 申請刪除：密碼正確 → 欄位有值、`scheduledAt` 是申請時間加 14 天；兩個裝置的 session 都失效；密碼錯誤 → `INVALID_PASSWORD`，欄位不變、session 還在；第 6 次嘗試 → `TOO_MANY_ATTEMPTS`；已是刪除中再申請 → 時間不變。
+  - 登入：刪除中帳號、密碼正確 → `ACCOUNT_PENDING_DELETION` 帶刪除時間、沒有建立 session；密碼錯誤 → `INVALID_CREDENTIALS`。
+  - 登入和申請刪除並行：重複多次，結束後刪除中的帳號沒有任何可用的 session。
+  - 取消刪除：欄位清空、得到可用的 session；不是刪除中的帳號 → 等同登入；密碼錯誤 → `INVALID_CREDENTIALS`；帳號已刪除 → `INVALID_CREDENTIALS`。
+  - Session 清單：登出會從清單移除；過期的 key 在建立新 session 時被清掉。
+  - `LockForPurge`：未到期、已取消、不存在 → false。
+- `designer`：`DeleteUserData` 刪掉設計師和所有申請；沒有資料時成功。
+- 外鍵：還有 `designers` 或申請時直接刪 `users` 會失敗。
+- `account`：
+  - 到期的帳號被刪除：`users`、`designers`、申請都不在，session 失效；之後同一個 email 可以註冊。
+  - 未到期、已取消的帳號不受影響。
+  - 取消刪除和 `Purge` 並行：結束後帳號不是「已取消卻被刪掉」。
+  - 某一步失敗時整個交易回滾，帳號和資料都還在，其他使用者照常刪除。
+- worker：`AccountPurge` 呼叫 `Purge`（用 River 的測試工具執行一次）。
+- handler（httptest）：
+  - 申請刪除：未登入 → 401；body 缺 `password` → 400；密碼錯誤 → 422 `INVALID_PASSWORD`；成功 → 200 `scheduledAt`，同一個 token 之後打 `/v1/me` → 401。
+  - 登入刪除中的帳號 → 403 `ACCOUNT_PENDING_DELETION`，problem 帶 `deletionScheduledAt`。
+  - 取消刪除 → 200 `AuthResult`，token 可以使用。
+
+### 5.2 App
+
+> 在 App PR 實作。
+
+- M6：密碼欄位、錯誤訊息、成功後清掉 token 回到登入頁。
+- 登入收到 `ACCOUNT_PENDING_DELETION` → M7，日期正確。
+- M7：「取消刪除並登入」成功進入首頁；「維持刪除」回登入頁；email 和密碼沒有持久化。
+- 模擬器手動驗證一次：申請刪除 → 回到登入頁 → 登入看到 M7 → 維持刪除 → 再登入 → 取消刪除並登入 → 首頁。
+
+## 6. 文件更新
+
+> 在 server PR 完成。
+
+- `CLAUDE.md`「資料庫」：加入 §3.1 的外鍵規則。
+- `CLAUDE.md`：補上 `make worker`。
+- `docs/tech-stack.md` 第 4 節：刪除帳號保留 14 天、期間可取消；顯示使用者內容時排除刪除中的帳號（§3.6）。
