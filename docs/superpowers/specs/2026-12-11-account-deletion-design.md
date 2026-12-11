@@ -135,7 +135,7 @@
 - 部分索引 on `(deletion_scheduled_at) where deletion_scheduled_at is not null`：背景工作找到期的帳號。
 - 兩個欄位都是 null 表示正常帳號；有值表示刪除中。
 
-### 3.3 `auth` 領域
+### 3.3 `auth` 領域（`server/internal/domain/auth/`）
 
 **Session 存法**
 
@@ -153,6 +153,7 @@
 **取消憑證**
 
 - 登入時密碼正確但帳號刪除中，產生 32 bytes 隨機值（base64url）作為取消憑證，Redis 存 `deletion_cancel:<sha256 hex>` → user id，期限 10 分鐘。
+- 只存雜湊（使用者決定，2026-12-11）：憑證能換到 session，有效期間和 session token 一樣敏感；Redis 的備份、複本或監控記錄外流時，看到 key 也拿不到可用的憑證。和 session 的存法一致。
 - 只能用來呼叫取消刪除，不是 session，不能呼叫其他 API。
 - 取消時用 `GETDEL` 一次取出並刪除，所以只能用一次，兩個並行的請求只有一個拿得到。
 - 同一個帳號在 10 分鐘內多次登入會有多張有效的憑證，任何一張都能取消，可以接受。
@@ -190,7 +191,7 @@
 
 取消刪除和到期刪除的並行由兩者都先鎖 `users` 那一列處理：取消先提交，`Purge` 讀到不是刪除中就跳過；`Purge` 先提交，取消讀不到使用者，回 `INVALID_CANCEL_TOKEN`，不會建立 session。
 
-### 3.4 `designer` 領域
+### 3.4 `designer` 領域（`server/internal/domain/designer/`）
 
 | 方法 | 行為 |
 |---|---|
@@ -198,7 +199,7 @@
 
 ### 3.5 `account` 流程與 River
 
-**`account` package（`server/internal/account/`）**
+**`account` package（`server/internal/flow/account/`）**
 
 | 方法 | 行為 |
 |---|---|
@@ -212,7 +213,7 @@
 
 - `platform/river`：建立 River client（`riverpgxv5`，使用 `platform/db` 的 pgx 連線池）。
 - River 的資料表由 `cmd/dbmigrate` 在 bun migration 之後用 `rivermigrate` 建立，`make migrate` 一次完成。
-- `server/internal/worker/`：River 的 job 定義和 worker。`AccountPurge` 呼叫 `account.Purge(ctx, time.Now())`。
+- 工作的參數型別 `PurgeArgs`（River 的 `JobArgs`）放在 `flow/account`；執行工作的 `AccountPurge`（`Worker` 實作）放在 `server/internal/worker/`，呼叫 `account.Purge(ctx, time.Now())`（`CLAUDE.md`「import 規則」的 River 分工）。
 - `cmd/worker`：組裝依賴、註冊 worker，以 periodic job 每 24 小時執行一次 `AccountPurge`，啟動時也執行一次。多個 worker 同時執行時，由 River 的 leader 排程，不會重複。
 - `make worker`：本機啟動 worker（和 `make api` 一樣讀 `.env`）。
 - compose 不加 worker 服務：本機和 API 一樣用 `make` 啟動。
