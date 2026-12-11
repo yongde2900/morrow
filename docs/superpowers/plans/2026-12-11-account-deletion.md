@@ -222,6 +222,7 @@ git commit -m "Add account deletion, cancellation, and purge to auth"
 - Consumes: Task 3 的 `auth` 方法、Task 1 的 `designer.DeleteUserData`
 - Produces:
   - `account.NewService(authSvc *auth.Service, designerSvc *designer.Service) *account.Service`
+    - 執行後修訂：簽名加上最後一個參數 `pause time.Duration`（`Purge` 在兩個帳號之間的停頓；`cmd/worker` 傳 100ms，其他傳 0）
   - `(*Service).RequestDeletion(ctx, password string) (time.Time, error)`：`hide` 這輪直接回 `nil`
   - `(*Service).CancelDeletion(ctx, cancelToken string) (*auth.AuthResult, error)`：`unhide` 這輪直接回 `nil`
   - `(*Service).Purge(ctx, now time.Time) (int, error)`
@@ -319,6 +320,7 @@ git commit -m "Add the account deletion and cancellation API"
   - `platform/river`：`NewClient(d *db.DB, workers *river.Workers, periodic []*river.PeriodicJob) (*river.Client[pgx.Tx], error)`（package 名稱 `river` 和上游相同，import 上游時用別名）；client 的 queue 是 `river.QueueDefault`、`MaxWorkers: 10`
   - `worker.AccountPurge`：`river.Worker[account.PurgeArgs]` 的實作，`Work` 呼叫 `account.Purge(ctx, time.Now())`，回傳它的錯誤
   - `worker.PeriodicJobs() []*river.PeriodicJob`：一個 `AccountPurge`，`river.PeriodicInterval(24 * time.Hour)`，`RunOnStart: true`
+  - 執行後修訂：`AccountPurge` 實作 `Timeout`，回傳 30 分鐘；`cmd/worker` 組裝 `account.NewService` 時停頓傳 100ms
 
 - [x] **Step 1: 寫失敗的測試**
 

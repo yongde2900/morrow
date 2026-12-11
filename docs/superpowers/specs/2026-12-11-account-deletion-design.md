@@ -205,7 +205,7 @@
 |---|---|
 | `RequestDeletion(ctx, password) (time.Time, error)` | 呼叫 `auth.RequestDeletion`，傳入的 `hide` 依序呼叫各領域的 `HideUser`（§3.6，這輪沒有，傳入的函式直接回 `nil`） |
 | `CancelDeletion(ctx, cancelToken) (*auth.AuthResult, error)` | 呼叫 `auth.CancelDeletion`，傳入的 `unhide` 依序呼叫各領域的 `UnhideUser`（這輪沒有） |
-| `Purge(ctx, now) (int, error)` | 用 `auth.UsersDueForDeletion` 分批取得到期的使用者（每批 100 筆，以上一批最後一個 id 當游標；每個使用者在同一次執行只試一次，取到的筆數小於 100 就停止，所以持續失敗的使用者不會擋住其他人）。每個使用者呼叫一次 `auth.PurgeIfDue`，傳入的 `deleteData` 呼叫 `designer.DeleteUserData`；回傳 `false`（剛被取消）就跳過。回傳刪除的數量。單一使用者失敗時記 log、繼續下一個，最後回傳合併的錯誤 |
+| `Purge(ctx, now) (int, error)` | 用 `auth.UsersDueForDeletion` 分批取得到期的使用者（每批 100 筆，以上一批最後一個 id 當游標；每個使用者在同一次執行只試一次，取到的筆數小於 100 就停止，所以持續失敗的使用者不會擋住其他人）。每個使用者呼叫一次 `auth.PurgeIfDue`，傳入的 `deleteData` 呼叫 `designer.DeleteUserData`；回傳 `false`（剛被取消）就跳過。回傳刪除的數量。單一使用者失敗時記 log、繼續下一個，最後回傳合併的錯誤。每個帳號之間停 100ms，避免背景刪除占滿資料庫（不論成功失敗；每批的最後一個之後不停；`ctx` 結束時立刻停止） |
 
 `account` 只決定呼叫哪些領域和順序，不碰交易和鎖。刪除順序依領域依賴方向從上往下：之後加入 `social`、`work`、`shop` 時，加在 `designer` 之前的對應位置。資料庫以外的東西（例如 2.3 的 Cloudflare 影片），由各領域的刪除方法在交易提交之後處理，並設計成重跑也安全。
 
@@ -214,7 +214,7 @@
 - `platform/river`：建立 River client（`riverpgxv5`，使用 `platform/db` 的 pgx 連線池）。
 - River 的資料表用 River 官方工具產生 SQL（`go run github.com/riverqueue/river/cmd/river@<版本> migrate-get`），存成一對 bun migration（`<時間戳>_river.tx.up.sql` / `.tx.down.sql`）。只有一套 migration，`make migrate` 和測試資料庫（`dbtest` 用 `migrations.Up` 建範本）都會包含 River 的表（我的決定）。之後升級 River 需要新的 schema 時，同樣用 `migrate-get` 產生新的一對 migration。
 - 工作的參數型別 `PurgeArgs`（River 的 `JobArgs`）放在 `flow/account`；執行工作的 `AccountPurge`（`Worker` 實作）放在 `server/internal/worker/`，呼叫 `account.Purge(ctx, time.Now())`（`CLAUDE.md`「import 規則」的 River 分工）。
-- `cmd/worker`：組裝依賴、註冊 worker，以 periodic job 每 24 小時執行一次 `AccountPurge`，啟動時也執行一次。多個 worker 同時執行時，由 River 的 leader 排程，不會重複。
+- `cmd/worker`：組裝依賴、註冊 worker，以 periodic job 每 24 小時執行一次 `AccountPurge`，啟動時也執行一次。`AccountPurge` 單次時限 30 分鐘，最多執行 3 次。多個 worker 同時執行時，由 River 的 leader 排程，不會重複。
 - `make worker`：本機啟動 worker（和 `make api` 一樣讀 `.env`）。
 - compose 不加 worker 服務：本機和 API 一樣用 `make` 啟動。
 
@@ -318,6 +318,6 @@ Apple 和 Google 都沒有規定刪除中的帳號要隱藏（2026-12-11 查過�
 ## 後續待辦
 
 - **在交易裡排 River 工作**：目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作。第一次需要時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
-- **`AccountPurge` 的單次時限**：目前是 River 預設的 1 分鐘。2.3 的刪除方法加入刪影片後要調長。
+- **`AccountPurge` 的單次時限**：目前是 30 分鐘。2.3 的刪除方法加入刪影片後重新評估。
 - **持續刪除失敗的帳號**：目前只有 log，沒有告警。
 - **管理員核准和 `Purge` 同時處理同一人**：可能 deadlock 或外鍵失敗，結果是該帳號延後一天刪除（deadlock 時被中止的也可能是核准那一邊，管理員重試即可）。

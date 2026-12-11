@@ -112,6 +112,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 - migration 一律是成對的 `.tx.up.sql` / `.tx.down.sql`，在交易裡執行；只有不能在交易裡執行的語句（例如 `CREATE INDEX CONCURRENTLY`）才用 `.up.sql` / `.down.sql`。
 - 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。
 - migration 被中斷後如果出現 `migrations table is already locked`：確認沒有其他 migration 正在執行，再執行 `docker compose exec -T db psql -U morrow -d morrow -c "DELETE FROM bun_migration_locks"`。
+- 外鍵欄位都要有索引（主鍵或以它開頭的索引都算），刪除父資料時 Postgres 才不用整張掃子表。
 - 外鍵的 `ON DELETE`：
   - 同一個領域內，子資料離開父資料就沒有意義時，用 `ON DELETE CASCADE`。
   - 跨領域的外鍵不寫 `ON DELETE`（預設 `NO ACTION`，擋下刪除）。刪除時由跨領域流程 package（例如 `account`）依領域依賴方向，從最上層往下呼叫各領域 `Service` 的刪除方法，最後刪被依賴的那一方。
