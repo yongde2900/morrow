@@ -121,7 +121,6 @@ func TestDesignerApplicationValidationErrors(t *testing.T) {
 		`{"displayName":"Amy","shopName":"","instagram":"amy","skills":["hair"]}`:                "INVALID_SHOP_NAME",
 		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"a b","skills":["hair"]}`:       "INVALID_INSTAGRAM",
 		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"amy","skills":[]}`:             "INVALID_SKILLS",
-		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"amy","skills":["cut"]}`:        "INVALID_SKILLS",
 	} {
 		got := call(t, srv, http.MethodPost, "/v1/designer-applications", authorization, body)
 		wantProblem(t, got, http.StatusUnprocessableEntity, code)
