@@ -84,8 +84,8 @@ func TestUserForeignKeysDoNotCascade(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if deleteAction == "c" {
-			t.Errorf("%s cascades on delete", name)
+		if deleteAction != "a" {
+			t.Errorf("%s confdeltype = %q, want %q (NO ACTION)", name, deleteAction, "a")
 		}
 	}
 }
