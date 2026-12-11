@@ -10,11 +10,15 @@ import (
 	"github.com/yongde2900/morrow/server/internal/apperr"
 )
 
+func newProblem(status int, code, title string) gen.Problem {
+	return gen.Problem{Type: "about:blank", Title: title, Status: status, Code: code}
+}
+
 // writeProblem 寫出 RFC 9457 Problem。
 func writeProblem(w http.ResponseWriter, status int, code, title string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(gen.Problem{Type: "about:blank", Title: title, Status: status, Code: code})
+	_ = json.NewEncoder(w).Encode(newProblem(status, code, title))
 }
 
 // requestErrorHandler 處理請求無法解析的情況（例如 JSON 格式錯誤）。

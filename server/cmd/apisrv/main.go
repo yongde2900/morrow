@@ -11,6 +11,7 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
@@ -41,10 +42,11 @@ func run(ctx context.Context) error {
 	}
 	defer rdb.Close()
 
+	authSvc, designerSvc := auth.NewService(database, rdb), designer.NewService(database)
 	router, err := handler.NewRouter(handler.Config{
 		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
 		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),
-	}, auth.NewService(database, rdb), designer.NewService(database))
+	}, authSvc, designerSvc, account.NewService(authSvc, designerSvc))
 	if err != nil {
 		return err
 	}
