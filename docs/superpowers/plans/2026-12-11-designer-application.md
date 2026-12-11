@@ -57,7 +57,7 @@
   - `(*Service).IsDesigner(ctx, userID uuid.UUID) (bool, error)`
   - 錯誤變數：`ErrInvalidDisplayName`、`ErrInvalidShopName`、`ErrInvalidInstagram`、`ErrInvalidSkills`、`ErrApplicationPending`、`ErrAlreadyDesigner`（Task 2 再加三個）
 
-- [ ] **Step 1: 寫 migration**
+- [x] **Step 1: 寫 migration**
 
 依設計文件 §3.1 的兩張表，欄位、型別、外鍵（`on delete cascade`）照表。另外：
 - `check (status in ('pending','approved','rejected'))`
@@ -70,7 +70,7 @@
 Run: `make migrate && cd server && go test ./db/migrations/`
 Expected: PASS（`TestDownThenUpRoundTrip` 會驗證 down/up）
 
-- [ ] **Step 2: 寫失敗的測試**（`service_test.go`，`newTestService(t)` 用 `dbtest.New(t)`，並用 `auth.NewService(d, redistest.New(t)).Register` 或直接 `INSERT INTO users` 建立使用者；`designer` 的正式程式碼不能 import `auth`，測試可以用 SQL 建 user）
+- [x] **Step 2: 寫失敗的測試**（`service_test.go`，`newTestService(t)` 用 `dbtest.New(t)`，並用 `auth.NewService(d, redistest.New(t)).Register` 或直接 `INSERT INTO users` 建立使用者；`designer` 的正式程式碼不能 import `auth`，測試可以用 SQL 建 user）
 
 ```go
 func TestApplyCreatesPendingApplication(t *testing.T)
@@ -96,18 +96,18 @@ func TestIsDesigner(t *testing.T)                            // 無 designers �
 Run: `cd server && go test ./internal/designer/`
 Expected: FAIL（package 尚未實作）
 
-- [ ] **Step 3: 實作 model.go、store.go、service.go**
+- [x] **Step 3: 實作 model.go、store.go、service.go**
 
 - `Apply`：先驗證與正規化（純函式 `normalizeInput(in) (ApplicationInput, error)`），再 `RunInTx`：`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`（參數 `userID.String()`）→ 已是設計師回 `ErrAlreadyDesigner` → 新增；`pgconn.PgError` code `23505` 且 `ConstraintName == "designer_applications_one_pending"` 轉 `ErrApplicationPending`。不要先查 pending 再寫。
 - 錯誤標題：`ErrInvalidDisplayName` 「姓名或稱呼需要 1 到 30 個字」、`ErrInvalidShopName` 「任職店家需要 1 到 50 個字」、`ErrInvalidInstagram` 「Instagram 帳號格式不正確」、`ErrInvalidSkills` 「請選擇 1 到 5 個擅長項目」、`ErrApplicationPending` 「已經有一筆申請在審核中」、`ErrAlreadyDesigner` 「你已經是設計師」。
 - 時間用 `time.Now().UTC().Truncate(time.Microsecond)`，比照 `auth`。
 
-- [ ] **Step 4: 測試通過**
+- [x] **Step 4: 測試通過**
 
 Run: `cd server && go vet ./... && go test ./internal/designer/ ./db/migrations/`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/db/migrations server/internal/designer
@@ -128,7 +128,7 @@ git commit -m "Add designer applications with validation and one pending per use
   - `(*Service).Reject(ctx, applicationID uuid.UUID, reason string) (*Application, error)`
   - 錯誤變數：`ErrApplicationNotFound`（404，「找不到這筆申請」）、`ErrApplicationNotPending`（409，「這筆申請已經審核過」）、`ErrInvalidRejectionReason`（422，「駁回原因需要 1 到 200 個字」）
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 ```go
 func TestApproveCreatesDesigner(t *testing.T)
@@ -161,17 +161,17 @@ func TestListPendingOldestFirst(t *testing.T)
 Run: `cd server && go test ./internal/designer/`
 Expected: FAIL
 
-- [ ] **Step 2: 實作**
+- [x] **Step 2: 實作**
 
 - `Approve`：`RunInTx` → 依 ID 取申請的 `user_id`（不存在 → `ErrApplicationNotFound`）→ advisory lock（同 Task 1 的 key）→ `UPDATE designer_applications SET status='approved', reviewed_at=?, updated_at=? WHERE id=? AND status='pending' RETURNING *`，沒有列 → `ErrApplicationNotPending` → INSERT `designers`（Instagram 取申請的值）。
 - `Reject`：先驗證原因（去空白，1–200 rune）；不需要 lock；同樣以 `WHERE status='pending'` 更新並寫入 `rejection_reason`；不存在 → `ErrApplicationNotFound`、非 pending → `ErrApplicationNotPending`（更新 0 列時再查一次是否存在來區分）。
 
-- [ ] **Step 3: 測試通過**
+- [x] **Step 3: 測試通過**
 
 Run: `cd server && go vet ./... && go test -race ./internal/designer/`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add server/internal/designer
@@ -196,14 +196,14 @@ git commit -m "Approve and reject designer applications"
   - schemas：`DesignerSkill`（enum，順序同 Global Constraints）、`DesignerApplicationStatus`（enum `pending`、`approved`、`rejected`）、`DesignerApplicationInput`、`DesignerApplication`、`MyDesignerApplication`（`application` 必填，`allOf: [$ref DesignerApplication]` + `nullable: true`）；`User` 新增必填 `isDesigner: boolean`
   - App 端會用到的產生名稱：`@/api/gen/endpoints/designer/designer` 的 `useCreateDesignerApplication`、`useGetMyDesignerApplication`、`getGetMyDesignerApplicationQueryKey`
 
-- [ ] **Step 1: 改規格並產生程式碼**
+- [x] **Step 1: 改規格並產生程式碼**
 
 欄位與必填依設計文件 §2.2；`DesignerApplication` 的 `rejectionReason`、`reviewedAt` 非必填。`POST` 的錯誤用既有的 `default: $ref Problem`。
 
 Run: `make gen && make breaking`
 Expected: `make gen` 成功；`make breaking` 沒有 ERR
 
-- [ ] **Step 2: 寫失敗的 handler 測試**
+- [x] **Step 2: 寫失敗的 handler 測試**
 
 `newServer` 改為同時建立 `designer.NewService(d)`（與 auth 共用同一個 `dbtest.New(t)`），並回傳 `*designer.Service` 讓測試直接核准。
 
@@ -233,19 +233,19 @@ func TestRejectedApplicationShowsReason(t *testing.T)
 Run: `cd server && go test ./internal/handler/`
 Expected: FAIL（編譯錯誤：handler 尚未實作新 operation）
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 - `designer.go`：`CreateDesignerApplication`、`GetMyDesignerApplication`；user id 用 `auth.UserIDFrom(ctx)`；`toDesignerApplication(*designer.Application) gen.DesignerApplication`。
 - `auth.go`：`GetMe` 和 `Login` 呼叫 `h.designer.IsDesigner`；`Register` 一律 `false`。`toUser` 改為接收 `isDesigner bool`。
 - `router.go`、`handler.go`：`Handler` 多一個 `designer *designer.Service`。
 - `cmd/apisrv/main.go`：組裝 `designer.NewService(database)`。
 
-- [ ] **Step 4: 測試通過**
+- [x] **Step 4: 測試通過**
 
 Run: `make check-gen && make test`
 Expected: 兩者都通過（`check-gen` 需要先 commit 或在 commit 後執行；commit 前至少 `make test`）
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/openapi.yaml server apps/mobile/src/api/gen
@@ -263,7 +263,7 @@ git commit -m "Expose designer applications and isDesigner in the API"
 - Consumes: `designer.Service` 的 `ListPending`、`Approve`、`Reject`
 - Produces: `make designer-applications`、`make designer-approve id=<id>`、`make designer-reject id=<id> reason="<原因>"`
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 `main.go` 把邏輯放在 `run(ctx context.Context, args []string, svc reviewer, out io.Writer) error`，其中 `reviewer` 是測試用的小 interface（`ListPending`、`Approve`、`Reject` 三個方法，簽名同 `designer.Service`）；`main` 讀 `DATABASE_URL`、組裝真的 service。
 
@@ -282,21 +282,21 @@ func TestRunReportsAppErrorCode(t *testing.T)
 Run: `cd server && go test ./cmd/designer-review/`
 Expected: FAIL
 
-- [ ] **Step 2: 實作 `main.go` 與 Makefile**
+- [x] **Step 2: 實作 `main.go` 與 Makefile**
 
 - 錯誤時 `main` 把錯誤印到 stderr、`os.Exit(1)`；成功時印出審核後的狀態一行。
 - Makefile 新增三個 target（加進 `.PHONY`），比照 `migrate` 的寫法：`cd server && go run ./cmd/designer-review list` 等；`reason` 以 `"$(reason)"` 傳入。每個 target 上方加 `##` 說明，註明「管理後台完成前的暫時做法」。
 
-- [ ] **Step 3: 更新 `CLAUDE.md`**
+- [x] **Step 3: 更新 `CLAUDE.md`**
 
 在「## 資料庫」一節後新增「## 設計師申請審核」小節：說明三個指令、先 `make designer-applications` 取得 id，以及這是管理後台（開發順序 2.6）完成前的暫時做法。
 
-- [ ] **Step 4: 驗證**
+- [x] **Step 4: 驗證**
 
 Run: `cd server && go test ./cmd/designer-review/`，然後手動：`make migrate && make api`（另一個終端），以 curl 註冊、送出申請，`make designer-applications` 看得到、`make designer-approve id=<id>` 成功、再執行一次回 `APPLICATION_NOT_PENDING` 且結束碼非 0。
 Expected: 測試 PASS；手動流程如上
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/cmd/designer-review Makefile CLAUDE.md
