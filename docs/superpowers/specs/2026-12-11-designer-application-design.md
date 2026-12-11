@@ -36,7 +36,7 @@
 | 駁回 | 必須填原因，App 會顯示給申請人 |
 | 重新申請 | 被駁回後可以重新申請，不限次數、不設冷卻時間；每次申請都是新的一筆，保留歷史 |
 | 審核中修改 | 不能修改或撤回 |
-| 核准後 | 建立 `designers` 資料（稱呼、擅長項目）。App 只顯示「你已經是設計師」，之後的功能留到後續幾輪 |
+| 核准後 | 建立 `designers` 資料（稱呼、Instagram、擅長項目）。App 只顯示「你已經是設計師」，之後的功能留到後續幾輪 |
 | 回覆時間文案 | 「我們會在 3 個工作天內回覆」 |
 
 ### 做法比較
@@ -126,11 +126,12 @@
 | `user_id` | `uuid` primary key `references users(id) on delete cascade` | 一個帳號最多一個設計師身分 |
 | `application_id` | `uuid not null references designer_applications(id)` | 核准的那筆申請 |
 | `display_name` | `text not null` | 從申請複製 |
+| `instagram` | `text null` | 從申請複製（正規化後）。可為 null：`docs/tech-stack.md` 的聯繫方式皆為選填，2.2 讓設計師自己修改或清除 |
 | `skills` | `text[] not null` | 從申請複製 |
 | `created_at` | `timestamptz not null default now()` | |
 | `updated_at` | `timestamptz not null default now()` | |
 
-任職店家和 Instagram 不複製到 `designers`：店家關係由管理員維護（`shop_membership`），聯繫方式在 2.2 由設計師自己設定。
+任職店家不複製到 `designers`：店家關係由管理員維護（`shop_membership`）。Instagram 複製過去，作為設計師聯繫方式的初始值（使用者決定，2026-12-11）。
 
 **`Service` 公開方法**
 
@@ -216,7 +217,7 @@
   - 有一筆 `pending` 時，同時「再申請」和「核准那一筆」：核准一定成功，再申請一定失敗（核准先執行 → `ALREADY_DESIGNER`；申請先執行 → `APPLICATION_PENDING`），最後是設計師、沒有 `pending` 申請。
   - 已是設計師 → `ALREADY_DESIGNER`。
   - 駁回後可以再申請，舊的一筆保留；`LatestApplication` 回新的那筆。
-  - 核准會建立 `designers`、`IsDesigner` 變 true；核准或駁回非 `pending` 的申請 → `APPLICATION_NOT_PENDING`；不存在 → `APPLICATION_NOT_FOUND`；駁回原因空白或超過 200 字 → `INVALID_REJECTION_REASON`。
+  - 核准會建立 `designers`（稱呼、Instagram、擅長項目和申請一致）、`IsDesigner` 變 true；核准或駁回非 `pending` 的申請 → `APPLICATION_NOT_PENDING`；不存在 → `APPLICATION_NOT_FOUND`；駁回原因空白或超過 200 字 → `INVALID_REJECTION_REASON`。
   - 核准時建立 `designers` 失敗會讓整個交易回滾，申請仍是 `pending`。
 - handler（httptest）：
   - 未登入 → 401。
