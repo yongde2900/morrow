@@ -1,0 +1,321 @@
+package account
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/redis"
+	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
+)
+
+const testEmail, testPassword = "amy@example.com", "correct-horse"
+
+type fixture struct {
+	db       *db.DB
+	auth     *auth.Service
+	designer *designer.Service
+	account  *Service
+}
+
+func newFixture(t *testing.T, client *redis.Client) fixture {
+	t.Helper()
+	d := dbtest.New(t)
+	a, ds := auth.NewService(d, client), designer.NewService(d)
+	return fixture{db: d, auth: a, designer: ds, account: NewService(a, ds)}
+}
+
+func (f fixture) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := f.db.Bun().ExecContext(context.Background(), query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f fixture) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := f.db.Bun().QueryRowContext(context.Background(), query, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (f fixture) register(t *testing.T, email string) *auth.AuthResult {
+	t.Helper()
+	res, err := f.auth.Register(context.Background(), email, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// insertUsers 直接寫入 n 個使用者，省去註冊時雜湊密碼的時間。
+func (f fixture) insertUsers(t *testing.T, n int, scheduled time.Time) []uuid.UUID {
+	t.Helper()
+	ids := make([]uuid.UUID, n)
+	for i := range ids {
+		ids[i] = uuid.New()
+		f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'x')", ids[i], fmt.Sprintf("%s@example.com", ids[i]))
+		f.setPending(t, ids[i], scheduled)
+	}
+	return ids
+}
+
+func (f fixture) setPending(t *testing.T, id uuid.UUID, scheduled time.Time) {
+	t.Helper()
+	f.exec(t, "UPDATE users SET deletion_requested_at = ?, deletion_scheduled_at = ? WHERE id = ?",
+		scheduled.Add(-auth.DeletionGracePeriod), scheduled, id)
+}
+
+// becomeDesigner 讓使用者有一筆已核准的申請和設計師身分。
+func (f fixture) becomeDesigner(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	a, err := f.designer.Apply(ctx, id, designer.ApplicationInput{
+		DisplayName: "Amy", ShopName: "Amy Hair", Instagram: "amy.hair", Skills: designer.AllSkills[:1],
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.designer.Approve(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// blockPurge 讓 designer.DeleteUserData 因外鍵失敗。每個使用者要先是設計師。
+func (f fixture) blockPurge(t *testing.T, ids ...uuid.UUID) {
+	t.Helper()
+	f.exec(t, "CREATE TABLE purge_blocker (user_id uuid REFERENCES designers (user_id))")
+	for _, id := range ids {
+		f.exec(t, "INSERT INTO purge_blocker (user_id) VALUES (?)", id)
+	}
+}
+
+func (f fixture) assertGone(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	for _, table := range []string{"users WHERE id", "designers WHERE user_id", "designer_applications WHERE user_id"} {
+		if n := f.count(t, "SELECT count(*) FROM "+table+" = ?", id); n != 0 {
+			t.Errorf("%s = deleted user: %d rows, want 0", table, n)
+		}
+	}
+}
+
+func (f fixture) assertKept(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	for _, table := range []string{"users WHERE id", "designers WHERE user_id", "designer_applications WHERE user_id"} {
+		if n := f.count(t, "SELECT count(*) FROM "+table+" = ?", id); n != 1 {
+			t.Errorf("%s = kept user: %d rows, want 1", table, n)
+		}
+	}
+}
+
+// captureLog 把 slog 的輸出收進 buffer，測試結束時還原。
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+// purge 執行 Purge；迴圈停不下來時逾時並讓測試失敗。
+func (f fixture) purge(t *testing.T) (int, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	n, err := f.account.Purge(ctx, time.Now())
+	if ctx.Err() != nil {
+		t.Fatalf("Purge() did not finish: %d, %v", n, ctx.Err())
+	}
+	return n, err
+}
+
+func TestPurgeDeletesDueUser(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
+
+	if n, err := f.purge(t); n != 1 || err != nil {
+		t.Fatalf("Purge() = %d, %v; want 1, nil", n, err)
+	}
+	f.assertGone(t, reg.User.ID)
+	if _, err := f.auth.Authenticate(ctx, reg.Token); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("Authenticate() error = %v, want ErrUnauthenticated", err)
+	}
+	f.register(t, testEmail)
+}
+
+func TestPurgeKeepsNotDueAndCancelledUsers(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+
+	notDue := f.register(t, "notdue@example.com")
+	f.becomeDesigner(t, notDue.User.ID)
+	f.setPending(t, notDue.User.ID, time.Now().Add(time.Hour))
+
+	cancelled := f.register(t, testEmail)
+	f.becomeDesigner(t, cancelled.User.ID)
+	f.setPending(t, cancelled.User.ID, time.Now().Add(-time.Hour))
+	_, err := f.auth.Login(ctx, testEmail, testPassword)
+	var pending *auth.PendingDeletionError
+	if !errors.As(err, &pending) {
+		t.Fatalf("Login() error = %v, want *PendingDeletionError", err)
+	}
+	if _, err := f.account.CancelDeletion(ctx, pending.CancelToken); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := f.purge(t); n != 0 || err != nil {
+		t.Fatalf("Purge() = %d, %v; want 0, nil", n, err)
+	}
+	f.assertKept(t, notDue.User.ID)
+	f.assertKept(t, cancelled.User.ID)
+}
+
+func TestPurgeDeletesMoreThanOneBatch(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	f.insertUsers(t, 101, time.Now().Add(-time.Hour))
+
+	if n, err := f.purge(t); n != 101 || err != nil {
+		t.Fatalf("Purge() = %d, %v; want 101, nil", n, err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM users"); n != 0 {
+		t.Fatalf("users left = %d, want 0", n)
+	}
+}
+
+func TestPurgeContinuesAfterOneUserFails(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	log := captureLog(t)
+	var ids []uuid.UUID
+	// 刪除失敗的使用者排在最前面。
+	for i := range 3 {
+		reg := f.register(t, fmt.Sprintf("user%d@example.com", i))
+		f.becomeDesigner(t, reg.User.ID)
+		f.setPending(t, reg.User.ID, time.Now().Add(time.Duration(i-10)*time.Hour))
+		ids = append(ids, reg.User.ID)
+	}
+	f.blockPurge(t, ids[0])
+
+	n, err := f.purge(t)
+	if n != 2 || err == nil {
+		t.Fatalf("Purge() = %d, %v; want 2 and an error", n, err)
+	}
+	f.assertKept(t, ids[0])
+	f.assertGone(t, ids[1])
+	f.assertGone(t, ids[2])
+	if !strings.Contains(log.String(), "level=ERROR") || !strings.Contains(log.String(), ids[0].String()) {
+		t.Errorf("log = %q, want an error with the failed user id", log.String())
+	}
+}
+
+func TestPurgeStopsWhenTheOnlyDueUserKeepsFailing(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	captureLog(t)
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
+	f.blockPurge(t, reg.User.ID)
+
+	if n, err := f.purge(t); n != 0 || err == nil {
+		t.Fatalf("Purge() = %d, %v; want 0 and an error", n, err)
+	}
+	f.assertKept(t, reg.User.ID)
+}
+
+func TestPurgeStopsWhenAWholeBatchFails(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	log := captureLog(t)
+	ids := f.insertUsers(t, 100, time.Now().Add(-time.Hour))
+	for _, id := range ids {
+		application := uuid.New()
+		f.exec(t, `INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
+			VALUES (?, ?, 'approved', 'Amy', 'Amy Hair', 'amy', '{hair}', now())`, application, id)
+		f.exec(t, "INSERT INTO designers (user_id, application_id, display_name, skills) VALUES (?, ?, 'Amy', '{hair}')", id, application)
+	}
+	f.blockPurge(t, ids...)
+
+	if n, err := f.purge(t); n != 0 || err == nil {
+		t.Fatalf("Purge() = %d, %v; want 0 and an error", n, err)
+	}
+	if got := strings.Count(log.String(), "level=ERROR"); got != 100 {
+		t.Errorf("logged errors = %d, want each user tried once", got)
+	}
+}
+
+// 帳號已刪除、但撤銷 session 失敗時仍算成已刪除。
+func TestPurgeCountsUserWhenRevokingSessionsFails(t *testing.T) {
+	url := cmp.Or(os.Getenv("TEST_REDIS_URL"), "redis://localhost:6379/0")
+	// 到期刪除只有撤銷 session 用到 Redis，關掉連線讓它失敗。這個客戶端沒有寫入任何 key。
+	client, err := redis.OpenWithPrefix(context.Background(), url, "test:"+rand.Text()+":")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t, client)
+	log := captureLog(t)
+	id := f.insertUsers(t, 1, time.Now().Add(-time.Hour))[0]
+
+	n, err := f.purge(t)
+	if n != 1 || err == nil {
+		t.Fatalf("Purge() = %d, %v; want 1 and an error", n, err)
+	}
+	f.assertGone(t, id)
+	if !strings.Contains(log.String(), id.String()) {
+		t.Errorf("log = %q, want the user id", log.String())
+	}
+}
+
+func TestRequestAndCancelDeletion(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+	reg := f.register(t, testEmail)
+
+	scheduled, err := f.account.RequestDeletion(auth.WithSession(ctx, reg.User.ID, reg.Token), testPassword)
+	if err != nil || time.Until(scheduled) < auth.DeletionGracePeriod-time.Minute {
+		t.Fatalf("RequestDeletion() = %v, %v; want about 14 days later", scheduled, err)
+	}
+	_, err = f.auth.Login(ctx, testEmail, testPassword)
+	var pending *auth.PendingDeletionError
+	if !errors.As(err, &pending) {
+		t.Fatalf("Login() error = %v, want *PendingDeletionError", err)
+	}
+
+	res, err := f.account.CancelDeletion(ctx, pending.CancelToken)
+	if err != nil {
+		t.Fatalf("CancelDeletion() error = %v", err)
+	}
+	if _, err := f.auth.Authenticate(ctx, res.Token); err != nil {
+		t.Fatalf("Authenticate() error = %v", err)
+	}
+	n := f.count(t, "SELECT count(*) FROM users WHERE id = ? AND deletion_requested_at IS NULL AND deletion_scheduled_at IS NULL", reg.User.ID)
+	if n != 1 {
+		t.Fatal("deletion columns not cleared")
+	}
+}
+
+func TestPurgeArgsKind(t *testing.T) {
+	if got := (PurgeArgs{}).Kind(); got != "account_purge" {
+		t.Fatalf("Kind() = %q, want account_purge", got)
+	}
+}
