@@ -20,6 +20,54 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for DesignerApplicationStatus.
+const (
+	Approved DesignerApplicationStatus = "approved"
+	Pending  DesignerApplicationStatus = "pending"
+	Rejected DesignerApplicationStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the DesignerApplicationStatus enum.
+func (e DesignerApplicationStatus) Valid() bool {
+	switch e {
+	case Approved:
+		return true
+	case Pending:
+		return true
+	case Rejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DesignerSkill.
+const (
+	Brow   DesignerSkill = "brow"
+	Hair   DesignerSkill = "hair"
+	Lash   DesignerSkill = "lash"
+	Makeup DesignerSkill = "makeup"
+	Nail   DesignerSkill = "nail"
+)
+
+// Valid indicates whether the value is a known member of the DesignerSkill enum.
+func (e DesignerSkill) Valid() bool {
+	switch e {
+	case Brow:
+		return true
+	case Hair:
+		return true
+	case Lash:
+		return true
+	case Makeup:
+		return true
+	case Nail:
+		return true
+	default:
+		return false
+	}
+}
+
 // AppConfig defines model for AppConfig.
 type AppConfig struct {
 	// LatestVersion 目前最新的 App 版本
@@ -51,6 +99,66 @@ type Credentials struct {
 	Password string `json:"password"`
 }
 
+// DesignerApplication defines model for DesignerApplication.
+type DesignerApplication struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DisplayName Example: Amy
+	DisplayName string `json:"displayName"`
+
+	// Id Example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+	Id string `json:"id"`
+
+	// Instagram 正規化後的帳號（小寫、不含 `@`）
+	//
+	// Example: amy.hair
+	Instagram string `json:"instagram"`
+
+	// RejectionReason 只在 rejected 時有值
+	RejectionReason *string `json:"rejectionReason,omitempty"`
+
+	// ReviewedAt 在 approved、rejected 時有值
+	ReviewedAt *time.Time `json:"reviewedAt,omitempty"`
+
+	// ShopName Example: Mori Hair
+	ShopName string                    `json:"shopName"`
+	Skills   []DesignerSkill           `json:"skills"`
+	Status   DesignerApplicationStatus `json:"status"`
+}
+
+// DesignerApplicationInput defines model for DesignerApplicationInput.
+type DesignerApplicationInput struct {
+	// DisplayName 姓名或稱呼，1–30 個字
+	//
+	// Example: Amy
+	DisplayName string `json:"displayName"`
+
+	// Instagram Instagram 帳號，可以帶開頭的 `@`
+	//
+	// Example: amy.hair
+	Instagram string `json:"instagram"`
+
+	// ShopName 任職店家，1–50 個字
+	//
+	// Example: Mori Hair
+	ShopName string `json:"shopName"`
+
+	// Skills 1–5 個，不能重複
+	Skills []DesignerSkill `json:"skills"`
+}
+
+// DesignerApplicationStatus defines model for DesignerApplicationStatus.
+type DesignerApplicationStatus string
+
+// DesignerSkill 擅長項目；中文標籤由 App 對應
+type DesignerSkill string
+
+// MyDesignerApplication defines model for MyDesignerApplication.
+type MyDesignerApplication struct {
+	// Application 最近一筆申請；從沒申請過時為 null
+	Application *DesignerApplication `json:"application"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code App 依照這個欄位顯示對應的中文訊息
@@ -78,6 +186,9 @@ type User struct {
 
 	// Id Example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
 	Id string `json:"id"`
+
+	// IsDesigner 設計師申請核准後為 true
+	IsDesigner bool `json:"isDesigner"`
 }
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
@@ -85,6 +196,9 @@ type LoginJSONRequestBody = Credentials
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = Credentials
+
+// CreateDesignerApplicationJSONRequestBody defines body for CreateDesignerApplication for application/json ContentType.
+type CreateDesignerApplicationJSONRequestBody = DesignerApplicationInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -100,9 +214,15 @@ type ServerInterface interface {
 	// Register 用 email 和密碼註冊，成功後直接登入
 	// (POST /v1/auth/register)
 	Register(w http.ResponseWriter, r *http.Request)
+	// CreateDesignerApplication 送出設計師申請
+	// (POST /v1/designer-applications)
+	CreateDesignerApplication(w http.ResponseWriter, r *http.Request)
 	// GetMe 取得目前登入的使用者
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetMyDesignerApplication 取得自己最近一筆設計師申請
+	// (GET /v1/me/designer-application)
+	GetMyDesignerApplication(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -132,9 +252,21 @@ func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// CreateDesignerApplication 送出設計師申請
+// (POST /v1/designer-applications)
+func (_ Unimplemented) CreateDesignerApplication(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetMe 取得目前登入的使用者
 // (GET /v1/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMyDesignerApplication 取得自己最近一筆設計師申請
+// (GET /v1/me/designer-application)
+func (_ Unimplemented) GetMyDesignerApplication(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -203,11 +335,39 @@ func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// CreateDesignerApplication operation middleware
+func (siw *ServerInterfaceWrapper) CreateDesignerApplication(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDesignerApplication(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyDesignerApplication operation middleware
+func (siw *ServerInterfaceWrapper) GetMyDesignerApplication(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyDesignerApplication(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -345,6 +505,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/designer-applications", wrapper.CreateDesignerApplication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/me/designer-application", wrapper.GetMyDesignerApplication)
 	})
 
 	return r
@@ -500,6 +666,45 @@ func (response RegisterdefaultApplicationProblemPlusJSONResponse) VisitRegisterR
 	return err
 }
 
+type CreateDesignerApplicationRequestObject struct {
+	Body *CreateDesignerApplicationJSONRequestBody
+}
+
+type CreateDesignerApplicationResponseObject interface {
+	VisitCreateDesignerApplicationResponse(w http.ResponseWriter) error
+}
+
+type CreateDesignerApplication201JSONResponse DesignerApplication
+
+func (response CreateDesignerApplication201JSONResponse) VisitCreateDesignerApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDesignerApplicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDesignerApplicationdefaultApplicationProblemPlusJSONResponse) VisitCreateDesignerApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -538,6 +743,44 @@ func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeRespons
 	return err
 }
 
+type GetMyDesignerApplicationRequestObject struct {
+}
+
+type GetMyDesignerApplicationResponseObject interface {
+	VisitGetMyDesignerApplicationResponse(w http.ResponseWriter) error
+}
+
+type GetMyDesignerApplication200JSONResponse MyDesignerApplication
+
+func (response GetMyDesignerApplication200JSONResponse) VisitGetMyDesignerApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyDesignerApplicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyDesignerApplicationdefaultApplicationProblemPlusJSONResponse) VisitGetMyDesignerApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAppConfig 取得 App 設定
@@ -552,9 +795,15 @@ type StrictServerInterface interface {
 	// Register 用 email 和密碼註冊，成功後直接登入
 	// (POST /v1/auth/register)
 	Register(ctx context.Context, request RegisterRequestObject) (RegisterResponseObject, error)
+	// CreateDesignerApplication 送出設計師申請
+	// (POST /v1/designer-applications)
+	CreateDesignerApplication(ctx context.Context, request CreateDesignerApplicationRequestObject) (CreateDesignerApplicationResponseObject, error)
 	// GetMe 取得目前登入的使用者
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetMyDesignerApplication 取得自己最近一筆設計師申請
+	// (GET /v1/me/designer-application)
+	GetMyDesignerApplication(ctx context.Context, request GetMyDesignerApplicationRequestObject) (GetMyDesignerApplicationResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -709,6 +958,37 @@ func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// CreateDesignerApplication operation middleware
+func (sh *strictHandler) CreateDesignerApplication(w http.ResponseWriter, r *http.Request) {
+	var request CreateDesignerApplicationRequestObject
+
+	var body CreateDesignerApplicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDesignerApplication(ctx, request.(CreateDesignerApplicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDesignerApplication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDesignerApplicationResponseObject); ok {
+		if err := validResponse.VisitCreateDesignerApplicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -733,35 +1013,70 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetMyDesignerApplication operation middleware
+func (sh *strictHandler) GetMyDesignerApplication(w http.ResponseWriter, r *http.Request) {
+	var request GetMyDesignerApplicationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyDesignerApplication(ctx, request.(GetMyDesignerApplicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyDesignerApplication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyDesignerApplicationResponseObject); ok {
+		if err := validResponse.VisitGetMyDesignerApplicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

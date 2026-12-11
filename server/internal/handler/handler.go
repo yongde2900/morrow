@@ -6,6 +6,7 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/designer"
 )
 
 type Config struct {
@@ -14,8 +15,9 @@ type Config struct {
 }
 
 type Handler struct {
-	cfg  Config
-	auth *auth.Service
+	cfg      Config
+	auth     *auth.Service
+	designer *designer.Service
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

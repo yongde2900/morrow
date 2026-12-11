@@ -10,25 +10,32 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
+
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/designer"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 )
 
-func newServer(t *testing.T) *httptest.Server {
+// newServer 回傳 API 伺服器，以及和它共用資料庫的 designer.Service，讓測試直接審核申請。
+func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
 	t.Helper()
+	d := dbtest.New(t)
+	designerSvc := designer.NewService(d)
 	router, err := handler.NewRouter(
 		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
-		auth.NewService(dbtest.New(t), redistest.New(t)),
+		auth.NewService(d, redistest.New(t)),
+		designerSvc,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, designerSvc
 }
 
 type response struct {
@@ -79,7 +86,7 @@ func wantProblem(t *testing.T, got response, status int, code string) {
 }
 
 func TestGetAppConfigNeedsNoToken(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	got := call(t, srv, http.MethodGet, "/v1/app/config", "", "")
 	if got.status != http.StatusOK || got.body["minSupportedVersion"] != "1.0.0" || got.body["latestVersion"] != "1.2.0" {
 		t.Fatalf("got %d %v", got.status, got.body)
@@ -87,7 +94,7 @@ func TestGetAppConfigNeedsNoToken(t *testing.T) {
 }
 
 func TestRegisterMeLogoutFlow(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 
 	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"Amy@Example.com","password":"correct-horse"}`)
 	if reg.status != http.StatusCreated {
@@ -116,7 +123,7 @@ func TestRegisterMeLogoutFlow(t *testing.T) {
 }
 
 func TestLoginThenMe(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
 
 	login := call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":"amy@example.com","password":"correct-horse"}`)
@@ -130,7 +137,7 @@ func TestLoginThenMe(t *testing.T) {
 }
 
 func TestProtectedEndpointsRejectMissingOrBadTokens(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	for _, authorization := range []string{"", "Basic abc", "Bearer", "Bearer not-a-token"} {
 		wantProblem(t, call(t, srv, http.MethodGet, "/v1/me", authorization, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
 		wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/logout", authorization, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
@@ -138,7 +145,7 @@ func TestProtectedEndpointsRejectMissingOrBadTokens(t *testing.T) {
 }
 
 func TestAuthErrorsAreProblems(t *testing.T) {
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
 
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`), http.StatusConflict, "EMAIL_TAKEN")
@@ -148,6 +155,28 @@ func TestAuthErrorsAreProblems(t *testing.T) {
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":`), http.StatusBadRequest, "BAD_REQUEST")
 }
 
+// minimalValue 產生符合 schema 型別、必填欄位和 enum 的最小值。
+func minimalValue(schema *openapi3.Schema) any {
+	switch {
+	case len(schema.Enum) > 0:
+		return schema.Enum[0]
+	case schema.Type.Is(openapi3.TypeObject):
+		object := map[string]any{}
+		for _, name := range schema.Required {
+			object[name] = minimalValue(schema.Properties[name].Value)
+		}
+		return object
+	case schema.Type.Is(openapi3.TypeArray):
+		return []any{}
+	case schema.Type.Is(openapi3.TypeBoolean):
+		return false
+	case schema.Type.Is(openapi3.TypeInteger), schema.Type.Is(openapi3.TypeNumber):
+		return 0
+	default:
+		return "x"
+	}
+}
+
 // 依規格逐一檢查：所有標示 bearerAuth 的 operation，沒帶 token 都必須回 401。
 // 之後新增的 endpoint 只要在規格上標示 bearerAuth，就會自動被這個測試涵蓋。
 func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
@@ -155,7 +184,7 @@ func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newServer(t)
+	srv, _ := newServer(t)
 	pathParam := regexp.MustCompile(`\{[^}]+\}`)
 
 	checked := 0
@@ -175,11 +204,15 @@ func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
 				continue
 			}
 			checked++
-			// 路徑參數用合法的 UUID 填入；有 body 的方法送 {}，避免在認證之前就因為格式錯誤回 400。
+			// 路徑參數用合法的 UUID 填入；body 依規格產生，避免在認證之前就被請求驗證擋下回 400。
 			url := pathParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000000")
 			body := ""
-			if method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch {
-				body = "{}"
+			if op.RequestBody != nil {
+				raw, err := json.Marshal(minimalValue(op.RequestBody.Value.Content["application/json"].Schema.Value))
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = string(raw)
 			}
 			got := call(t, srv, method, url, "", body)
 			if got.status != http.StatusUnauthorized || got.body["code"] != "UNAUTHENTICATED" {

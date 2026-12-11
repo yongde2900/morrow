@@ -1,0 +1,196 @@
+// Package designer 負責設計師身分和設計師申請。
+package designer
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+)
+
+const (
+	maxDisplayNameLength = 30
+	maxShopNameLength    = 50
+
+	maxRejectionReasonLength = 200
+)
+
+var instagramPattern = regexp.MustCompile(`^[a-z0-9._]{1,30}$`)
+
+// Service 是 designer 領域對外的入口。
+type Service struct {
+	db    *db.DB
+	store *store
+}
+
+// NewService 建立 designer.Service。
+func NewService(d *db.DB) *Service {
+	return &Service{db: d, store: &store{db: d}}
+}
+
+// Apply 送出一筆設計師申請。
+// 已是設計師時回傳 ErrAlreadyDesigner，已有審核中的申請時回傳 ErrApplicationPending。
+func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplicationInput) (*Application, error) {
+	in, err := normalizeInput(in)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+
+	var a *Application
+	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
+		// 和同一個人的核准依序執行，避免已是設計師卻又多一筆審核中的申請。
+		if err := s.store.lockUser(ctx, userID); err != nil {
+			return err
+		}
+		exists, err := s.store.designerExists(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return ErrAlreadyDesigner
+		}
+		// 拿到鎖之後才取時間，created_at 的順序就是申請寫入的順序。
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		a = &Application{
+			ID:          id,
+			UserID:      userID,
+			Status:      StatusPending,
+			DisplayName: in.DisplayName,
+			ShopName:    in.ShopName,
+			Instagram:   in.Instagram,
+			Skills:      in.Skills,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+		return s.store.insertApplication(ctx, a)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// LatestApplication 回傳使用者最近一筆申請；從沒申請過時回傳 nil, nil。
+func (s *Service) LatestApplication(ctx context.Context, userID uuid.UUID) (*Application, error) {
+	return s.store.latestApplication(ctx, userID)
+}
+
+// ListPending 回傳所有審核中的申請，由舊到新。
+func (s *Service) ListPending(ctx context.Context) ([]Application, error) {
+	return s.store.pendingApplications(ctx)
+}
+
+// Approve 核准申請並建立設計師身分。
+// 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
+func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Application, error) {
+	var a *Application
+	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
+		found, err := s.store.findApplication(ctx, applicationID)
+		if err != nil {
+			return err
+		}
+		// 和同一個人的 Apply 依序執行。
+		if err := s.store.lockUser(ctx, found.UserID); err != nil {
+			return err
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		a, err = s.store.reviewApplication(ctx, applicationID, StatusApproved, nil, now)
+		if err != nil {
+			return err
+		}
+		return s.store.insertDesigner(ctx, &Designer{
+			UserID:        a.UserID,
+			ApplicationID: a.ID,
+			DisplayName:   a.DisplayName,
+			Instagram:     &a.Instagram,
+			Skills:        a.Skills,
+			CreatedAt:     now,
+			UpdatedAt:     now,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// Reject 駁回申請；reason 去掉前後空白後需要 1 到 200 個字。
+// 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
+func (s *Service) Reject(ctx context.Context, applicationID uuid.UUID, reason string) (*Application, error) {
+	reason = strings.TrimSpace(reason)
+	if n := utf8.RuneCountInString(reason); n < 1 || n > maxRejectionReasonLength {
+		return nil, ErrInvalidRejectionReason
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	a, err := s.store.reviewApplication(ctx, applicationID, StatusRejected, &reason, now)
+	if errors.Is(err, ErrApplicationNotPending) {
+		// 沒有更新到任何一筆，再查一次區分「不存在」和「已審核過」。
+		if _, err := s.store.findApplication(ctx, applicationID); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// IsDesigner 回傳使用者是不是設計師。
+func (s *Service) IsDesigner(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return s.store.designerExists(ctx, userID)
+}
+
+// normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
+func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
+	out := ApplicationInput{
+		DisplayName: strings.TrimSpace(in.DisplayName),
+		ShopName:    strings.TrimSpace(in.ShopName),
+		Instagram:   strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Instagram), "@")),
+		Skills:      slices.Clone(in.Skills),
+	}
+	if n := utf8.RuneCountInString(out.DisplayName); n < 1 || n > maxDisplayNameLength || hasControlRune(out.DisplayName) {
+		return ApplicationInput{}, ErrInvalidDisplayName
+	}
+	if n := utf8.RuneCountInString(out.ShopName); n < 1 || n > maxShopNameLength || hasControlRune(out.ShopName) {
+		return ApplicationInput{}, ErrInvalidShopName
+	}
+	if !instagramPattern.MatchString(out.Instagram) {
+		return ApplicationInput{}, ErrInvalidInstagram
+	}
+	if !validSkills(out.Skills) {
+		return ApplicationInput{}, ErrInvalidSkills
+	}
+	slices.SortFunc(out.Skills, func(a, b Skill) int {
+		return slices.Index(AllSkills, a) - slices.Index(AllSkills, b)
+	})
+	return out, nil
+}
+
+// hasControlRune 檢查字串裡有沒有控制字元（NUL、換行、tab 等）。
+func hasControlRune(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// validSkills 檢查至少一項、都在 AllSkills 內且不重複。
+func validSkills(skills []Skill) bool {
+	seen := make(map[Skill]bool, len(skills))
+	for _, s := range skills {
+		if seen[s] || !slices.Contains(AllSkills, s) {
+			return false
+		}
+		seen[s] = true
+	}
+	return len(skills) > 0
+}

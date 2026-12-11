@@ -10,7 +10,7 @@ REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 TEST_REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL MORROW_REDIS_PORT REDIS_URL TEST_REDIS_URL
 
-.PHONY: api gen check-gen breaking test db-up db-down migrate migrate-create
+.PHONY: api gen check-gen breaking test db-up db-down migrate migrate-create designer-applications designer-approve designer-reject
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -47,6 +47,18 @@ migrate:
 ## 建立一對新的 migration 檔案：make migrate-create name=create_users
 migrate-create:
 	cd server && go run ./cmd/dbmigrate create $(name)
+
+## 列出審核中的設計師申請（管理後台完成前的暫時做法）
+designer-applications:
+	cd server && go run ./cmd/designer-review list
+
+## 核准設計師申請：make designer-approve id=<id>（管理後台完成前的暫時做法）
+designer-approve:
+	cd server && go run ./cmd/designer-review approve $(id)
+
+## 駁回設計師申請：make designer-reject id=<id> reason="<原因>"（管理後台完成前的暫時做法）
+designer-reject:
+	cd server && go run ./cmd/designer-review reject $(id) "$(reason)"
 
 ## 啟動 API 伺服器（先 make db-up、make migrate）
 api:

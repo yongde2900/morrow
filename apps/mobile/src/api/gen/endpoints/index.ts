@@ -6,3 +6,4 @@ export type { HTTPStatusCode5xx } from './app/app';
 export type { HTTPStatusCodes } from './app/app';
 export * from './app/app';
 export * from './auth/auth';
+export * from './designer/designer';

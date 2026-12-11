@@ -12,7 +12,8 @@ func (h *Handler) Register(ctx context.Context, req gen.RegisterRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	return gen.Register201JSONResponse(toAuthResult(res)), nil
+	// 新帳號不可能是設計師。
+	return gen.Register201JSONResponse(toAuthResult(res, false)), nil
 }
 
 func (h *Handler) Login(ctx context.Context, req gen.LoginRequestObject) (gen.LoginResponseObject, error) {
@@ -20,7 +21,11 @@ func (h *Handler) Login(ctx context.Context, req gen.LoginRequestObject) (gen.Lo
 	if err != nil {
 		return nil, err
 	}
-	return gen.Login200JSONResponse(toAuthResult(res)), nil
+	isDesigner, err := h.designer.IsDesigner(ctx, res.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	return gen.Login200JSONResponse(toAuthResult(res, isDesigner)), nil
 }
 
 func (h *Handler) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
@@ -35,13 +40,17 @@ func (h *Handler) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetMe200JSONResponse(toUser(u)), nil
+	isDesigner, err := h.designer.IsDesigner(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetMe200JSONResponse(toUser(u, isDesigner)), nil
 }
 
-func toUser(u *auth.User) gen.User {
-	return gen.User{Id: u.ID.String(), Email: u.Email, CreatedAt: u.CreatedAt.UTC()}
+func toUser(u *auth.User, isDesigner bool) gen.User {
+	return gen.User{Id: u.ID.String(), Email: u.Email, CreatedAt: u.CreatedAt.UTC(), IsDesigner: isDesigner}
 }
 
-func toAuthResult(res *auth.AuthResult) gen.AuthResult {
-	return gen.AuthResult{Token: res.Token, User: toUser(res.User)}
+func toAuthResult(res *auth.AuthResult, isDesigner bool) gen.AuthResult {
+	return gen.AuthResult{Token: res.Token, User: toUser(res.User, isDesigner)}
 }

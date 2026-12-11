@@ -82,6 +82,14 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 - 需要資料庫的測試用 `dbtest.New(t)` 取得專屬的資料庫，不要直接連開發用的 `morrow` 資料庫。
 - migration 被中斷後如果出現 `migrations table is already locked`：確認沒有其他 migration 正在執行，再執行 `docker compose exec -T db psql -U morrow -d morrow -c "DELETE FROM bun_migration_locks"`。
 
+## 設計師申請審核
+
+管理後台（開發順序 2.6）完成前的暫時做法，用指令審核。指令連的是 `DATABASE_URL`。
+
+1. `make designer-applications`：列出審核中的申請，每行開頭是申請的 id。
+2. `make designer-approve id=<id>`：核准，申請人成為設計師。
+3. `make designer-reject id=<id> reason="<原因>"`：駁回，原因需要 1 到 200 個字。原因裡不要用 `"`、`` ` ``、`$`，make 會把原因交給 shell 展開。
+
 ## API 變更
 
 先改 `api/openapi.yaml`，再執行 `make gen`，產生的程式碼一起 commit。`server/internal/api/gen/` 和 `apps/mobile/src/api/gen/` 由工具產生，要改就改規格後重新產生。

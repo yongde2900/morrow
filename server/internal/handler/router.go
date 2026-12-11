@@ -9,15 +9,20 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/auth"
+	"github.com/yongde2900/morrow/server/internal/designer"
 )
 
-// NewRouter 組裝 API：路由、認證 middleware、錯誤轉換。
-func NewRouter(cfg Config, authSvc *auth.Service) (http.Handler, error) {
+// NewRouter 組裝 API：路由、請求驗證與認證 middleware、錯誤轉換。
+func NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service) (http.Handler, error) {
 	spec, err := gen.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("handler: load OpenAPI spec: %w", err)
 	}
-	h := &Handler{cfg: cfg, auth: authSvc}
+	validator, err := requestValidator(spec)
+	if err != nil {
+		return nil, err
+	}
+	h := &Handler{cfg: cfg, auth: authSvc, designer: designerSvc}
 	strict := gen.NewStrictHandlerWithOptions(h,
 		[]gen.StrictMiddlewareFunc{authMiddleware(authSvc, protectedOperations(spec))},
 		gen.StrictHTTPServerOptions{
@@ -27,6 +32,6 @@ func NewRouter(cfg Config, authSvc *auth.Service) (http.Handler, error) {
 	)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.Recoverer, validator)
 	return gen.HandlerFromMux(strict, r), nil
 }

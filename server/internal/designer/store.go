@@ -1,0 +1,98 @@
+package designer
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+)
+
+type store struct {
+	db *db.DB
+}
+
+// lockUser 取得以使用者為 key 的交易層級 advisory lock，交易結束時自動釋放。
+// 必須在 RunInTx 裡呼叫。
+func (s *store) lockUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.db.Conn(ctx).NewRaw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", userID.String()).Exec(ctx)
+	return err
+}
+
+// insertApplication 新增申請；已有審核中的申請時回傳 ErrApplicationPending（靠部分唯一索引判斷，不先查詢）。
+func (s *store) insertApplication(ctx context.Context, a *Application) error {
+	_, err := s.db.Conn(ctx).NewInsert().Model(a).Exec(ctx)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "designer_applications_one_pending" {
+		return ErrApplicationPending
+	}
+	return err
+}
+
+// latestApplication 回傳最近一筆申請；沒有時回傳 nil, nil。
+func (s *store) latestApplication(ctx context.Context, userID uuid.UUID) (*Application, error) {
+	a := new(Application)
+	err := s.db.Conn(ctx).NewSelect().Model(a).Where("user_id = ?", userID).Order("created_at DESC").Limit(1).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// findApplication 依 ID 取申請；不存在時回傳 ErrApplicationNotFound。
+func (s *store) findApplication(ctx context.Context, id uuid.UUID) (*Application, error) {
+	a := new(Application)
+	err := s.db.Conn(ctx).NewSelect().Model(a).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrApplicationNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// pendingApplications 回傳審核中的申請，由舊到新。
+func (s *store) pendingApplications(ctx context.Context) ([]Application, error) {
+	var apps []Application
+	err := s.db.Conn(ctx).NewSelect().Model(&apps).Where("status = ?", StatusPending).Order("created_at ASC", "id ASC").Scan(ctx)
+	return apps, err
+}
+
+// reviewApplication 把審核中的申請改成 status；沒有這筆審核中的申請時回傳 ErrApplicationNotPending。
+// reason 只有駁回時有值。
+func (s *store) reviewApplication(ctx context.Context, id uuid.UUID, status Status, reason *string, now time.Time) (*Application, error) {
+	a := new(Application)
+	err := s.db.Conn(ctx).NewUpdate().Model(a).
+		Set("status = ?", status).
+		Set("rejection_reason = ?", reason).
+		Set("reviewed_at = ?", now).
+		Set("updated_at = ?", now).
+		Where("id = ?", id).
+		Where("status = ?", StatusPending).
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrApplicationNotPending
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (s *store) insertDesigner(ctx context.Context, d *Designer) error {
+	_, err := s.db.Conn(ctx).NewInsert().Model(d).Exec(ctx)
+	return err
+}
+
+func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
+}
