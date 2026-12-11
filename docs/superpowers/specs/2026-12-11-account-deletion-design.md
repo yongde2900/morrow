@@ -1,7 +1,7 @@
 # 刪除帳號設計
 
 > 日期：2026-12-11
-> 狀態：設計中
+> 狀態：server 部分已實作（2026-12-12）；App 部分在後續 PR（`feat/account-deletion-app`）
 
 開發順序 2.1「認證與帳號」的一輪：使用者在 App 內申請刪除自己的帳號，帳號保留 14 天，期間重新登入可以取消，期滿後由背景工作永久刪除所有資料。兩個平台的上架規定都要求 App 內能刪除帳號（`docs/tech-stack.md` 第 9 節）。
 
@@ -314,3 +314,10 @@ Apple 和 Google 都沒有規定刪除中的帳號要隱藏（2026-12-11 查過�
 - `CLAUDE.md`：補上 `make worker`。
 - `CLAUDE.md` 後端分層：加入 §3.6 的隱藏規則（顯示使用者內容的領域存自己的隱藏狀態，由 `account` 在同一個交易裡設定）。
 - `docs/tech-stack.md` 第 4 節：刪除帳號保留 14 天、期間可取消；刪除中的帳號對其他人隱藏（§3.6）；token 格式和 session 的 Hash 存法（§3.3）；Redis 需要 8.0 以上。
+
+## 後續待辦
+
+- **在交易裡排 River 工作**：目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作。第一次需要時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
+- **`AccountPurge` 的單次時限**：目前是 River 預設的 1 分鐘。2.3 的刪除方法加入刪影片後要調長。
+- **持續刪除失敗的帳號**：目前只有 log，沒有告警。
+- **管理員核准和 `Purge` 同時處理同一人**：可能 deadlock 或外鍵失敗，結果是該帳號延後一天刪除（deadlock 時被中止的也可能是核准那一邊，管理員重試即可）。
