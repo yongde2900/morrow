@@ -38,7 +38,7 @@
 | 保留期間登入 | 密碼正確時先回「帳號刪除中」和刪除日期，App 顯示 M7；選「取消刪除並登入」才建立 session（使用者決定） |
 | 保留期間註冊 | 同一個 email 不能註冊，帳號還在 |
 | 外鍵 `ON DELETE` | 只在同一個領域內用 `CASCADE`；跨領域不寫（預設擋下刪除），由 `account` 依序呼叫各領域刪除（使用者決定，§3.1） |
-| 讓所有 session 失效 | Redis 為每個使用者多存一份 session 清單，申請刪除時全部刪掉（使用者決定，§3.3） |
+| 讓所有 session 失效 | 每個使用者的 session 存在同一個 Redis Hash，token 帶 user id；申請刪除時刪掉整個 Hash（使用者決定，§3.3） |
 | 到期刪除 | 導入 River，每天跑一次排程工作（使用者決定，§3.5） |
 | 入口 | 暫時的首頁，登出按鈕旁邊（使用者決定） |
 | M6 的資料清單 | 列出平台留存的所有資料，包含之後才有的作品集、留言、按讚等（使用者決定）。清單是固定文案，不依功能是否上線增減 |
@@ -64,7 +64,8 @@
 
 | 做法 | 取捨 | 結果 |
 |---|---|---|
-| 每個使用者一份 session 清單 | 直接刪 session，2.5 停權、之後「登出所有裝置」都能用；登入多寫一筆，清單會留下過期的 key | 採用 |
+| 每個使用者一個 Hash，field 是 session，token 帶 user id | session 只存在使用者的 Hash 裡，不會有「session 在、清單不在」；每個 field 自己過期，撤銷全部只要一個 `DEL`；需要 Redis 8.0 以上，token 格式改變，現有 token 失效 | 採用（使用者提出） |
+| 每個 session 一個 key，另存每個使用者的 session set | token 格式不變；set 和 session 的期限對不上（session 每次使用都延長），寫入可能只成功一半，要額外保證兩者一致 | 不採用 |
 | 每次驗證 token 都查 Postgres | Redis 不用改；每個請求多一次查詢，session 沒被刪只是被擋 | 不採用 |
 
 **到期刪除**
@@ -135,14 +136,18 @@
 
 ### 3.3 `auth` 領域
 
-**Session 清單**
+**Session 存法**
 
-- 建立 session 時，把它的 key 加進 Redis 的 set `user_sessions:<user id>`，並把這個 set 的有效期限設為 `sessionTTL`（30 天）。
-- 登出時從 set 移除。
-- 撤銷某個使用者的全部 session（`revokeAllSessions`）：讀出 set 的成員，把那些 session key 和 set 本身一起刪掉。
-- 建立 session 時順便清掉 set 裡已經不存在的 key，避免一直變大。
-- `platform/redis.Client` 新增需要的 set 操作（例如 `SAdd`、`SRem`、`SMembers`、`Exists`），一樣自動加上 key 前綴。
-- 這輪上線前建立的 session 不在清單裡，撤銷不到。目前只有開發資料，不處理。
+- **token 格式**：`<user id>.<secret>`。`secret` 是 32 bytes 隨機值，base64url 編碼。App 仍把 token 當成不透明字串，不用改。
+- **Redis**：每個使用者一個 Hash，key 是 `user_sessions:<user id>`，field 是 `sha256(secret)` 的 hex，value 是建立時間（RFC 3339）。只存雜湊，Redis 的資料外洩也拿不到可用的 token（和現在相同）。
+- **期限**：每個 field 各自有 `sessionTTL`（30 天）的期限。建立時用 `HSETEX … EX <sessionTTL>` 一個指令寫入 field 並設定期限；Hash 本身不設期限，field 全部過期後 Redis 會自動刪掉整個 key。
+- **驗證**（`Authenticate`）：拆出 user id 和 secret，任一段格式不對就回 `ErrUnauthenticated`，不查 Redis；再用 `HGETEX … EX <sessionTTL>` 讀取這個 field，同時延長它的期限。讀不到就回 `ErrUnauthenticated`。
+- **登出**：`HDEL` 這個 field。
+- **撤銷全部 session**（`revokeAllSessions`）：`DEL user_sessions:<user id>`。
+- `platform/redis.Client` 新增需要的 Hash 操作（例如 `HSetEx`、`HGetEx`、`HDel`），一樣自動加上 key 前綴；不再需要的字串操作保留，其他功能還在用。
+- **安全**：token 帶 user id 不降低強度，能不能用只取決於 256 bits 的 `secret`；知道別人的 user id 也只能對那個 Hash 猜一個 256 bits 的值。多洩漏的是 user id 和 UUIDv7 裡的註冊時間，拿到 token 的人本來就能冒用帳號，所以可以接受。token 一樣不能寫進 log。
+- **Redis 版本**：`HSETEX`、`HGETEX` 需要 Redis 8.0 以上。本機 compose 是 8.12；部署時選擇的 Redis 服務要符合，寫進 `docs/tech-stack.md`。
+- **既有的 token**：格式不同，上線後全部失效，所有人重新登入一次。目前只有開發資料，不處理。舊的 `session:<hash>` key 會在 30 天內自己過期。
 
 **`Service` 新增或修改的方法**
 
@@ -162,7 +167,7 @@
 一個登入請求可能在申請刪除提交之前讀到「正常帳號」，卻在撤銷 session 之後才建立 session，結果刪除中的帳號留下一個可用的 session。做法（我的決定）：
 
 1. `RequestDeletion` 先提交刪除欄位，再撤銷 session。
-2. `Login` 和 `CancelDeletion` 建立 session（含加進清單）之後，再讀一次帳號狀態。`Login` 讀到刪除中時，刪掉剛建立的 session，回 `ACCOUNT_PENDING_DELETION`。
+2. `Login` 和 `CancelDeletion` 建立 session（寫進使用者的 Hash）之後，再讀一次帳號狀態。`Login` 讀到刪除中時，刪掉剛建立的 session，回 `ACCOUNT_PENDING_DELETION`。
 
 這樣不論先後，那個 session 不是被撤銷時讀到，就是被登入自己的第二次讀取發現。`CancelDeletion` 的第二次讀取若發現帳號已被永久刪除（使用者不存在），一樣刪掉 session，回 `INVALID_CREDENTIALS`。
 
@@ -235,7 +240,7 @@
   - 登入：刪除中帳號、密碼正確 → `ACCOUNT_PENDING_DELETION` 帶刪除時間、沒有建立 session；密碼錯誤 → `INVALID_CREDENTIALS`。
   - 登入和申請刪除並行：重複多次，結束後刪除中的帳號沒有任何可用的 session。
   - 取消刪除：欄位清空、得到可用的 session；不是刪除中的帳號 → 等同登入；密碼錯誤 → `INVALID_CREDENTIALS`；帳號已刪除 → `INVALID_CREDENTIALS`。
-  - Session 清單：登出會從清單移除；過期的 key 在建立新 session 時被清掉。
+  - Session：token 格式是 `<user id>.<secret>`；格式不對、user id 和 secret 對不上（拿 A 的 secret 配 B 的 id）都回 `UNAUTHENTICATED`；驗證會延長這個 field 的期限，不影響同一個使用者的其他 session；登出只刪掉自己這個 field；field 過期後驗證失敗；撤銷全部後同一個使用者的每個 token 都失效，其他使用者不受影響。
   - `LockForPurge`：未到期、已取消、不存在 → false。
 - `designer`：`DeleteUserData` 刪掉設計師和所有申請；沒有資料時成功。
 - 外鍵：還有 `designers` 或申請時直接刪 `users` 會失敗。
@@ -265,4 +270,4 @@
 
 - `CLAUDE.md`「資料庫」：加入 §3.1 的外鍵規則。
 - `CLAUDE.md`：補上 `make worker`。
-- `docs/tech-stack.md` 第 4 節：刪除帳號保留 14 天、期間可取消；顯示使用者內容時排除刪除中的帳號（§3.6）。
+- `docs/tech-stack.md` 第 4 節：刪除帳號保留 14 天、期間可取消；顯示使用者內容時排除刪除中的帳號（§3.6）；token 格式和 session 的 Hash 存法（§3.3）；Redis 需要 8.0 以上。
