@@ -36,11 +36,26 @@ func (PurgeArgs) InsertOpts() river.InsertOpts {
 type Service struct {
 	auth     *auth.Service
 	designer *designer.Service
+	// pause 是到期刪除時兩個帳號之間的停頓。
+	pause time.Duration
+	// sleep 等待指定的時間，ctx 先結束時回傳 ctx.Err()。
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
-// NewService 建立 account.Service。
-func NewService(authSvc *auth.Service, designerSvc *designer.Service) *Service {
-	return &Service{auth: authSvc, designer: designerSvc}
+// NewService 建立 account.Service。pause 是 Purge 在兩個帳號之間的停頓，0 表示不停。
+func NewService(authSvc *auth.Service, designerSvc *designer.Service, pause time.Duration) *Service {
+	return &Service{auth: authSvc, designer: designerSvc, pause: pause, sleep: sleep}
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // RequestDeletion 申請刪除目前登入使用者的帳號，回傳預定刪除時間。見 auth.Service.RequestDeletion。
@@ -59,6 +74,7 @@ func unhide(context.Context, uuid.UUID) error { return nil }
 
 // Purge 永久刪除預定刪除時間不晚於 now 的帳號和它的資料，回傳刪除的帳號數。
 // 單一帳號失敗時記 log 並繼續處理其他帳號，最後把所有錯誤合併回傳。
+// 同一批的兩個帳號之間停頓 pause，避免背景刪除占滿資料庫。
 // ctx 被取消或逾時時停止，回傳的錯誤包含 ctx.Err()。
 func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 	purged := 0
@@ -70,7 +86,7 @@ func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 		if err != nil {
 			return purged, errors.Join(append(errs, err)...)
 		}
-		for _, id := range ids {
+		for i, id := range ids {
 			// context 結束後剩下的帳號都會失敗，直接停止。
 			if err := ctx.Err(); err != nil {
 				return purged, errors.Join(append(errs, err)...)
@@ -85,6 +101,11 @@ func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 			if err != nil {
 				slog.ErrorContext(ctx, "purge account", "user_id", id, "deleted", ok, "error", err)
 				errs = append(errs, fmt.Errorf("account: purge %s: %w", id, err))
+			}
+			if s.pause > 0 && i < len(ids)-1 {
+				if err := s.sleep(ctx, s.pause); err != nil {
+					return purged, errors.Join(append(errs, err)...)
+				}
 			}
 		}
 		if len(ids) < purgeBatchSize {

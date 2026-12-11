@@ -46,7 +46,7 @@ func run(ctx context.Context) error {
 	router, err := handler.NewRouter(handler.Config{
 		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
 		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),
-	}, authSvc, designerSvc, account.NewService(authSvc, designerSvc))
+	}, authSvc, designerSvc, account.NewService(authSvc, designerSvc, 0))
 	if err != nil {
 		return err
 	}

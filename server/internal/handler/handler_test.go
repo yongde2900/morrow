@@ -30,7 +30,7 @@ func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
 		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
 		authSvc,
 		designerSvc,
-		account.NewService(authSvc, designerSvc),
+		account.NewService(authSvc, designerSvc, 0),
 	)
 	if err != nil {
 		t.Fatal(err)

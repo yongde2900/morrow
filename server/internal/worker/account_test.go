@@ -33,7 +33,7 @@ func newDueUser(t *testing.T) (*db.DB, *account.Service, uuid.UUID) {
 		due.Add(-auth.DeletionGracePeriod), due, reg.User.ID); err != nil {
 		t.Fatal(err)
 	}
-	return d, account.NewService(authSvc, designer.NewService(d)), reg.User.ID
+	return d, account.NewService(authSvc, designer.NewService(d), 0), reg.User.ID
 }
 
 func userExists(t *testing.T, d *db.DB, id uuid.UUID) bool {

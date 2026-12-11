@@ -28,6 +28,8 @@ const (
 	stopTimeout = 30 * time.Second
 	// cancelTimeout 是取消執行中的工作後，等它們結束的時間。
 	cancelTimeout = 10 * time.Second
+	// purgePause 是到期刪除時兩個帳號之間的停頓，避免背景刪除占滿資料庫。
+	purgePause = 100 * time.Millisecond
 )
 
 func main() {
@@ -57,7 +59,7 @@ func run(ctx context.Context) error {
 
 	authSvc, designerSvc := auth.NewService(database, rdb), designer.NewService(database)
 	workers := upstream.NewWorkers()
-	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc)))
+	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, purgePause)))
 	client, err := river.NewClient(database, workers, worker.PeriodicJobs())
 	if err != nil {
 		return err

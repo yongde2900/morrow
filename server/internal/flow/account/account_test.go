@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +37,7 @@ func newFixture(t *testing.T, client *redis.Client) fixture {
 	t.Helper()
 	d := dbtest.New(t)
 	a, ds := auth.NewService(d, client), designer.NewService(d)
-	return fixture{db: d, auth: a, designer: ds, account: NewService(a, ds)}
+	return fixture{db: d, auth: a, designer: ds, account: NewService(a, ds, 0)}
 }
 
 func (f fixture) exec(t *testing.T, query string, args ...any) {
@@ -334,6 +335,97 @@ func TestPurgeCountsUserWhenRevokingSessionsFails(t *testing.T) {
 	f.assertGone(t, id)
 	if !strings.Contains(log.String(), id.String()) {
 		t.Errorf("log = %q, want the user id", log.String())
+	}
+}
+
+// recordPauses 換掉等待函式，記下每次停頓的長度而不真的等。
+func (f fixture) recordPauses(pause time.Duration) *[]time.Duration {
+	var pauses []time.Duration
+	f.account.pause = pause
+	f.account.sleep = func(_ context.Context, d time.Duration) error {
+		pauses = append(pauses, d)
+		return nil
+	}
+	return &pauses
+}
+
+// 失敗的帳號之後也要停頓，最後一個帳號之後不停。
+func TestPurgePausesBetweenAccounts(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	captureLog(t)
+	ids := f.insertUsers(t, 2, time.Now().Add(-time.Hour))
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
+	f.blockPurge(t, reg.User.ID)
+	pauses := f.recordPauses(50 * time.Millisecond)
+
+	if n, err := f.purge(t); n != len(ids) || err == nil {
+		t.Fatalf("Purge() = %d, %v; want %d and an error", n, err, len(ids))
+	}
+	if want := []time.Duration{50 * time.Millisecond, 50 * time.Millisecond}; !slices.Equal(*pauses, want) {
+		t.Fatalf("pauses = %v, want %v", *pauses, want)
+	}
+}
+
+// 每批的最後一個帳號之後不停：101 個帳號分成 100 和 1，停 99 次。
+func TestPurgeDoesNotPauseAfterTheLastAccountOfABatch(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	f.insertUsers(t, 101, time.Now().Add(-time.Hour))
+	pauses := f.recordPauses(time.Millisecond)
+
+	if n, err := f.purge(t); n != 101 || err != nil {
+		t.Fatalf("Purge() = %d, %v; want 101, nil", n, err)
+	}
+	if got := len(*pauses); got != 99 {
+		t.Fatalf("pauses = %d, want 99", got)
+	}
+}
+
+func TestPurgeWaitsForThePause(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	f.insertUsers(t, 3, time.Now().Add(-time.Hour))
+	f.account.pause = 50 * time.Millisecond
+
+	start := time.Now()
+	if n, err := f.purge(t); n != 3 || err != nil {
+		t.Fatalf("Purge() = %d, %v; want 3, nil", n, err)
+	}
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+		t.Fatalf("Purge() took %v, want at least 100ms", elapsed)
+	}
+}
+
+func TestPurgeStopsWhenContextIsCancelledDuringThePause(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	f.insertUsers(t, 3, time.Now().Add(-time.Hour))
+	f.account.pause = time.Hour
+
+	// 逾時讓停不下來的等待不會卡住測試。
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ctx, cancelPurge := context.WithCancel(ctx)
+	defer cancelPurge()
+	// 第一個帳號刪掉後，Purge 就在停頓中。
+	go func() {
+		for ctx.Err() == nil {
+			var left int
+			err := f.db.Bun().QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&left)
+			if err == nil && left < 3 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		cancelPurge()
+	}()
+
+	n, err := f.account.Purge(ctx, time.Now())
+	if n != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Purge() = %d, %v; want 1 and context.Canceled", n, err)
+	}
+	if left := f.count(t, "SELECT count(*) FROM users"); left != 2 {
+		t.Fatalf("users left = %d, want 2", left)
 	}
 }
 
