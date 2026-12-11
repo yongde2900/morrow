@@ -1,3 +1,5 @@
+import { useCallback } from 'react';
+
 import { useGetMe, useLogin, useLogout, useRegister } from '@/api/gen/endpoints/auth/auth';
 import type { ApiError } from '@/api/fetcher';
 
@@ -46,6 +48,12 @@ export const useSignOut = () => {
 
 // useCurrentUser 取得目前登入的使用者；token 失效時 fetcher 會登出。
 export const useCurrentUser = () => {
-  const { data, isLoading } = useGetMe();
-  return { user: data?.status === 200 ? data.data : undefined, isLoading };
+  const { data, isLoading, refetch } = useGetMe();
+  return {
+    user: data?.status === 200 ? data.data : undefined,
+    isLoading,
+    refetch: useCallback(() => {
+      void refetch();
+    }, [refetch]),
+  };
 };

@@ -18,7 +18,7 @@ describe('useClearQueryCacheOnSignOut', () => {
 
   it('clears cached queries when the store signs out', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
-    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com' } });
+    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com', isDesigner: false } });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );

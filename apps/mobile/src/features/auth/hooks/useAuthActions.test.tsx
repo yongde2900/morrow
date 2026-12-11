@@ -26,7 +26,7 @@ describe('auth actions', () => {
 
   it('useSignIn stores the token on success', async () => {
     global.fetch = jest.fn().mockResolvedValue(
-      json(200, { token: 'tok-9', user: { id: '1', email: 'amy@example.com', createdAt: '2026-12-09T00:00:00Z' } }),
+      json(200, { token: 'tok-9', user: { id: '1', email: 'amy@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: false } }),
     );
     const { result } = await renderHook(() => useSignIn(), { wrapper });
 
@@ -49,7 +49,7 @@ describe('auth actions', () => {
     useAuthStore.setState({ status: 'signedIn', token: 'tok-1' });
     global.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 }, queries: { gcTime: Infinity } } });
-    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com' } });
+    client.setQueryData(['/v1/me'], { status: 200, data: { email: 'a@example.com', isDesigner: false } });
     const clientWrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );

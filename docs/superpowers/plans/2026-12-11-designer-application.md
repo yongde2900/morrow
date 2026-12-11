@@ -395,7 +395,7 @@ git commit -m "Validate requests against the OpenAPI spec"
   - `<ApplicationStatus application: DesignerApplication; onReapply: () => void />`
   - `<DesignerEntry isDesigner: boolean; application: DesignerApplication | null | undefined; onApply: () => void; onOpenStatus: () => void />`
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 ```ts
 // validation.test.ts
@@ -428,18 +428,18 @@ validateApplication({ displayName: ' ', shopName: '', instagram: '@@amy', skills
 Run: `pnpm --filter mobile test -- features/designer`
 Expected: FAIL
 
-- [ ] **Step 2: 實作**
+- [x] **Step 2: 實作**
 
 - 表單版面依畫布 M5；鍵盤行為比照 `features/auth/components/AuthForm.tsx`（點空白收起、`KeyboardAvoidingView`、Enter 跳下一欄、鍵盤出現時捲到底）。不要把 AuthForm 抽成共用元件，這輪只複製需要的行為。
 - 擅長項目標籤用 `Pressable`，`accessibilityRole="button"`、`accessibilityState={{ selected }}`；選取時 `accent` 底白字，未選 `surface` 底 `border` 外框。
 - 狀態頁卡片用 `surface` 底、`divider` 外框；字型用 `ui/theme.ts` 的 `fonts`。
 
-- [ ] **Step 3: 測試通過**
+- [x] **Step 3: 測試通過**
 
 Run: `pnpm --filter mobile typecheck && pnpm --filter mobile test --ci`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add apps/mobile/src/features/designer
@@ -457,7 +457,7 @@ git commit -m "Add the designer application form, status and entry components"
 - Consumes: Task 6 的元件與 hooks、`useCurrentUser`
 - Produces: 路由 `/designer/apply`、`/designer/application`
 
-- [ ] **Step 1: 寫失敗的測試**（mock `@/api/gen/endpoints/designer/designer` 與 `expo-router`，比照 `src/__tests__/register.test.tsx`）
+- [x] **Step 1: 寫失敗的測試**（mock `@/api/gen/endpoints/designer/designer` 與 `expo-router`，比照 `src/__tests__/register.test.tsx`）
 
 ```tsx
 // apply 頁：最近一筆是 rejected 時，表單帶入那筆的內容；沒有申請時欄位空白
@@ -470,22 +470,22 @@ git commit -m "Add the designer application form, status and entry components"
 Run: `pnpm --filter mobile test -- __tests__/designer`
 Expected: FAIL
 
-- [ ] **Step 2: 實作**
+- [x] **Step 2: 實作**
 
 - `_layout.tsx`：在 `Stack.Protected guard={status === 'signedIn'}` 裡加 `<Stack.Screen name="designer" />`（或兩個子路由），讓兩頁只有登入後能進。
 - application 頁在 focus 時 `refetch`（`useFocusEffect`），讓指令核准或駁回後回到頁面能看到新狀態。
 - 首頁在 email 與登出按鈕之間放 `DesignerEntry`。
 
-- [ ] **Step 3: 測試通過**
+- [x] **Step 3: 測試通過**
 
 Run: `make test`
 Expected: PASS
 
-- [ ] **Step 4: 模擬器驗證**
+- [x] **Step 4: 模擬器驗證**
 
 `make db-up && make migrate && make api`，App 跑在 iPhone 模擬器：申請 → 首頁顯示「設計師申請審核中」→ `make designer-reject id=<id> reason="IG 找不到作品"` → 狀態頁看到原因 → 重新申請（內容帶入）→ 首頁顯示審核中 → `make designer-approve id=<id>` → 首頁顯示「你已經是設計師」。截圖附在 PR。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/mobile/src/app apps/mobile/src/__tests__/designer.test.tsx

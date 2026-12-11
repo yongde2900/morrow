@@ -1,0 +1,37 @@
+import { Pressable, StyleSheet, Text } from 'react-native';
+
+import type { DesignerApplication } from '@/api/gen/models';
+import { colors, fonts } from '@/ui/theme';
+
+type Props = {
+  isDesigner: boolean;
+  application: DesignerApplication | null | undefined; // undefined：還不知道
+  onApply: () => void;
+  onOpenStatus: () => void;
+};
+
+// DesignerEntry 是首頁的設計師入口，依申請狀態顯示不同文字。
+export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus }: Props) {
+  // approved 但 isDesigner 還是 false：/v1/me 尚未重新取得。
+  if (isDesigner || application?.status === 'approved') {
+    return <Text style={styles.designer}>你已經是設計師</Text>;
+  }
+  // 不知道有沒有申請時不顯示，避免讓審核中的人看到「申請成為設計師」。
+  if (application === undefined) {
+    return null;
+  }
+
+  const label = application === null ? '申請成為設計師' : application.status === 'pending' ? '設計師申請審核中' : '申請未通過，查看原因';
+
+  return (
+    <Pressable accessibilityRole="button" style={styles.button} onPress={application === null ? onApply : onOpenStatus}>
+      <Text style={styles.text}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 24 },
+  text: { fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
+  designer: { fontFamily: fonts.regular, fontSize: 16, color: colors.muted },
+});
