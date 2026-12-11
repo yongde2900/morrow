@@ -88,7 +88,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
 1. `make designer-applications`：列出審核中的申請，每行開頭是申請的 id。
 2. `make designer-approve id=<id>`：核准，申請人成為設計師。
-3. `make designer-reject id=<id> reason="<原因>"`：駁回，原因需要 1 到 200 個字。
+3. `make designer-reject id=<id> reason="<原因>"`：駁回，原因需要 1 到 200 個字。原因裡不要用 `"`、`` ` ``、`$`，make 會把原因交給 shell 展開。
 
 ## API 變更
 

@@ -91,6 +91,16 @@ func TestDesignerApplicationFlow(t *testing.T) {
 	if _, err := designerSvc.Approve(context.Background(), id); err != nil {
 		t.Fatal(err)
 	}
+	approved := myApplication(t, srv, authorization)
+	if approved["status"] != "approved" {
+		t.Fatalf("application after approval = %v, want status approved", approved)
+	}
+	if reviewedAt, _ := approved["reviewedAt"].(string); reviewedAt == "" {
+		t.Fatalf("application after approval = %v, want reviewedAt", approved)
+	}
+	if _, ok := approved["rejectionReason"]; ok {
+		t.Fatalf("application after approval = %v, want no rejectionReason", approved)
+	}
 	if me := call(t, srv, http.MethodGet, "/v1/me", authorization, ""); me.body["isDesigner"] != true {
 		t.Fatalf("me after approval: %d %v", me.status, me.body)
 	}
@@ -106,11 +116,12 @@ func TestDesignerApplicationValidationErrors(t *testing.T) {
 	authorization, _ := registerUser(t, srv)
 
 	for body, code := range map[string]string{
-		`{"displayName":"","shopName":"Mori Hair","instagram":"amy","skills":["hair"]}`:    "INVALID_DISPLAY_NAME",
-		`{"displayName":"Amy","shopName":"","instagram":"amy","skills":["hair"]}`:          "INVALID_SHOP_NAME",
-		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"a b","skills":["hair"]}`: "INVALID_INSTAGRAM",
-		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"amy","skills":[]}`:       "INVALID_SKILLS",
-		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"amy","skills":["cut"]}`:  "INVALID_SKILLS",
+		`{"displayName":"","shopName":"Mori Hair","instagram":"amy","skills":["hair"]}`:          "INVALID_DISPLAY_NAME",
+		`{"displayName":"Amy\u0000","shopName":"Mori Hair","instagram":"amy","skills":["hair"]}`: "INVALID_DISPLAY_NAME",
+		`{"displayName":"Amy","shopName":"","instagram":"amy","skills":["hair"]}`:                "INVALID_SHOP_NAME",
+		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"a b","skills":["hair"]}`:       "INVALID_INSTAGRAM",
+		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"amy","skills":[]}`:             "INVALID_SKILLS",
+		`{"displayName":"Amy","shopName":"Mori Hair","instagram":"amy","skills":["cut"]}`:        "INVALID_SKILLS",
 	} {
 		got := call(t, srv, http.MethodPost, "/v1/designer-applications", authorization, body)
 		wantProblem(t, got, http.StatusUnprocessableEntity, code)

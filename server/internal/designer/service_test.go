@@ -122,6 +122,11 @@ func TestApplyValidatesInput(t *testing.T) {
 		{"unknown skill", func(in *ApplicationInput) { in.Skills = []Skill{"cut"} }, ErrInvalidSkills},
 		{"all skills", func(in *ApplicationInput) { in.Skills = slices.Clone(AllSkills) }, nil},
 		{"everything wrong", func(in *ApplicationInput) { *in = ApplicationInput{} }, ErrInvalidDisplayName},
+		{"nul in display name", func(in *ApplicationInput) { in.DisplayName = "Amy\x00" }, ErrInvalidDisplayName},
+		{"newline in display name", func(in *ApplicationInput) { in.DisplayName = "A\nmy" }, ErrInvalidDisplayName},
+		{"tab in shop name", func(in *ApplicationInput) { in.ShopName = "Mori\tHair" }, ErrInvalidShopName},
+		{"shop name error first", func(in *ApplicationInput) { in.ShopName, in.Instagram, in.Skills = "", "a b", nil }, ErrInvalidShopName},
+		{"instagram error before skills", func(in *ApplicationInput) { in.Instagram, in.Skills = "a b", nil }, ErrInvalidInstagram},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

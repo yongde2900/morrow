@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -159,10 +160,10 @@ func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 		Instagram:   strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Instagram), "@")),
 		Skills:      slices.Clone(in.Skills),
 	}
-	if n := utf8.RuneCountInString(out.DisplayName); n < 1 || n > maxDisplayNameLength {
+	if n := utf8.RuneCountInString(out.DisplayName); n < 1 || n > maxDisplayNameLength || hasControlRune(out.DisplayName) {
 		return ApplicationInput{}, ErrInvalidDisplayName
 	}
-	if n := utf8.RuneCountInString(out.ShopName); n < 1 || n > maxShopNameLength {
+	if n := utf8.RuneCountInString(out.ShopName); n < 1 || n > maxShopNameLength || hasControlRune(out.ShopName) {
 		return ApplicationInput{}, ErrInvalidShopName
 	}
 	if !instagramPattern.MatchString(out.Instagram) {
@@ -175,6 +176,11 @@ func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 		return slices.Index(AllSkills, a) - slices.Index(AllSkills, b)
 	})
 	return out, nil
+}
+
+// hasControlRune 檢查字串裡有沒有控制字元（NUL、換行、tab 等）。
+func hasControlRune(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // validSkills 檢查至少一項、都在 AllSkills 內且不重複。
