@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 
 import type { ApiError } from '@/api/fetcher';
 import { getGetMeQueryKey } from '@/api/gen/endpoints/auth/auth';
@@ -14,9 +15,10 @@ export const useMyDesignerApplication = () => {
   return {
     application: data?.status === 200 ? data.data.application : undefined,
     isLoading,
-    refetch: () => {
+    // 固定的函式：頁面拿來當 useFocusEffect 的 callback 依賴，每次 render 換新的會不斷重取。
+    refetch: useCallback(() => {
       void refetch();
-    },
+    }, [refetch]),
   };
 };
 
