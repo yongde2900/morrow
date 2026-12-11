@@ -1,0 +1,92 @@
+package worker_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/riverqueue/river"
+
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/flow/account"
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
+	platformriver "github.com/yongde2900/morrow/server/internal/platform/river"
+	"github.com/yongde2900/morrow/server/internal/worker"
+)
+
+// newDueUser 建立一個資料庫、account.Service 和一個刪除期限已過的使用者。
+func newDueUser(t *testing.T) (*db.DB, *account.Service, uuid.UUID) {
+	t.Helper()
+	d := dbtest.New(t)
+	authSvc := auth.NewService(d, redistest.New(t))
+	reg, err := authSvc.Register(context.Background(), "amy@example.com", "correct-horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	due := time.Now().Add(-time.Hour)
+	if _, err := d.Bun().ExecContext(context.Background(),
+		"UPDATE users SET deletion_requested_at = ?, deletion_scheduled_at = ? WHERE id = ?",
+		due.Add(-auth.DeletionGracePeriod), due, reg.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	return d, account.NewService(authSvc, designer.NewService(d)), reg.User.ID
+}
+
+func userExists(t *testing.T, d *db.DB, id uuid.UUID) bool {
+	t.Helper()
+	var exists bool
+	if err := d.Bun().QueryRowContext(context.Background(), "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", id).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	return exists
+}
+
+func TestAccountPurgeDeletesDueUser(t *testing.T) {
+	d, accountSvc, id := newDueUser(t)
+
+	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err != nil {
+		t.Fatalf("Work() error = %v", err)
+	}
+	if userExists(t, d, id) {
+		t.Fatal("due user still exists")
+	}
+}
+
+func TestPeriodicJobsHasOneJob(t *testing.T) {
+	if got := len(worker.PeriodicJobs()); got != 1 {
+		t.Fatalf("len(PeriodicJobs()) = %d, want 1", got)
+	}
+}
+
+// worker 啟動時就要執行一次到期刪除，不用等第一個 24 小時。
+func TestAccountPurgeRunsWhenClientStarts(t *testing.T) {
+	d, accountSvc, id := newDueUser(t)
+	workers := river.NewWorkers()
+	river.AddWorker(workers, worker.NewAccountPurge(accountSvc))
+	client, err := platformriver.NewClient(d, workers, worker.PeriodicJobs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := client.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := client.Stop(context.Background()); err != nil {
+			t.Errorf("Stop() error = %v", err)
+		}
+	}()
+
+	for userExists(t, d, id) {
+		select {
+		case <-ctx.Done():
+			t.Fatal("due user was not purged after Start()")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}

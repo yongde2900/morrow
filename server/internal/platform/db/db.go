@@ -39,6 +39,11 @@ func (d *DB) Close() {
 	d.pool.Close()
 }
 
+// Pool 回傳底層的 pgx 連線池，給 River 這類直接使用 pgx 的套件使用；store 用 Conn。
+func (d *DB) Pool() *pgxpool.Pool {
+	return d.pool
+}
+
 // Bun 回傳底層的 *bun.DB，給 migration 這類需要直接操作連線池的程式使用；store 用 Conn。
 func (d *DB) Bun() *bun.DB {
 	return d.bun
