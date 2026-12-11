@@ -318,6 +318,6 @@ Apple 和 Google 都沒有規定刪除中的帳號要隱藏（2026-12-11 查過�
 ## 後續待辦
 
 - **在交易裡排 River 工作**：目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作。第一次需要時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
-- **`AccountPurge` 的單次時限**：目前是 30 分鐘。2.3 的刪除方法加入刪影片後重新評估。
+- **`AccountPurge` 的單次時限**：目前是 30 分鐘。2.3 的刪除方法加入刪影片後重新評估；調到 1 小時以上時，要一起調高 River client 的 `RescueStuckJobsAfter`（預設 1 小時），否則還在執行的工作會被當成卡住而重複執行。
 - **持續刪除失敗的帳號**：目前只有 log，沒有告警。
 - **管理員核准和 `Purge` 同時處理同一人**：可能 deadlock 或外鍵失敗，結果是該帳號延後一天刪除（deadlock 時被中止的也可能是核准那一邊，管理員重試即可）。
