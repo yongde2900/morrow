@@ -95,7 +95,7 @@
 | `POST /v1/auth/login`（既有） | 否 | 不變 | 新增 `ACCOUNT_PENDING_DELETION`（403） |
 
 - **申請刪除**：成功後這個帳號的所有 session（包含發出請求的這一個）都已失效，App 自己清掉 token。
-- **密碼錯誤用 422 `INVALID_PASSWORD`，不用 401**：App 收到 401 會當成 session 失效而登出（`apps/mobile/src/api/fetcher.ts`），輸錯密碼不應該被登出（我的決定）。
+- **密碼錯誤用 422 `INVALID_PASSWORD`，不用 401**：session 是有效的，錯的是使用者輸入的密碼；401 留給「沒有登入或 session 失效」（`UNAUTHENTICATED`，App 的 fetcher 收到它會登出）（我的決定）。
 - **取消刪除**：用登入 403 附上的取消憑證（§3.3「取消憑證」），清掉刪除標記並建立 session，回應和登入成功一樣。憑證有效但帳號已經不是刪除中（例如另一台裝置先取消了），一樣建立 session（我的決定）。憑證不存在、過期、已用過，或帳號已被永久刪除，回 401 `INVALID_CANCEL_TOKEN`；App 這時還沒有 session，401 不會觸發登出，只回到登入頁請使用者重新登入（使用者決定：用取消憑證取代再送一次 email 和密碼）。
 - **登入**：密碼正確但帳號刪除中時回 403 `ACCOUNT_PENDING_DELETION`，不建立 session。密碼錯誤時照舊回 `INVALID_CREDENTIALS`，不透露帳號是否刪除中。
 - **嘗試次數**：申請刪除和登入共用同一個「依 email 計數、15 分鐘 5 次」的上限（`login_fail:<email>`）。成功時歸零，和登入相同。登入時密碼正確但帳號刪除中，也算成功、歸零。取消刪除不比對密碼，不計數；憑證是 256 bits 隨機值，猜不到。
@@ -212,7 +212,7 @@
 **River**
 
 - `platform/river`：建立 River client（`riverpgxv5`，使用 `platform/db` 的 pgx 連線池）。
-- River 的資料表由 `cmd/dbmigrate` 在 bun migration 之後用 `rivermigrate` 建立，`make migrate` 一次完成。
+- River 的資料表用 River 官方工具產生 SQL（`go run github.com/riverqueue/river/cmd/river@<版本> migrate-get`），存成一對 bun migration（`<時間戳>_river.tx.up.sql` / `.tx.down.sql`）。只有一套 migration，`make migrate` 和測試資料庫（`dbtest` 用 `migrations.Up` 建範本）都會包含 River 的表（我的決定）。之後升級 River 需要新的 schema 時，同樣用 `migrate-get` 產生新的一對 migration。
 - 工作的參數型別 `PurgeArgs`（River 的 `JobArgs`）放在 `flow/account`；執行工作的 `AccountPurge`（`Worker` 實作）放在 `server/internal/worker/`，呼叫 `account.Purge(ctx, time.Now())`（`CLAUDE.md`「import 規則」的 River 分工）。
 - `cmd/worker`：組裝依賴、註冊 worker，以 periodic job 每 24 小時執行一次 `AccountPurge`，啟動時也執行一次。多個 worker 同時執行時，由 River 的 leader 排程，不會重複。
 - `make worker`：本機啟動 worker（和 `make api` 一樣讀 `.env`）。
