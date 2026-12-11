@@ -49,6 +49,7 @@ func unhide(context.Context, uuid.UUID) error { return nil }
 
 // Purge 永久刪除預定刪除時間不晚於 now 的帳號和它的資料，回傳刪除的帳號數。
 // 單一帳號失敗時記 log 並繼續處理其他帳號，最後把所有錯誤合併回傳。
+// ctx 被取消或逾時時停止，回傳的錯誤包含 ctx.Err()。
 func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 	purged := 0
 	var errs []error
@@ -60,6 +61,10 @@ func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 			return purged, errors.Join(append(errs, err)...)
 		}
 		for _, id := range ids {
+			// context 結束後剩下的帳號都會失敗，直接停止。
+			if err := ctx.Err(); err != nil {
+				return purged, errors.Join(append(errs, err)...)
+			}
 			ok, err := s.auth.PurgeIfDue(ctx, id, now, func(ctx context.Context) error {
 				return s.designer.DeleteUserData(ctx, id)
 			})

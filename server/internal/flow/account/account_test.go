@@ -206,7 +206,7 @@ func TestPurgeContinuesAfterOneUserFails(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
 	log := captureLog(t)
 	var ids []uuid.UUID
-	// 刪除失敗的使用者排在最前面。
+	// 依 id 排序，先註冊的 ids[0] 最先處理；它失敗後仍要繼續刪後面兩個。
 	for i := range 3 {
 		reg := f.register(t, fmt.Sprintf("user%d@example.com", i))
 		f.becomeDesigner(t, reg.User.ID)
@@ -271,6 +271,44 @@ func TestPurgeIsNotBlockedByMoreThanABatchOfFailingUsers(t *testing.T) {
 	}
 	if got := strings.Count(log.String(), "level=ERROR"); got != len(failing) {
 		t.Errorf("logged errors = %d, want %d", got, len(failing))
+	}
+}
+
+// cancelOnLog 在第一次寫 log 時取消 context，讓取消發生在一批的中途。
+type cancelOnLog struct {
+	bytes.Buffer
+	cancel context.CancelFunc
+}
+
+func (w *cancelOnLog) Write(p []byte) (int, error) {
+	w.cancel()
+	return w.Buffer.Write(p)
+}
+
+func TestPurgeStopsWhenContextIsCancelled(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	var ids []uuid.UUID
+	for i := range 3 {
+		reg := f.register(t, fmt.Sprintf("user%d@example.com", i))
+		f.becomeDesigner(t, reg.User.ID)
+		f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
+		ids = append(ids, reg.User.ID)
+	}
+	f.blockPurge(t, ids...)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	log := &cancelOnLog{cancel: cancel}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(log, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	n, err := f.account.Purge(ctx, time.Now())
+	if n != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Purge() = %d, %v; want 0 and context.Canceled", n, err)
+	}
+	if got := strings.Count(log.String(), "level=ERROR"); got != 1 {
+		t.Errorf("logged errors = %d, want 1", got)
 	}
 }
 
