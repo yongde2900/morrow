@@ -11,6 +11,8 @@ export const colors = {
   border: '#EBD5DD',
   divider: '#F0E1E6',
   chip: '#FFF0F4',
+  // 沒有頭像照片時的圓形底色。
+  avatar: '#F6D6DF',
   // 錯誤文字：比 accent 深，在 ground 上的對比才達到 4.5:1。
   error: '#B4234F',
 } as const;

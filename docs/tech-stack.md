@@ -193,6 +193,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 | border | `#EBD5DD`（輸入框、按鈕外框） |
 | divider | `#F0E1E6`（分隔線、卡片外框） |
 | chip | `#FFF0F4` |
+| avatar | `#F6D6DF`（頭像底色） |
 | error | `#B4234F`（錯誤文字；accent 在 ground 上對比不足 4.5:1） |
 
 程式碼中的定義：`apps/mobile/src/ui/theme.ts`（兩邊要一致）。

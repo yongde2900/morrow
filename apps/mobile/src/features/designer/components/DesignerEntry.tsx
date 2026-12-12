@@ -8,13 +8,18 @@ type Props = {
   application: DesignerApplication | null | undefined; // undefined：還不知道
   onApply: () => void;
   onOpenStatus: () => void;
+  onOpenProfile: () => void;
 };
 
 // DesignerEntry 是首頁的設計師入口，依申請狀態顯示不同文字。
-export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus }: Props) {
+export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus, onOpenProfile }: Props) {
   // approved 但 isDesigner 還是 false：/v1/me 尚未重新取得。
   if (isDesigner || application?.status === 'approved') {
-    return <Text style={styles.designer}>你已經是設計師</Text>;
+    return (
+      <Pressable accessibilityRole="button" style={styles.button} onPress={onOpenProfile}>
+        <Text style={styles.text}>我的設計師頁</Text>
+      </Pressable>
+    );
   }
   // 不知道有沒有申請時不顯示，避免讓審核中的人看到「申請成為設計師」。
   if (application === undefined) {
@@ -33,5 +38,4 @@ export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus }
 const styles = StyleSheet.create({
   button: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 24 },
   text: { fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
-  designer: { fontFamily: fonts.regular, fontSize: 16, color: colors.muted },
 });

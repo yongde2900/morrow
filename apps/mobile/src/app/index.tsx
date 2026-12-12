@@ -25,6 +25,8 @@ export default function HomeScreen() {
         application={application}
         onApply={() => router.push('/designer/apply')}
         onOpenStatus={() => router.push('/designer/application')}
+        // /v1/me 還沒載入時不知道自己的 id，按了不做事。
+        onOpenProfile={() => user && router.push(`/designers/${user.id}`)}
       />
       <View style={styles.account}>
         <Pressable accessibilityRole="button" style={styles.button} onPress={signOut}>
