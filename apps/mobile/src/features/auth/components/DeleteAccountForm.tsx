@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts } from '@/ui/theme';
+import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
 import { authErrorMessage } from '../errors';
 import { useRequestAccountDeletion } from '../hooks/useAuthActions';
@@ -25,9 +26,8 @@ const deletedItems = [
 // DeleteAccountForm 是畫布 M6：說明會刪掉什麼，輸入密碼後申請刪除帳號。
 export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
   const [password, setPassword] = useState('');
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const scrollRef = useRef<ScrollViewInstance>(null);
   const insets = useSafeAreaInsets();
+  const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
   const { mutateAsync, isPending, error } = useRequestAccountDeletion();
 
   const submit = () => {
@@ -39,19 +39,6 @@ export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
     mutateAsync({ data: { password } }).then(onDeleted, () => {});
   };
 
-  // 鍵盤行為和 AuthForm 相同：鍵盤開著時捲到底，內容放得下時 scrollToEnd 不會移動。
-  const scrollToEnd = (animated: boolean) => scrollRef.current?.scrollToEnd({ animated });
-
-  useEffect(() => {
-    const subscriptions = [
-      Keyboard.addListener('keyboardWillShow', () => setKeyboardVisible(true)),
-      Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false)),
-      // 等鍵盤動畫結束、ScrollView 高度定下來之後才捲，否則會用舊的高度計算。
-      Keyboard.addListener('keyboardDidShow', () => scrollToEnd(true)),
-    ];
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, []);
-
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* accessible={false}：不要把整個畫面合併成一個無障礙元素。 */}
@@ -62,11 +49,7 @@ export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical={false}
-          onContentSizeChange={() => {
-            if (keyboardVisible) {
-              scrollToEnd(false);
-            }
-          }}>
+          onContentSizeChange={onContentSizeChange}>
           {header ? <View style={styles.header}>{header}</View> : null}
           <Text style={styles.title}>刪除帳號</Text>
           <Text style={styles.description}>送出後會立刻登出所有裝置。帳號會保留 14 天，這段期間重新登入就能取消刪除。</Text>
@@ -102,8 +85,7 @@ export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
             ) : null}
           </View>
         </ScrollView>
-        {/* 鍵盤蓋住 home indicator 時，不用再留下方安全區域。 */}
-        <View style={[styles.bottom, { paddingBottom: keyboardVisible ? 32 : insets.bottom + 32 }]}>
+        <View style={[styles.bottom, { paddingBottom: bottomPadding }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: isPending }}

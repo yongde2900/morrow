@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DesignerApplicationInput, DesignerSkill } from '@/api/gen/models';
 import { colors, fonts } from '@/ui/theme';
+import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
 import { skillOptions } from '../skills';
 import { validateApplication, type FieldErrors } from '../validation';
@@ -23,11 +24,10 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
   const [instagram, setInstagram] = useState(initial?.instagram ?? '');
   const [skills, setSkills] = useState<DesignerSkill[]>(initial?.skills ?? []);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const shopNameRef = useRef<TextInputInstance>(null);
   const instagramRef = useRef<TextInputInstance>(null);
-  const scrollRef = useRef<ScrollViewInstance>(null);
   const insets = useSafeAreaInsets();
+  const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
 
   const submit = () => {
     if (pending) {
@@ -49,19 +49,6 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
   const toggle = (skill: DesignerSkill) =>
     setSkills((current) => (current.includes(skill) ? current.filter((value) => value !== skill) : [...current, skill]));
 
-  // 鍵盤行為和 AuthForm 相同：鍵盤開著時捲到底，內容放得下時 scrollToEnd 不會移動。
-  const scrollToEnd = (animated: boolean) => scrollRef.current?.scrollToEnd({ animated });
-
-  useEffect(() => {
-    const subscriptions = [
-      Keyboard.addListener('keyboardWillShow', () => setKeyboardVisible(true)),
-      Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false)),
-      // 等鍵盤動畫結束、ScrollView 高度定下來之後才捲，否則會用舊的高度計算。
-      Keyboard.addListener('keyboardDidShow', () => scrollToEnd(true)),
-    ];
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, []);
-
   const fieldError = (message?: string) => (message ? <Text style={styles.error}>{message}</Text> : null);
   const inputStyle = (message?: string) => [styles.input, message ? styles.inputError : null];
 
@@ -76,11 +63,7 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical={false}
-          onContentSizeChange={() => {
-            if (keyboardVisible) {
-              scrollToEnd(false);
-            }
-          }}>
+          onContentSizeChange={onContentSizeChange}>
           {header ? <View style={styles.header}>{header}</View> : null}
           <Text style={styles.title}>申請成為設計師</Text>
           <Text style={styles.description}>審核通過後就能上傳作品。我們會在 3 個工作天內回覆。</Text>
@@ -154,8 +137,7 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
             </View>
           </View>
         </ScrollView>
-        {/* 鍵盤蓋住 home indicator 時，不用再留下方安全區域。 */}
-        <View testID="application-form-bottom" style={[styles.bottom, { paddingBottom: keyboardVisible ? 32 : insets.bottom + 32 }]}>
+        <View testID="application-form-bottom" style={[styles.bottom, { paddingBottom: bottomPadding }]}>
           {error ? (
             <Text accessibilityRole="alert" style={styles.error}>
               {error}
