@@ -15,6 +15,7 @@ import (
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
@@ -24,11 +25,12 @@ import (
 func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
 	t.Helper()
 	d := dbtest.New(t)
-	designerSvc := designer.NewService(d)
+	authSvc, designerSvc := auth.NewService(d, redistest.New(t)), designer.NewService(d)
 	router, err := handler.NewRouter(
 		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
-		auth.NewService(d, redistest.New(t)),
+		authSvc,
 		designerSvc,
+		account.NewService(authSvc, designerSvc, 0),
 	)
 	if err != nil {
 		t.Fatal(err)

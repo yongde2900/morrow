@@ -61,3 +61,33 @@ export const GetMeResponse = zod.object({
   "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
 
+/**
+ * 帳號保留 14 天後永久刪除。成功後這個帳號的所有 token（包含這次請求用的）都會失效。
+ * @summary 申請刪除帳號
+ */
+export const RequestAccountDeletionBody = zod.object({
+  "password": zod.string().describe('目前的密碼，用來確認是本人操作')
+})
+
+export const RequestAccountDeletionResponse = zod.object({
+  "scheduledAt": zod.iso.datetime({"offset":true}).describe('帳號會在這個時間之後被永久刪除')
+})
+
+/**
+ * 使用登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證，只能用一次。
+ * @summary 取消刪除帳號並登入
+ */
+export const CancelAccountDeletionBody = zod.object({
+  "cancelToken": zod.string().describe('登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證')
+})
+
+export const CancelAccountDeletionResponse = zod.object({
+  "token": zod.string().describe('之後的請求放在 `Authorization: Bearer <token>` header'),
+  "user": zod.object({
+  "id": zod.string(),
+  "email": zod.string(),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
+})
+})
+

@@ -47,6 +47,26 @@ func (h *Handler) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 	return gen.GetMe200JSONResponse(toUser(u, isDesigner)), nil
 }
 
+func (h *Handler) RequestAccountDeletion(ctx context.Context, req gen.RequestAccountDeletionRequestObject) (gen.RequestAccountDeletionResponseObject, error) {
+	scheduled, err := h.account.RequestDeletion(ctx, req.Body.Password)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RequestAccountDeletion200JSONResponse{ScheduledAt: scheduled.UTC()}, nil
+}
+
+func (h *Handler) CancelAccountDeletion(ctx context.Context, req gen.CancelAccountDeletionRequestObject) (gen.CancelAccountDeletionResponseObject, error) {
+	res, err := h.account.CancelDeletion(ctx, req.Body.CancelToken)
+	if err != nil {
+		return nil, err
+	}
+	isDesigner, err := h.designer.IsDesigner(ctx, res.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CancelAccountDeletion200JSONResponse(toAuthResult(res, isDesigner)), nil
+}
+
 func toUser(u *auth.User, isDesigner bool) gen.User {
 	return gen.User{Id: u.ID.String(), Email: u.Email, CreatedAt: u.CreatedAt.UTC(), IsDesigner: isDesigner}
 }

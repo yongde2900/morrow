@@ -13,7 +13,7 @@ tags:
   - name: app
     description: App 啟動相關
   - name: auth
-    description: 註冊、登入、登出、目前使用者
+    description: 註冊、登入、登出、目前使用者、刪除帳號
   - name: designer
     description: 設計師身分和設計師申請
 
@@ -103,6 +103,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/deletion:
+    post:
+      operationId: requestAccountDeletion
+      tags: [auth]
+      summary: 申請刪除帳號
+      description: 帳號保留 14 天後永久刪除。成功後這個帳號的所有 token（包含這次請求用的）都會失效。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeletionRequest"
+      responses:
+        "200":
+          description: 已申請刪除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletion"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/auth/deletion/cancel:
+    post:
+      operationId: cancelAccountDeletion
+      tags: [auth]
+      summary: 取消刪除帳號並登入
+      description: 使用登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證，只能用一次。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeletionCancel"
+      responses:
+        "200":
+          description: 已取消刪除並登入
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -214,6 +260,32 @@ components:
         user:
           $ref: "#/components/schemas/User"
 
+    DeletionRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          description: 目前的密碼，用來確認是本人操作
+          example: correct-horse-battery
+
+    AccountDeletion:
+      type: object
+      required: [scheduledAt]
+      properties:
+        scheduledAt:
+          type: string
+          format: date-time
+          description: 帳號會在這個時間之後被永久刪除
+
+    DeletionCancel:
+      type: object
+      required: [cancelToken]
+      properties:
+        cancelToken:
+          type: string
+          description: 登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證
+
     DesignerSkill:
       type: string
       description: 擅長項目；中文標籤由 App 對應
@@ -308,3 +380,10 @@ components:
           example: BOOKING_SLOT_TAKEN
         detail:
           type: string
+        deletionScheduledAt:
+          type: string
+          format: date-time
+          description: 只在 `ACCOUNT_PENDING_DELETION` 時有值，帳號會在這個時間之後被永久刪除
+        deletionCancelToken:
+          type: string
+          description: 只在 `ACCOUNT_PENDING_DELETION` 時有值，用來取消刪除的一次性憑證

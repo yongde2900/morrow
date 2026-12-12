@@ -68,6 +68,12 @@ func (e DesignerSkill) Valid() bool {
 	}
 }
 
+// AccountDeletion defines model for AccountDeletion.
+type AccountDeletion struct {
+	// ScheduledAt 帳號會在這個時間之後被永久刪除
+	ScheduledAt time.Time `json:"scheduledAt"`
+}
+
 // AppConfig defines model for AppConfig.
 type AppConfig struct {
 	// LatestVersion 目前最新的 App 版本
@@ -94,6 +100,20 @@ type Credentials struct {
 	Email string `json:"email"`
 
 	// Password 8–128 個字元
+	//
+	// Example: correct-horse-battery
+	Password string `json:"password"`
+}
+
+// DeletionCancel defines model for DeletionCancel.
+type DeletionCancel struct {
+	// CancelToken 登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證
+	CancelToken string `json:"cancelToken"`
+}
+
+// DeletionRequest defines model for DeletionRequest.
+type DeletionRequest struct {
+	// Password 目前的密碼，用來確認是本人操作
 	//
 	// Example: correct-horse-battery
 	Password string `json:"password"`
@@ -164,8 +184,14 @@ type Problem struct {
 	// Code App 依照這個欄位顯示對應的中文訊息
 	//
 	// Example: BOOKING_SLOT_TAKEN
-	Code   string  `json:"code"`
-	Detail *string `json:"detail,omitempty"`
+	Code string `json:"code"`
+
+	// DeletionCancelToken 只在 `ACCOUNT_PENDING_DELETION` 時有值，用來取消刪除的一次性憑證
+	DeletionCancelToken *string `json:"deletionCancelToken,omitempty"`
+
+	// DeletionScheduledAt 只在 `ACCOUNT_PENDING_DELETION` 時有值，帳號會在這個時間之後被永久刪除
+	DeletionScheduledAt *time.Time `json:"deletionScheduledAt,omitempty"`
+	Detail              *string    `json:"detail,omitempty"`
 
 	// Status Example: 409
 	Status int `json:"status"`
@@ -191,6 +217,9 @@ type User struct {
 	IsDesigner bool `json:"isDesigner"`
 }
 
+// CancelAccountDeletionJSONRequestBody defines body for CancelAccountDeletion for application/json ContentType.
+type CancelAccountDeletionJSONRequestBody = DeletionCancel
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = Credentials
 
@@ -200,11 +229,17 @@ type RegisterJSONRequestBody = Credentials
 // CreateDesignerApplicationJSONRequestBody defines body for CreateDesignerApplication for application/json ContentType.
 type CreateDesignerApplicationJSONRequestBody = DesignerApplicationInput
 
+// RequestAccountDeletionJSONRequestBody defines body for RequestAccountDeletion for application/json ContentType.
+type RequestAccountDeletionJSONRequestBody = DeletionRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetAppConfig 取得 App 設定
 	// (GET /v1/app/config)
 	GetAppConfig(w http.ResponseWriter, r *http.Request)
+	// CancelAccountDeletion 取消刪除帳號並登入
+	// (POST /v1/auth/deletion/cancel)
+	CancelAccountDeletion(w http.ResponseWriter, r *http.Request)
 	// Login 用 email 和密碼登入
 	// (POST /v1/auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
@@ -220,6 +255,9 @@ type ServerInterface interface {
 	// GetMe 取得目前登入的使用者
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// RequestAccountDeletion 申請刪除帳號
+	// (POST /v1/me/deletion)
+	RequestAccountDeletion(w http.ResponseWriter, r *http.Request)
 	// GetMyDesignerApplication 取得自己最近一筆設計師申請
 	// (GET /v1/me/designer-application)
 	GetMyDesignerApplication(w http.ResponseWriter, r *http.Request)
@@ -231,6 +269,12 @@ type Unimplemented struct{}
 // GetAppConfig 取得 App 設定
 // (GET /v1/app/config)
 func (_ Unimplemented) GetAppConfig(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CancelAccountDeletion 取消刪除帳號並登入
+// (POST /v1/auth/deletion/cancel)
+func (_ Unimplemented) CancelAccountDeletion(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -264,6 +308,12 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// RequestAccountDeletion 申請刪除帳號
+// (POST /v1/me/deletion)
+func (_ Unimplemented) RequestAccountDeletion(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetMyDesignerApplication 取得自己最近一筆設計師申請
 // (GET /v1/me/designer-application)
 func (_ Unimplemented) GetMyDesignerApplication(w http.ResponseWriter, r *http.Request) {
@@ -284,6 +334,20 @@ func (siw *ServerInterfaceWrapper) GetAppConfig(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAppConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelAccountDeletion operation middleware
+func (siw *ServerInterfaceWrapper) CancelAccountDeletion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelAccountDeletion(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -354,6 +418,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestAccountDeletion operation middleware
+func (siw *ServerInterfaceWrapper) RequestAccountDeletion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestAccountDeletion(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -507,6 +585,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/v1/me", wrapper.GetMe)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/me/deletion", wrapper.RequestAccountDeletion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/auth/deletion/cancel", wrapper.CancelAccountDeletion)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/designer-applications", wrapper.CreateDesignerApplication)
 	})
 	r.Group(func(r chi.Router) {
@@ -545,6 +629,45 @@ type GetAppConfigdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAppConfigdefaultApplicationProblemPlusJSONResponse) VisitGetAppConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAccountDeletionRequestObject struct {
+	Body *CancelAccountDeletionJSONRequestBody
+}
+
+type CancelAccountDeletionResponseObject interface {
+	VisitCancelAccountDeletionResponse(w http.ResponseWriter) error
+}
+
+type CancelAccountDeletion200JSONResponse AuthResult
+
+func (response CancelAccountDeletion200JSONResponse) VisitCancelAccountDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAccountDeletiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelAccountDeletiondefaultApplicationProblemPlusJSONResponse) VisitCancelAccountDeletionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -743,6 +866,45 @@ func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeRespons
 	return err
 }
 
+type RequestAccountDeletionRequestObject struct {
+	Body *RequestAccountDeletionJSONRequestBody
+}
+
+type RequestAccountDeletionResponseObject interface {
+	VisitRequestAccountDeletionResponse(w http.ResponseWriter) error
+}
+
+type RequestAccountDeletion200JSONResponse AccountDeletion
+
+func (response RequestAccountDeletion200JSONResponse) VisitRequestAccountDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestAccountDeletiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RequestAccountDeletiondefaultApplicationProblemPlusJSONResponse) VisitRequestAccountDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyDesignerApplicationRequestObject struct {
 }
 
@@ -786,6 +948,9 @@ type StrictServerInterface interface {
 	// GetAppConfig 取得 App 設定
 	// (GET /v1/app/config)
 	GetAppConfig(ctx context.Context, request GetAppConfigRequestObject) (GetAppConfigResponseObject, error)
+	// CancelAccountDeletion 取消刪除帳號並登入
+	// (POST /v1/auth/deletion/cancel)
+	CancelAccountDeletion(ctx context.Context, request CancelAccountDeletionRequestObject) (CancelAccountDeletionResponseObject, error)
 	// Login 用 email 和密碼登入
 	// (POST /v1/auth/login)
 	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
@@ -801,6 +966,9 @@ type StrictServerInterface interface {
 	// GetMe 取得目前登入的使用者
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// RequestAccountDeletion 申請刪除帳號
+	// (POST /v1/me/deletion)
+	RequestAccountDeletion(ctx context.Context, request RequestAccountDeletionRequestObject) (RequestAccountDeletionResponseObject, error)
 	// GetMyDesignerApplication 取得自己最近一筆設計師申請
 	// (GET /v1/me/designer-application)
 	GetMyDesignerApplication(ctx context.Context, request GetMyDesignerApplicationRequestObject) (GetMyDesignerApplicationResponseObject, error)
@@ -865,6 +1033,37 @@ func (sh *strictHandler) GetAppConfig(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAppConfigResponseObject); ok {
 		if err := validResponse.VisitGetAppConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelAccountDeletion operation middleware
+func (sh *strictHandler) CancelAccountDeletion(w http.ResponseWriter, r *http.Request) {
+	var request CancelAccountDeletionRequestObject
+
+	var body CancelAccountDeletionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelAccountDeletion(ctx, request.(CancelAccountDeletionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelAccountDeletion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelAccountDeletionResponseObject); ok {
+		if err := validResponse.VisitCancelAccountDeletionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1013,6 +1212,37 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// RequestAccountDeletion operation middleware
+func (sh *strictHandler) RequestAccountDeletion(w http.ResponseWriter, r *http.Request) {
+	var request RequestAccountDeletionRequestObject
+
+	var body RequestAccountDeletionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RequestAccountDeletion(ctx, request.(RequestAccountDeletionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestAccountDeletion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestAccountDeletionResponseObject); ok {
+		if err := validResponse.VisitRequestAccountDeletionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMyDesignerApplication operation middleware
 func (sh *strictHandler) GetMyDesignerApplication(w http.ResponseWriter, r *http.Request) {
 	var request GetMyDesignerApplicationRequestObject
@@ -1042,41 +1272,48 @@ func (sh *strictHandler) GetMyDesignerApplication(w http.ResponseWriter, r *http
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"zFhdd9PI+f8qOvP/39WOHQIFfEWgLeWwvBzC9obN2Uysia1F0qijMdTl+BwlmxeDHRJIMDVJmywF1ktI",
-	"TFhKvIkJ32XjkeSrfIWekWRbthUw22TbK0bM5Hn9Pc/ze3wHxLGiYRWpVAexO4AgXcOqjpyPqwSPykjh",
-	"xzhWKVIpP0JNk6U4pBJWI5r74jff6Fjld3o8iRTIT/9P0BiIgf+LtORH3Fs90pCbyWRCQER6nEgaFwdi",
-	"oJ4v2y+f7Vez1/5wTjh9/MTJ/epdwJ95f8tFD2raOayOSQn+oRGsIUIl12IZUqTTPyGiS65B7dKtpQ12",
-	"d9ZcNszCa+vJpDCoaYJ1N2suvwIhgP4CFU1GIAb6+471RUEI0LTGP3VKJDUBMiGgSOpQStMwoUg8UEnt",
-	"/X2zUK0bRWbkXOENVezDVH01ay69NQuvOxRGgxRmQoCgP6ckgkQQuxGoPdTh8nBTCB79BsUpt3owRZPX",
-	"kJ6SaXfAKL6Jgnz4Kcd289aTSXstZ25OmIu7bLkkjHBJmEh/dZIfE84iSBARvkpFowNxR5JzRCNCEkER",
-	"kaAQpnREPoWPL/mbTu9dSz0BQW6eI0hEKpWgrHf7iRQoyc6hGXSopM94X31xrAQZq0Fdv42J2B2gUz8b",
-	"C/3HTgnMyLH1x2zq27Z8xjEhKE7DSUx0FB6FlCKS/mR+XRt9WoO8/B3SpYSKyGCrCru9jRMEKRIHnYSP",
-	"YaJACmJAhBSFqaSgIFdFSddkmL4MFdQepkElHfReEtufRftPD8CTo8fCJ+L9KHxSPDYWPg37o+GB0ePx",
-	"E+Jv0cmxU4ElJak6hQkCle4Ym+v/tF/MsXzBhSKr/GgXV/arWfZ6jpXX9ozxWmWWza8JI2dGeJcItee2",
-	"LwmlQAQSxGMpYfUagnpQAbO5lxzt7jskCmZxwly+y4xqsLRbErrdiHWHoOWSADWN4FtI3DPGAwX2lh09",
-	"ibXu1FzCRBL+eICb+k1JditBokjRP1VzDVwN8T8DmaZASAhMO/IopKmexfjgOeT+YSfaJRE0hbbDz+eu",
-	"Hx9Nl0I+fPdYIhdULRXQ/TpA35G97xfY/KyZLVilTfagul/N9/9sLAxEvZoHoR6K5GBwX2hcCQ1c59lc",
-	"ubbznFXe1Qu5+uo6nxojZ0Z6xrUfIx3dfGfHHt9i24/ZxjvPjROBbvQIqHbpjjgubb+ar1Vm7W/f12dm",
-	"7WczIHQoyOuAzecApUdwDDWRjdSUwpVoSBW51yHQKF/Q6BvI35ZbwWl3oruVLUzVH23VV6espY396lKt",
-	"sm4WZsxS0dp8Zi1uuuTg9aw543Qxzwgvz6o7FGSoJ0EIjBJ8G4SAAm+ilBZoyaV0TyMCtl9CWb4yBmI3",
-	"Pru6QWa4k8OZy4b94UGtYljr09bij/Zabr+6xHb/Yb556H7Wx++bxQlrYltQUzJ3jv8DRzkEKUmhzpT7",
-	"TQ1KqY+mdoxBLAZUAw92bffv1tT3LkczX03W3s/Wvytbz7bdJFhPJt0M2aV75ni5rUTOXrly8cLl818P",
-	"fXHl+tfXBy/+/nLgNEXU4xtdV60+2hR6PHq6KUNSKUpw+hMCVKJyR8f3LC5OmBv/YltvrHcL9tO1+uq8",
-	"9XYyyAz3P/wCkpRqeiwSUTAh+HYf1LQIIgQTPTKK8U1JTYR1GdMwhS7Z+jhhcW4bdvqauRP3oEx96ZG/",
-	"/5it/DI6d2icRW8UQje67NK6XcqyypoLdXO1wmamOYGZ2BY4uFvyRjGWEVSDB2ODC7Zi06a2O7gcWSie",
-	"IhJND/FqdUM76jB0TtsDlqHiDpt6bmYLdmmHTd8zixNsrsB2H/O50yDbTuE7xjqCWsZzHLn7m6SO4W7h",
-	"lxx8CZy2LZZrFUMYvHpBYPNZ6+3knjHBprLm4k91o1jbeW+/mDNX+XRl07NsZcv+Li+M8PYmJJA6IliL",
-	"T63FFeE8FtjDvHB9SLBKOVads55W94yJr1T7xZxVnrRf5AQRx/UIRfFkWKcwfrNPEQXr1SthQLDKhvO0",
-	"CdSmcYNXL4AQuNXY40C0r78vyvOLNaRCTQIxMNAX7RtwKDlNOgGN3OqP8KKJNxfQBKLBPYY9WmG5Rzys",
-	"D6psbm2/mjdfPjVXnrtLqLsZmn8rs/kX7sZoLhv8sFg25966t3vGBHCsIS6JEUEMnEe0tf+G2vf1Y9Ho",
-	"R3b1z9vRW0oCtvQrF90mNwa9pTJIUtM0374fAnpKUSBJOzSbo82ZfXZpnW084RmCCd1r+WCYP3finaLJ",
-	"iIwTkjvGsO6obA/LF861W0hIp2exmD60UPgXy0x7tTrj6iiz0FrdA9LQqOB5dm/lEBJiLZYEp+/wWmPl",
-	"aetp1dXgTwxvJV2ZwSn60dTw+64oHQ+g3FtvuMaZ7V/ujdcDHSrj7343hjPDbc46evareXtjwavIRt8T",
-	"rLUcy+6wZ5vmo+zHfScoIekUkYO9v9Z48T+Czf5fCZveUDlCbLoaeFt1lPAZu/TWvP/8E5gVvRka9nmu",
-	"H5y/c84ADiK+R5PQA5fXXzm7gVS/O81s603dGHcryVq/y3anWPkHc7Vy9AXsqu2gW76si02u1Mi8gnzz",
-	"umuqXkJHOU69nzQPdZL2GimP1rlNzikOvuC8/2Atlmxj6sBCUVBgrXw0humDCuWIwhqs8L8aZ3vmJdva",
-	"9O/AvWHU0UQ4G3UUda7Ur8wfVuqFnFXkPxqmiOxx8FgkIuM4lJNYp7FT0VNRZx/35B/MSq2lSv3xsvPr",
-	"gkPvOd/KhO4E9vA9Y9xFjXeY2eYHB01+EDUk8dAEifJiYG+vsew0e5jvjoonoRmUzHDm3wMA",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

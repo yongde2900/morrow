@@ -4,17 +4,34 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/apperr"
 )
 
+func newProblem(status int, code, title string) gen.Problem {
+	return gen.Problem{Type: "about:blank", Title: title, Status: status, Code: code}
+}
+
 // writeProblem 寫出 RFC 9457 Problem。
 func writeProblem(w http.ResponseWriter, status int, code, title string) {
+	writeProblemBody(w, status, newProblem(status, code, title))
+}
+
+func writeProblemBody(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(gen.Problem{Type: "about:blank", Title: title, Status: status, Code: code})
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// extendedProblem 把額外欄位併進 Problem；基本欄位最後寫入，不會被覆蓋。
+func extendedProblem(e *apperr.Error) map[string]any {
+	p := newProblem(e.Status, e.Code, e.Title)
+	body := maps.Clone(e.Extensions)
+	body["type"], body["title"], body["status"], body["code"] = p.Type, p.Title, p.Status, p.Code
+	return body
 }
 
 // requestErrorHandler 處理請求無法解析的情況（例如 JSON 格式錯誤）。
@@ -27,6 +44,10 @@ func requestErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 func responseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	var appErr *apperr.Error
 	if errors.As(err, &appErr) {
+		if len(appErr.Extensions) > 0 {
+			writeProblemBody(w, appErr.Status, extendedProblem(appErr))
+			return
+		}
 		writeProblem(w, appErr.Status, appErr.Code, appErr.Title)
 		return
 	}

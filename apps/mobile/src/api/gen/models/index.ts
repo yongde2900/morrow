@@ -8,9 +8,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accountDeletion';
 export * from './appConfig';
 export * from './authResult';
 export * from './credentials';
+export * from './deletionCancel';
+export * from './deletionRequest';
 export * from './designerApplication';
 export * from './designerApplicationInput';
 export * from './designerApplicationStatus';

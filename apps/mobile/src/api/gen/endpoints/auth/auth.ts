@@ -27,8 +27,11 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AccountDeletion,
   AuthResult,
   Credentials,
+  DeletionCancel,
+  DeletionRequest,
   ProblemResponse,
   User
 } from '../../models';
@@ -471,3 +474,191 @@ export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = Pro
 
 
 
+export type requestAccountDeletionResponse200 = {
+  data: AccountDeletion
+  status: 200
+}
+
+export type requestAccountDeletionResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type requestAccountDeletionResponseSuccess = (requestAccountDeletionResponse200) & {
+  headers: Headers;
+};
+export type requestAccountDeletionResponseError = (requestAccountDeletionResponseDefault) & {
+  headers: Headers;
+};
+
+export type requestAccountDeletionResponse = (requestAccountDeletionResponseSuccess | requestAccountDeletionResponseError)
+
+export const getRequestAccountDeletionUrl = () => {
+
+
+
+
+  return `/v1/me/deletion`
+}
+
+/**
+ * 帳號保留 14 天後永久刪除。成功後這個帳號的所有 token（包含這次請求用的）都會失效。
+ * @summary 申請刪除帳號
+ */
+export const requestAccountDeletion = async (deletionRequest: DeletionRequest, options?: Parameters<typeof fetcher>[1]): Promise<requestAccountDeletionResponse> => {
+
+  return fetcher<requestAccountDeletionResponse>(getRequestAccountDeletionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deletionRequest)
+  }
+);}
+
+
+
+
+
+export const getRequestAccountDeletionMutationKey = () => ['requestAccountDeletion'] as const;
+
+export const getRequestAccountDeletionMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountDeletion>>, TError,RequestAccountDeletionMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestAccountDeletion>>, TError,RequestAccountDeletionMutationVariables, TContext> => {
+
+const mutationKey = getRequestAccountDeletionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestAccountDeletion>>, RequestAccountDeletionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestAccountDeletion(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestAccountDeletionMutationResult = NonNullable<Awaited<ReturnType<typeof requestAccountDeletion>>>
+    export type RequestAccountDeletionMutationBody = DeletionRequest
+    export type RequestAccountDeletionMutationError = ProblemResponse
+    export type RequestAccountDeletionMutationVariables = {data: DeletionRequest}
+
+    /**
+ * 帳號保留 14 天後永久刪除。成功後這個帳號的所有 token（包含這次請求用的）都會失效。
+ * @summary 申請刪除帳號
+ */
+export const useRequestAccountDeletion = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountDeletion>>, TError,RequestAccountDeletionMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestAccountDeletion>>,
+        TError,
+        RequestAccountDeletionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestAccountDeletionMutationOptions(options), queryClient);
+    }
+    export type cancelAccountDeletionResponse200 = {
+  data: AuthResult
+  status: 200
+}
+
+export type cancelAccountDeletionResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type cancelAccountDeletionResponseSuccess = (cancelAccountDeletionResponse200) & {
+  headers: Headers;
+};
+export type cancelAccountDeletionResponseError = (cancelAccountDeletionResponseDefault) & {
+  headers: Headers;
+};
+
+export type cancelAccountDeletionResponse = (cancelAccountDeletionResponseSuccess | cancelAccountDeletionResponseError)
+
+export const getCancelAccountDeletionUrl = () => {
+
+
+
+
+  return `/v1/auth/deletion/cancel`
+}
+
+/**
+ * 使用登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證，只能用一次。
+ * @summary 取消刪除帳號並登入
+ */
+export const cancelAccountDeletion = async (deletionCancel: DeletionCancel, options?: Parameters<typeof fetcher>[1]): Promise<cancelAccountDeletionResponse> => {
+
+  return fetcher<cancelAccountDeletionResponse>(getCancelAccountDeletionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deletionCancel)
+  }
+);}
+
+
+
+
+
+export const getCancelAccountDeletionMutationKey = () => ['cancelAccountDeletion'] as const;
+
+export const getCancelAccountDeletionMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAccountDeletion>>, TError,CancelAccountDeletionMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelAccountDeletion>>, TError,CancelAccountDeletionMutationVariables, TContext> => {
+
+const mutationKey = getCancelAccountDeletionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelAccountDeletion>>, CancelAccountDeletionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  cancelAccountDeletion(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelAccountDeletionMutationResult = NonNullable<Awaited<ReturnType<typeof cancelAccountDeletion>>>
+    export type CancelAccountDeletionMutationBody = DeletionCancel
+    export type CancelAccountDeletionMutationError = ProblemResponse
+    export type CancelAccountDeletionMutationVariables = {data: DeletionCancel}
+
+    /**
+ * 使用登入回 `ACCOUNT_PENDING_DELETION` 時附上的取消憑證，只能用一次。
+ * @summary 取消刪除帳號並登入
+ */
+export const useCancelAccountDeletion = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAccountDeletion>>, TError,CancelAccountDeletionMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelAccountDeletion>>,
+        TError,
+        CancelAccountDeletionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelAccountDeletionMutationOptions(options), queryClient);
+    }

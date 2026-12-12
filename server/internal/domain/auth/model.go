@@ -18,6 +18,11 @@ var (
 	ErrInvalidCredentials = apperr.New("INVALID_CREDENTIALS", http.StatusUnauthorized, "email 或密碼不正確")
 	ErrTooManyAttempts    = apperr.New("TOO_MANY_ATTEMPTS", http.StatusTooManyRequests, "登入失敗次數過多，請稍後再試")
 	ErrUnauthenticated    = apperr.New("UNAUTHENTICATED", http.StatusUnauthorized, "請先登入")
+	ErrInvalidPassword    = apperr.New("INVALID_PASSWORD", http.StatusUnprocessableEntity, "密碼不正確")
+	ErrInvalidCancelToken = apperr.New("INVALID_CANCEL_TOKEN", http.StatusUnauthorized, "請重新登入")
+	// Login 回的副本帶 deletionScheduledAt 和 deletionCancelToken。
+	// 取消憑證是一次性的，交給 CancelDeletion 使用；它能換到 session，不能寫進 log。
+	ErrAccountPendingDeletion = apperr.New("ACCOUNT_PENDING_DELETION", http.StatusForbidden, "帳號刪除中")
 )
 
 // User 是登入用的帳號。
@@ -28,8 +33,11 @@ type User struct {
 	Email           string     `bun:"email,notnull"`
 	PasswordHash    string     `bun:"password_hash,notnull"`
 	EmailVerifiedAt *time.Time `bun:"email_verified_at"`
-	CreatedAt       time.Time  `bun:"created_at,notnull"`
-	UpdatedAt       time.Time  `bun:"updated_at,notnull"`
+	// 刪除帳號的申請時間和預定刪除時間，兩個欄位同時有值或同時為 nil。
+	DeletionRequestedAt *time.Time `bun:"deletion_requested_at"`
+	DeletionScheduledAt *time.Time `bun:"deletion_scheduled_at"`
+	CreatedAt           time.Time  `bun:"created_at,notnull"`
+	UpdatedAt           time.Time  `bun:"updated_at,notnull"`
 }
 
 // AuthResult 是註冊或登入成功的結果：交給 App 的 token 和使用者。
