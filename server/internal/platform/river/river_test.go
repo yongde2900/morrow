@@ -1,10 +1,7 @@
 package river_test
 
 import (
-	"bytes"
 	"context"
-	"log"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +9,7 @@ import (
 	upstream "github.com/riverqueue/river"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/logtest"
 	"github.com/yongde2900/morrow/server/internal/platform/river"
 )
 
@@ -45,15 +43,7 @@ func TestClientStartsAndStops(t *testing.T) {
 
 // River 自己的 log 要走應用程式的 logger，不用它預設的 STDOUT。
 func TestClientLogsToDefaultLogger(t *testing.T) {
-	// slog.SetDefault 也會接管 log package，只換回 slog 的預設值不會復原它。
-	logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
-	t.Cleanup(func() {
-		slog.SetDefault(logger)
-		log.SetOutput(writer)
-		log.SetFlags(flags)
-	})
-	var buf bytes.Buffer
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	buf := logtest.Capture(t)
 
 	workers := upstream.NewWorkers()
 	upstream.AddWorker(workers, &noopWorker{})

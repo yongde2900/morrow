@@ -1,13 +1,12 @@
 package handler_test
 
 import (
-	"bytes"
 	"io"
-	"log"
-	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/yongde2900/morrow/server/internal/platform/logtest"
 )
 
 func TestRequestValidationRejectsSpecViolations(t *testing.T) {
@@ -105,21 +104,6 @@ func TestRequestValidationKeepsAuthAndRouting(t *testing.T) {
 	}
 }
 
-// captureLog 把 slog 的輸出改寫進回傳的 buffer，測完復原。
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	// slog.SetDefault 也會接管 log package，只換回 slog 的預設值不會復原它。
-	logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
-	t.Cleanup(func() {
-		slog.SetDefault(logger)
-		log.SetOutput(writer)
-		log.SetFlags(flags)
-	})
-	var buf bytes.Buffer
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	return &buf
-}
-
 // 被擋下的請求只在 log 記路徑和原因，不能帶出送來的值（例如明文密碼）。
 func TestRequestValidationDoesNotLogValues(t *testing.T) {
 	srv, _ := newServer(t)
@@ -132,7 +116,7 @@ func TestRequestValidationDoesNotLogValues(t *testing.T) {
 		"incomplete JSON":               {`{"password":"hunter2-secret"`, "hunter2-secret"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			logged := captureLog(t)
+			logged := logtest.Capture(t)
 			got := call(t, srv, http.MethodPost, "/v1/auth/login", "", tc.body)
 			wantProblem(t, got, http.StatusBadRequest, "BAD_REQUEST")
 			if !strings.Contains(logged.String(), "bad request") {
