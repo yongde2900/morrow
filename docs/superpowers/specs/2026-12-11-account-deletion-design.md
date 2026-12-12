@@ -171,7 +171,7 @@
 | `CancelDeletion(ctx, cancelToken, unhide func(ctx context.Context, userID uuid.UUID) error) (*AuthResult, error)` | 用 `GETDEL` 取出並作廢憑證，不存在回 `ErrInvalidCancelToken` → 開交易：鎖住使用者（不存在回 `ErrInvalidCancelToken`）、清掉兩個刪除欄位（不是刪除中時略過）→ 呼叫 `unhide` → 提交 → 建立 session |
 | `UsersDueForDeletion(ctx, now, after, limit) ([]uuid.UUID, error)` | `deletion_scheduled_at <= now` 且 `id > after` 的使用者，依 `id` 排序，最多 `limit` 筆（游標分頁；第一批傳 `uuid.Nil`） |
 | `PurgeIfDue(ctx, userID, now, deleteData func(ctx context.Context) error) (bool, error)` | 開交易：鎖住使用者 → 不存在、不是刪除中或還沒到期就結束，回傳 `false` → 呼叫 `deleteData` → 刪除 `users` 這一列 → 提交 → 撤銷全部 session → 回傳 `true` |
-| `Login`（既有） | 密碼正確後，帳號刪除中時回 `*PendingDeletionError{ScheduledAt, CancelToken}`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
+| `Login`（既有） | 密碼正確後，帳號刪除中時回帶 `Extensions` 的 `ErrAccountPendingDeletion`（code `ACCOUNT_PENDING_DELETION`），不建立 session |
 
 - 傳入的函式回傳錯誤時，整個交易回滾，`auth` 把錯誤原樣回傳。
 - 交易用 `platform/db.RunInTx`；傳入的函式拿到的 `ctx` 帶著同一個交易，其他領域的 store 從 context 取得連線（`CLAUDE.md`「交易」）。
@@ -179,7 +179,7 @@
 - 每個方法的註解寫清楚：傳入的函式在哪個時間點、在哪個交易裡被呼叫。
 - 內部步驟（驗證密碼、作廢憑證、撤銷 session、建立 session）是 `auth` 的未公開方法，不對外提供。
 
-`*PendingDeletionError` 是 `auth` 定義的錯誤型別，帶刪除時間和取消憑證；handler 把它轉成帶 `deletionScheduledAt`、`deletionCancelToken` 的 problem。`ErrInvalidCancelToken` 是 `apperr`（`INVALID_CANCEL_TOKEN`、401、「請重新登入」）。`ErrInvalidPassword` 是 `apperr`（`INVALID_PASSWORD`、422、「密碼不正確」）。
+`ErrAccountPendingDeletion` 是 `apperr`（`ACCOUNT_PENDING_DELETION`、403、「帳號刪除中」）。`Login` 回傳它的副本，用 `apperr.Error` 的 `Extensions` 帶刪除時間和取消憑證（key 是 `deletionScheduledAt`、`deletionCancelToken`）；`errors.Is` 依 code 比對，副本仍等於 `ErrAccountPendingDeletion`。handler 既有的錯誤處理把 `Extensions` 併進 problem，不需要為它另寫分支。`ErrInvalidCancelToken` 是 `apperr`（`INVALID_CANCEL_TOKEN`、401、「請重新登入」）。`ErrInvalidPassword` 是 `apperr`（`INVALID_PASSWORD`、422、「密碼不正確」）。
 
 **並行：登入和申請刪除同時發生（接受的風險）**
 
@@ -244,7 +244,7 @@ Apple 和 Google 都沒有規定刪除中的帳號要隱藏（2026-12-11 查過�
 
 ### 3.7 handler
 
-- `server/internal/handler/auth.go`：`RequestAccountDeletion`、`CancelAccountDeletion` 呼叫 `account.Service`；`Login` 的 `*PendingDeletionError` 轉成 403 problem 並帶 `deletionScheduledAt`、`deletionCancelToken`。
+- `server/internal/handler/auth.go`：`RequestAccountDeletion`、`CancelAccountDeletion` 呼叫 `account.Service`；`Login` 的 `ErrAccountPendingDeletion` 由 `problem.go` 的錯誤處理轉成 403 problem，`Extensions` 裡的 `deletionScheduledAt`、`deletionCancelToken` 併進本文（基本欄位不會被覆蓋）。
 - `handler.NewRouter` 多接收 `*account.Service`；`cmd/apisrv` 組裝。
 - `CancelAccountDeletion` 回應的 `user.isDesigner` 一樣呼叫 `designer.Service.IsDesigner`。
 

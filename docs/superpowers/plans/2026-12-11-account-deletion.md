@@ -156,12 +156,13 @@ git commit -m "Store sessions in a per-user Redis hash with the user id in the t
   - `const DeletionGracePeriod = 14 * 24 * time.Hour`
   - `ErrInvalidPassword = apperr.New("INVALID_PASSWORD", 422, "密碼不正確")`
   - `ErrInvalidCancelToken = apperr.New("INVALID_CANCEL_TOKEN", 401, "請重新登入")`
-  - `type PendingDeletionError struct { ScheduledAt time.Time; CancelToken string }`，`Error() string`；常數 `CodeAccountPendingDeletion = "ACCOUNT_PENDING_DELETION"`
+  - `ErrAccountPendingDeletion = apperr.New("ACCOUNT_PENDING_DELETION", 403, "帳號刪除中")`（執行後修訂：取代原本的錯誤型別和常數）
+  - 執行後修訂：`apperr.Error` 新增 `Extensions map[string]any`、`WithExtensions`（回傳副本）和依 code 比對的 `Is`
   - `(*Service).RequestDeletion(ctx, password string, hide func(ctx context.Context, userID uuid.UUID) error) (time.Time, error)`
   - `(*Service).CancelDeletion(ctx, cancelToken string, unhide func(ctx context.Context, userID uuid.UUID) error) (*AuthResult, error)`
   - `(*Service).UsersDueForDeletion(ctx, now time.Time, after uuid.UUID, limit int) ([]uuid.UUID, error)`（執行時修訂：游標分頁）
   - `(*Service).PurgeIfDue(ctx, userID uuid.UUID, now time.Time, deleteData func(ctx context.Context) error) (bool, error)`
-  - `Login` 簽名不變，帳號刪除中時回 `*PendingDeletionError`
+  - `Login` 簽名不變，帳號刪除中時回帶 `Extensions` 的 `ErrAccountPendingDeletion`（執行後修訂）
 
 各方法的步驟依 spec §3.3 的表格，順序不能改。三個帶函式的方法都先用 `SELECT … FOR UPDATE` 鎖住 `users` 那一列，才呼叫傳入的函式；交易提交之後才處理 Redis（撤銷或建立 session）。每個方法的註解寫明傳入的函式在哪個時間點、在哪個交易裡被呼叫。
 
@@ -175,7 +176,7 @@ git commit -m "Store sessions in a per-user Redis hash with the user id in the t
   - 已是刪除中再申請 → 兩個欄位不變。
   - `hide` 回傳錯誤 → 回傳該錯誤；欄位不變；session 還在。
   - 沒有 session 的 context → `ErrUnauthenticated`。
-- `Login`：刪除中、密碼正確 → `*PendingDeletionError`，`ScheduledAt` 正確、`CancelToken` 非空；沒有建立 session（`user_sessions:<id>` 不存在）；`login_fail:<email>` 已歸零。密碼錯誤 → `ErrInvalidCredentials`。
+- `Login`（執行後修訂）：刪除中、密碼正確 → `ErrAccountPendingDeletion`，`Extensions` 的 `deletionScheduledAt`（UTC）正確、`deletionCancelToken` 非空；沒有建立 session（`user_sessions:<id>` 不存在）；`login_fail:<email>` 已歸零。密碼錯誤 → `ErrInvalidCredentials`。
 - `CancelDeletion`：
   - 用登入拿到的憑證 → 欄位清空、`unhide` 被呼叫、回傳的 token 可以 `Authenticate`。
   - 同一張憑證第二次 → `ErrInvalidCancelToken`。
@@ -266,7 +267,7 @@ git commit -m "Add the account flow for deletion, cancellation, and purge"
 - Modify: `server/cmd/apisrv/main.go`
 
 **Interfaces:**
-- Consumes: Task 4 的 `account.Service`、Task 3 的 `*auth.PendingDeletionError`
+- Consumes: Task 4 的 `account.Service`、Task 3 的 `auth.ErrAccountPendingDeletion`（執行後修訂）
 - Produces: `handler.NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service, accountSvc *account.Service) (http.Handler, error)`
 
 - [x] **Step 1: 改規格並產生程式碼**
@@ -289,7 +290,7 @@ Expected: 產生成功；沒有破壞性變更。
 - [x] **Step 3: 實作**
 
 - `RequestAccountDeletion`、`CancelAccountDeletion` 呼叫 `account.Service`；`CancelAccountDeletion` 的 `isDesigner` 呼叫 `designer.Service.IsDesigner`。
-- `Login`：`errors.As(err, &pending)` 時回傳產生的 default problem 回應型別，status 403，帶兩個擴充欄位；其他錯誤照舊交給既有的錯誤處理。
+- `Login`（執行後修訂）：handler 不另寫分支，錯誤照舊交給既有的錯誤處理；`problem.go` 把 `apperr.Error` 的 `Extensions` 併進 problem（status 403，帶兩個擴充欄位）。
 - `cmd/apisrv` 組裝 `account.NewService` 傳給 `NewRouter`；既有測試的 `NewRouter` 呼叫一起更新。
 
 - [x] **Step 4: 確認測試通過**
