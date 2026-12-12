@@ -53,7 +53,7 @@ auth 目前的三種資料都符合：session 遺失 → 登出；取消憑證�
 
 **做法**：
 - `server/internal/platform/logctx/logctx.go`：`func NewHandler(next slog.Handler) slog.Handler`。`Handle` 從 context 取 `middleware.GetReqID(ctx)`，有值就加上 `request_id` 屬性；`WithAttrs`、`WithGroup` 回傳仍會加 `request_id` 的 handler。
-- `cmd/apisrv` 和 `cmd/worker` 啟動時 `slog.SetDefault(slog.New(logctx.NewHandler(slog.NewTextHandler(os.Stderr, nil))))`；worker 沒有請求，不會有 `request_id`，但用同一種 logger 讓格式一致。
+- `logctx.New(w io.Writer) *slog.Logger` 回傳 JSON 格式（`slog.NewJSONHandler`）並包上 `NewHandler` 的 logger（使用者要求 JSON，log 平台可以直接解析欄位）。`cmd/apisrv` 和 `cmd/worker` 啟動時 `slog.SetDefault(logctx.New(os.Stderr))`；測試的 `logtest` 維持 text 格式，測試檢查的是欄位；worker 沒有請求，不會有 `request_id`，但用同一種 logger 讓格式一致。
 - `accessLog` 不再自己加 `request_id`，改由 logger 加上。
 - `logtest.CaptureTo` 也包上 `logctx.NewHandler`，測試看到的 log 和正式執行時一樣。
 - 換掉 chi 的 `Recoverer`：它印 panic stack 時直接寫 stderr，不經過 slog。改成 `handler/recover.go` 的 `recoverPanic`：`slog.ErrorContext(ctx, "panic", "panic", 值, "stack", 堆疊)`，回應用和其他錯誤相同的 500 problem（`code` 為 `INTERNAL`）；`http.ErrAbortHandler` 照 chi 的做法不記錄、直接再丟出。
