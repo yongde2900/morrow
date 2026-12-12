@@ -3,7 +3,7 @@
 > 日期：2026-12-12
 > 狀態：設計確定
 
-行為不變的整理，只改 server 端。兩件事都是刪除帳號（PR #9）審查和討論後留下的。
+只改 server 端。前兩件是行為不變的整理，都是刪除帳號（PR #9）審查和討論後留下的；第三件是使用者要求加在同一個 PR 的 access log。
 
 ## 1. Redis 只放可以遺失的資料，存取集中到 `cache`
 
@@ -36,7 +36,19 @@ auth 目前的三種資料都符合：session 遺失 → 登出；取消憑證�
 
 **做法**：`server/internal/platform/logtest/logtest.go`，`func Capture(t *testing.T) *bytes.Buffer`，以及給需要自訂 writer 的測試用的 `func CaptureTo(t *testing.T, w io.Writer)`（`Capture` 呼叫它），註解寫明會改動全域 logger、不能和 `t.Parallel()` 併用。四處都改用它。
 
+## 3. 每個請求一行 access log
+
+**為什麼**：`make api` 執行時只有啟動那一行和 400、500 的 log，App 打了哪些請求、拿到什麼狀態都看不到；開發時看不到 App 的行為，上線後也沒有請求紀錄可查。
+
+**做法**：
+- `server/internal/handler/accesslog.go`：`func accessLog(next http.Handler) http.Handler`，用 chi 的 `middleware.NewWrapResponseWriter` 取得狀態碼和寫出的位元組數。
+- 每個請求結束時寫一筆 `slog.InfoContext(ctx, "request", ...)`，欄位：`method`、`path`（`r.URL.Path`）、`status`、`bytes`、`duration`（`time.Duration`）、`request_id`（`middleware.GetReqID`）。handler 沒寫狀態碼時記 200。等級一律 Info；500 的錯誤內容仍由 `problem.go` 另外以 Error 記錄。
+- 不記 query string、header、body：裡面可能有密碼、token、取消憑證。
+- 順序：`r.Use(middleware.RequestID, accessLog, middleware.Recoverer, validator)`。放在 `Recoverer` 外層，panic 變成的 500 也會記到；放在驗證外層，驗證擋下的 400 也會記到。
+- `CLAUDE.md` 後端分層的「錯誤」之後加一條：每個請求由 handler 的 access log 寫一行，不記 query、header、body。
+
 ## 不做的事
 
 - 不把 `*slog.Logger` 改成建構式注入（要改所有 service、River、middleware，現在不值得）。
 - 不改任何 API、資料表或 Redis 的 key 格式；既有的 session 不受影響。
+- access log 不做取樣、不排除特定路徑，也不記使用者 id（之後需要再加）。

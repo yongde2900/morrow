@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 把 auth 的 Redis 操作集中到 `cache.go`，寫下「Redis 只放可遺失資料」的規則，並把四份測試 log 擷取換成 `logtest.Capture`；行為不變。
+**Goal:** 把 auth 的 Redis 操作集中到 `cache.go`，寫下「Redis 只放可遺失資料」的規則，並把四份測試 log 擷取換成 `logtest.Capture`（行為不變）；再加每個請求一行的 access log。
 
 **Architecture:** auth 內新增未匯出的 `cache` 型別，service 只呼叫有業務意義的方法；新增測試用的 `platform/logtest`。
 
@@ -18,6 +18,7 @@
 - 分層以 `CLAUDE.md` 為準；`platform/logtest` 不 import 任何領域。
 - commit 訊息只寫變更內容，不加署名行。
 - 完成前：`make db-up`、`make check-gen`、`make test`。
+- access log 不記 query string、header、body。
 
 ## Review Focus
 
@@ -59,3 +60,24 @@
 - [x] **Step 3:** 實作，四處改用 `logtest.Capture` 或 `logtest.CaptureTo`（需要自訂 writer 時），刪掉各自的 helper。
 - [x] **Step 4:** `grep -rn 'slog.SetDefault' server --include=*_test.go` 只剩 `logtest`；`cd server && go test -count=1 ./...` 通過。
 - [x] **Step 5:** Commit：`Share test log capture through platform/logtest`
+
+### Task 3: access log（執行後新增：使用者要求加在這個 PR）
+
+**Files:**
+- Create: `server/internal/handler/accesslog.go`、`accesslog_test.go`
+- Modify: `server/internal/handler/router.go`、`CLAUDE.md`
+
+**Interfaces:**
+- Consumes: `logtest.Capture(t *testing.T) *bytes.Buffer`（Task 2）
+- Produces: `func accessLog(next http.Handler) http.Handler`（未匯出）
+
+- [ ] **Step 1:** `accesslog_test.go`（用 `logtest.Capture`）：
+  - 包住寫 201 和 `"ok"` 的 handler、前面掛 `middleware.RequestID`，打 `POST /v1/x?token=secret` → 恰好一筆 `msg=request`，含 `method=POST`、`path=/v1/x`、`status=201`、`bytes=2`、`duration=`、非空的 `request_id`；整段 log 不含 `secret`。
+  - handler 什麼都不寫 → `status=200`。
+  - `RequestID → accessLog → Recoverer →` 會 panic 的 handler → `status=500`。
+  - 經過 `NewRouter`：`POST /v1/auth/login` 送不合法的 JSON → access log 有 `status=400`。
+- [ ] **Step 2:** 確認失敗。
+- [ ] **Step 3:** 實作 `accessLog`，router 改成 `r.Use(middleware.RequestID, accessLog, middleware.Recoverer, validator)`；`CLAUDE.md` 後端分層「錯誤」之後加一條：「**log**：每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時、request id），不記 query、header、body。」
+- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
+- [ ] **Step 5:** Commit：`Log one line per API request`
+
