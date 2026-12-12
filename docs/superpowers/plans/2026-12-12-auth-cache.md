@@ -71,13 +71,13 @@
 - Consumes: `logtest.Capture(t *testing.T) *bytes.Buffer`（Task 2）
 - Produces: `func accessLog(next http.Handler) http.Handler`（未匯出）
 
-- [ ] **Step 1:** `accesslog_test.go`（用 `logtest.Capture`）：
+- [x] **Step 1:** `accesslog_test.go`（用 `logtest.Capture`）：
   - 包住寫 201 和 `"ok"` 的 handler、前面掛 `middleware.RequestID`，打 `POST /v1/x?token=secret` → 恰好一筆 `msg=request`，含 `method=POST`、`path=/v1/x`、`status=201`、`bytes=2`、`duration=`、非空的 `request_id`；整段 log 不含 `secret`。
   - handler 什麼都不寫 → `status=200`。
   - `RequestID → accessLog → Recoverer →` 會 panic 的 handler → `status=500`。
   - 經過 `NewRouter`：`POST /v1/auth/login` 送不合法的 JSON → access log 有 `status=400`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作 `accessLog`，router 改成 `r.Use(middleware.RequestID, accessLog, middleware.Recoverer, validator)`；`CLAUDE.md` 後端分層「錯誤」之後加一條：「**log**：每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時、request id），不記 query、header、body。」
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
-- [ ] **Step 5:** Commit：`Log one line per API request`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作 `accessLog`，router 改成 `r.Use(middleware.RequestID, accessLog, middleware.Recoverer, validator)`；`CLAUDE.md` 後端分層「錯誤」之後加一條：「**log**：每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時、request id），不記 query、header、body。」
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
+- [x] **Step 5:** Commit：`Log one line per API request`
 

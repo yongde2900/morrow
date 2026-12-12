@@ -42,7 +42,7 @@ auth 目前的三種資料都符合：session 遺失 → 登出；取消憑證�
 
 **做法**：
 - `server/internal/handler/accesslog.go`：`func accessLog(next http.Handler) http.Handler`，用 chi 的 `middleware.NewWrapResponseWriter` 取得狀態碼和寫出的位元組數。
-- 每個請求結束時寫一筆 `slog.InfoContext(ctx, "request", ...)`，欄位：`method`、`path`（`r.URL.Path`）、`status`、`bytes`、`duration`（`time.Duration`）、`request_id`（`middleware.GetReqID`）。handler 沒寫狀態碼時記 200。等級一律 Info；500 的錯誤內容仍由 `problem.go` 另外以 Error 記錄。
+- 每個請求結束時寫一筆 `slog.InfoContext(ctx, "request", ...)`，欄位：`method`、`path`（`r.URL.Path`）、`status`、`bytes`、`duration`（`time.Duration`）、`request_id`（`middleware.GetReqID`）。handler 沒寫狀態碼時記 200；panic 中斷（例如 `http.ErrAbortHandler`，`Recoverer` 會再丟出）而沒寫狀態碼時記 500，所以 log 用 `defer` 寫。等級一律 Info；500 的錯誤內容仍由 `problem.go` 另外以 Error 記錄。
 - 不記 query string、header、body：裡面可能有密碼、token、取消憑證。
 - 順序：`r.Use(middleware.RequestID, accessLog, middleware.Recoverer, validator)`。放在 `Recoverer` 外層，panic 變成的 500 也會記到；放在驗證外層，驗證擋下的 400 也會記到。
 - `CLAUDE.md` 後端分層的「錯誤」之後加一條：每個請求由 handler 的 access log 寫一行，不記 query、header、body。
