@@ -4,8 +4,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
 
@@ -71,10 +73,30 @@ func TestAccessLogRecordsRequest(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
 	line := accessLine(t, logged.String())
-	wantFields(t, line, "method=POST ", "path=/v1/x ", "status=201 ", "bytes=2 ", "duration=")
+	wantFields(t, line, "method=POST ", "path=/v1/x ", "status=201 ", "bytes=2 ", "duration_ms=")
+	if strings.Contains(line, " duration=") {
+		t.Errorf("access log = %q, want no duration field", line)
+	}
 	requestID(t, line)
 	if strings.Contains(logged.String(), "secret") {
 		t.Errorf("log contains a secret from the query, header or body: %q", logged)
+	}
+}
+
+func TestAccessLogRecordsDurationInMilliseconds(t *testing.T) {
+	logged := logtest.Capture(t)
+	h := accessLog(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		time.Sleep(5 * time.Millisecond)
+	}))
+
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+
+	line := accessLine(t, logged.String())
+	_, rest, _ := strings.Cut(line, " duration_ms=")
+	value, _, _ := strings.Cut(rest, " ")
+	ms, err := strconv.ParseFloat(value, 64)
+	if err != nil || ms < 5 || ms >= 1000 {
+		t.Errorf("access log = %q, want duration_ms in [5, 1000)", line)
 	}
 }
 

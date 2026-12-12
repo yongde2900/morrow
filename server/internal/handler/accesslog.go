@@ -28,7 +28,7 @@ func accessLog(next http.Handler) http.Handler {
 				"path", r.URL.Path,
 				"status", status,
 				"bytes", ww.BytesWritten(),
-				"duration", time.Since(start),
+				"duration_ms", float64(time.Since(start))/float64(time.Millisecond),
 			)
 		}()
 		next.ServeHTTP(ww, r)
