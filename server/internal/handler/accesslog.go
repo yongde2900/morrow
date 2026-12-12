@@ -13,19 +13,26 @@ func accessLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		// 用 defer：Recoverer 會重新丟出 http.ErrAbortHandler，中斷的請求也要記到。
+		completed := false
+		defer func() {
+			status := ww.Status()
+			if status == 0 {
+				status = http.StatusOK
+				if !completed {
+					status = http.StatusInternalServerError
+				}
+			}
+			slog.InfoContext(r.Context(), "request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", status,
+				"bytes", ww.BytesWritten(),
+				"duration", time.Since(start),
+				"request_id", middleware.GetReqID(r.Context()),
+			)
+		}()
 		next.ServeHTTP(ww, r)
-
-		status := ww.Status()
-		if status == 0 {
-			status = http.StatusOK
-		}
-		slog.InfoContext(r.Context(), "request",
-			"method", r.Method,
-			"path", r.URL.Path,
-			"status", status,
-			"bytes", ww.BytesWritten(),
-			"duration", time.Since(start),
-			"request_id", middleware.GetReqID(r.Context()),
-		)
+		completed = true
 	})
 }

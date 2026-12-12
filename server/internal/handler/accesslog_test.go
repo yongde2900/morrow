@@ -48,7 +48,10 @@ func TestAccessLogRecordsRequest(t *testing.T) {
 		_, _ = io.WriteString(w, "ok")
 	})))
 
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/x?token=secret", nil))
+	req := httptest.NewRequest(http.MethodPost, "/v1/x?token=secret", strings.NewReader(`{"password":"secret"}`))
+	req.Header.Set("Authorization", "Bearer secret")
+
+	h.ServeHTTP(httptest.NewRecorder(), req)
 
 	line := accessLine(t, logged.String())
 	wantFields(t, line, "method=POST ", "path=/v1/x ", "status=201 ", "bytes=2 ", "duration=", "request_id=")
@@ -56,7 +59,7 @@ func TestAccessLogRecordsRequest(t *testing.T) {
 		t.Errorf("access log = %q, want a non-empty request_id", line)
 	}
 	if strings.Contains(logged.String(), "secret") {
-		t.Errorf("log contains the query string: %q", logged)
+		t.Errorf("log contains a secret from the query, header or body: %q", logged)
 	}
 }
 
@@ -76,6 +79,25 @@ func TestAccessLogRecordsPanicAsInternalError(t *testing.T) {
 	}))))
 
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+
+	wantFields(t, accessLine(t, logged.String()), "status=500 ")
+}
+
+// Recoverer 會把 http.ErrAbortHandler 重新丟出，中斷的請求也要記到。
+func TestAccessLogRecordsAbortedRequest(t *testing.T) {
+	logged := logtest.Capture(t)
+	h := middleware.RequestID(accessLog(middleware.Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}))))
+
+	func() {
+		defer func() {
+			if got := recover(); got != http.ErrAbortHandler {
+				t.Errorf("recover() = %v, want http.ErrAbortHandler", got)
+			}
+		}()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+	}()
 
 	wantFields(t, accessLine(t, logged.String()), "status=500 ")
 }
