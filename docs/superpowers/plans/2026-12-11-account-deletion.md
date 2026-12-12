@@ -382,7 +382,7 @@ git commit -m "Run the account purge as a daily River job"
 - Create: `apps/mobile/src/features/auth/pendingDeletion.ts`（Zustand，不持久化）
 - Modify: `apps/mobile/src/features/auth/hooks/useAuthActions.ts`、`errors.ts`
 - Create: `apps/mobile/src/features/auth/components/DeleteAccountForm.tsx`（M6）、`PendingDeletionNotice.tsx`（M7）
-- Create: `apps/mobile/src/lib/date.ts`
+- Create: `apps/mobile/src/lib/date.ts`、`apps/mobile/src/features/auth/deletionDates.ts`（執行後修訂）
 - Test: 各檔案對應的 `.test.ts(x)`
 
 **Interfaces:**
@@ -392,10 +392,11 @@ git commit -m "Run the account purge as a daily River job"
   - `useSignIn` 收到 `ACCOUNT_PENDING_DELETION` 時呼叫 `setPending`（從 `error.problem` 取 `deletionScheduledAt`、`deletionCancelToken`）
   - `useRequestAccountDeletion()`：成功後呼叫 `signOut()`
   - `useCancelAccountDeletion()`：成功後 `signIn(token)`、`clear()`
-  - `formatDate(iso: string): string` → `YYYY 年 M 月 D 日`（裝置時區）；`requestDateOf(scheduledAt: string): string` = 減 14 天後的 `formatDate`
+  - `formatDate(iso: string): string` → `YYYY 年 M 月 D 日`（裝置時區），在 `lib/date.ts`
+  - `requestDateOf(scheduledAt: string): string` = 減 14 天後的 `formatDate`，和 14 天常數放在 `features/auth/deletionDates.ts`（執行後修訂：刪除帳號專屬的規則不放 `lib/`）
   - `errors.ts` 新增 `INVALID_PASSWORD: '密碼不正確'`、`INVALID_CANCEL_TOKEN: '請重新登入'`
-  - `DeleteAccountForm` props：`{ header?: ReactNode; onDeleted: () => void; onCancel: () => void }`
-  - `PendingDeletionNotice` props：`{ scheduledAt: string; onCancelled: () => void; onKeep: () => void }`
+  - `DeleteAccountForm` props：`{ header?: ReactNode; onCancel: () => void }`（執行後修訂：送出成功後由保護路由導覽）
+  - `PendingDeletionNotice` props：`{ scheduledAt: string }`（執行後修訂：導覽交給保護路由和 `pending`）
 
 - [x] **Step 1: 寫失敗的測試**
 
@@ -405,7 +406,7 @@ git commit -m "Run the account purge as a daily River job"
 - `useCancelAccountDeletion`：200 → `signedIn`、`pending` 清空；401 `INVALID_CANCEL_TOKEN` → 狀態仍是 `signedOut`。
 - `formatDate('2026-12-25T03:00:00Z')` 在 `Asia/Taipei` → `2026 年 12 月 25 日`；`requestDateOf` 同一個時間 → `2026 年 12 月 11 日`。
 - `DeleteAccountForm`：顯示 spec §4.2 的所有文案和六項清單；密碼空白時不送出；422 顯示「密碼不正確」；按「取消」呼叫 `onCancel`。
-- `PendingDeletionNotice`：標題和說明帶入兩個日期；「取消刪除並登入」成功呼叫 `onCancelled`；`INVALID_CANCEL_TOKEN` 顯示「請重新登入」後呼叫 `onKeep`；「維持刪除」呼叫 `onKeep` 並清掉 `pending`。
+- `PendingDeletionNotice`：標題和說明帶入兩個日期；「取消刪除並登入」成功後狀態變 `signedIn`、`pending` 清空；`INVALID_CANCEL_TOKEN` 顯示「請重新登入」，按「好」後清掉 `pending`；「維持刪除」清掉 `pending`。（執行後修訂）
 
 - [x] **Step 2: 確認測試失敗**
 

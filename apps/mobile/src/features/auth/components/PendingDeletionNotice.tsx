@@ -1,10 +1,11 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatDate, requestDateOf } from '@/lib/date';
+import { formatDate } from '@/lib/date';
 import { Logo } from '@/ui/Logo';
 import { colors, fonts } from '@/ui/theme';
 
+import { requestDateOf } from '../deletionDates';
 import { authErrorMessage } from '../errors';
 import { useCancelAccountDeletion } from '../hooks/useAuthActions';
 import { usePendingDeletion } from '../pendingDeletion';
