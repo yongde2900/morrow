@@ -10,6 +10,11 @@ describe('fetcher', () => {
   const fetchMock = jest.fn();
   const onUnauthorized = jest.fn();
   let token: string | null = null;
+  const originalFetch = global.fetch;
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+  });
 
   beforeEach(() => {
     fetchMock.mockReset();
@@ -81,5 +86,16 @@ describe('fetcher', () => {
   it('uses UNKNOWN when the error body is not a problem', async () => {
     fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
     await expect(fetcher('/v1/me')).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });
+  });
+
+  it('carries the parsed problem body', async () => {
+    const problem = { code: 'ACCOUNT_PENDING_DELETION', title: 'x', status: 403, deletionCancelToken: 'c-1' };
+    fetchMock.mockResolvedValue(jsonResponse(403, problem));
+    await expect(fetcher('/v1/auth/login')).rejects.toMatchObject({ problem });
+  });
+
+  it('leaves problem undefined when the body is not an object', async () => {
+    fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
+    await expect(fetcher('/v1/me')).rejects.toHaveProperty('problem', undefined);
   });
 });

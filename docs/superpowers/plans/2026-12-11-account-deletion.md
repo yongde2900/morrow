@@ -382,7 +382,7 @@ git commit -m "Run the account purge as a daily River job"
 - Create: `apps/mobile/src/features/auth/pendingDeletion.ts`（Zustand，不持久化）
 - Modify: `apps/mobile/src/features/auth/hooks/useAuthActions.ts`、`errors.ts`
 - Create: `apps/mobile/src/features/auth/components/DeleteAccountForm.tsx`（M6）、`PendingDeletionNotice.tsx`（M7）
-- Create: `apps/mobile/src/lib/date.ts`
+- Create: `apps/mobile/src/lib/date.ts`、`apps/mobile/src/features/auth/deletionDates.ts`（執行後修訂）
 - Test: 各檔案對應的 `.test.ts(x)`
 
 **Interfaces:**
@@ -392,12 +392,13 @@ git commit -m "Run the account purge as a daily River job"
   - `useSignIn` 收到 `ACCOUNT_PENDING_DELETION` 時呼叫 `setPending`（從 `error.problem` 取 `deletionScheduledAt`、`deletionCancelToken`）
   - `useRequestAccountDeletion()`：成功後呼叫 `signOut()`
   - `useCancelAccountDeletion()`：成功後 `signIn(token)`、`clear()`
-  - `formatDate(iso: string): string` → `YYYY 年 M 月 D 日`（裝置時區）；`requestDateOf(scheduledAt: string): string` = 減 14 天後的 `formatDate`
+  - `formatDate(iso: string): string` → `YYYY 年 M 月 D 日`（裝置時區），在 `lib/date.ts`
+  - `requestDateOf(scheduledAt: string): string` = 減 14 天後的 `formatDate`，和 14 天常數放在 `features/auth/deletionDates.ts`（執行後修訂：刪除帳號專屬的規則不放 `lib/`）
   - `errors.ts` 新增 `INVALID_PASSWORD: '密碼不正確'`、`INVALID_CANCEL_TOKEN: '請重新登入'`
-  - `DeleteAccountForm` props：`{ header?: ReactNode; onDeleted: () => void; onCancel: () => void }`
-  - `PendingDeletionNotice` props：`{ scheduledAt: string; onCancelled: () => void; onKeep: () => void }`
+  - `DeleteAccountForm` props：`{ header?: ReactNode; onCancel: () => void }`（執行後修訂：送出成功後由保護路由導覽）
+  - `PendingDeletionNotice` props：`{ scheduledAt: string }`（執行後修訂：導覽交給保護路由和 `pending`）
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 - `fetcher`：錯誤回應的本文出現在 `error.problem`。
 - `useSignIn`：403 `ACCOUNT_PENDING_DELETION` → `usePendingDeletion` 有值；token 沒有存。
@@ -405,23 +406,23 @@ git commit -m "Run the account purge as a daily River job"
 - `useCancelAccountDeletion`：200 → `signedIn`、`pending` 清空；401 `INVALID_CANCEL_TOKEN` → 狀態仍是 `signedOut`。
 - `formatDate('2026-12-25T03:00:00Z')` 在 `Asia/Taipei` → `2026 年 12 月 25 日`；`requestDateOf` 同一個時間 → `2026 年 12 月 11 日`。
 - `DeleteAccountForm`：顯示 spec §4.2 的所有文案和六項清單；密碼空白時不送出；422 顯示「密碼不正確」；按「取消」呼叫 `onCancel`。
-- `PendingDeletionNotice`：標題和說明帶入兩個日期；「取消刪除並登入」成功呼叫 `onCancelled`；`INVALID_CANCEL_TOKEN` 顯示「請重新登入」後呼叫 `onKeep`；「維持刪除」呼叫 `onKeep` 並清掉 `pending`。
+- `PendingDeletionNotice`：標題和說明帶入兩個日期；「取消刪除並登入」成功後狀態變 `signedIn`、`pending` 清空；`INVALID_CANCEL_TOKEN` 顯示「請重新登入」，按「好」後清掉 `pending`；「維持刪除」清掉 `pending`。（執行後修訂）
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `pnpm --filter mobile test -- features/auth api lib`
 Expected: FAIL
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 版面照畫布 M6、M7（標題、說明、卡片、按鈕位置與顏色；刪除按鈕 `#B4234F`），沿用 `AuthForm` 和 designer 頁面的鍵盤行為與樣式 token。
 
-- [ ] **Step 4: 確認測試通過**
+- [x] **Step 4: 確認測試通過**
 
 Run: `pnpm --filter mobile typecheck && pnpm --filter mobile test --ci`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/mobile/src
@@ -435,27 +436,27 @@ git commit -m "Add account deletion and cancellation to the auth feature"
 - Modify: `apps/mobile/src/app/index.tsx`（「刪除帳號」按鈕放在登出旁）、`apps/mobile/src/app/(auth)/login.tsx`（`pending` 有值時導到 `pending-deletion`）、`apps/mobile/src/app/_layout.tsx`（`account/delete` 放在 signedIn 保護下）
 - Test: `apps/mobile/src/__tests__/account-deletion.test.tsx`
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 頁面整合測試：首頁按「刪除帳號」到 M6 → 輸入密碼送出 → 回到登入頁；登入回 403 → 顯示 M7 和日期；「維持刪除」→ 回登入頁；再登入 →「取消刪除並登入」→ 首頁。
 
-- [ ] **Step 2: 確認測試失敗**
+- [x] **Step 2: 確認測試失敗**
 
 Run: `pnpm --filter mobile test -- __tests__/account-deletion`
 Expected: FAIL
 
-- [ ] **Step 3: 實作頁面和入口**
+- [x] **Step 3: 實作頁面和入口**
 
-- [ ] **Step 4: 確認測試通過**
+- [x] **Step 4: 確認測試通過**
 
 Run: `pnpm --filter mobile typecheck && pnpm --filter mobile test --ci`
 Expected: PASS
 
-- [ ] **Step 5: 模擬器驗證**
+- [x] **Step 5: 模擬器驗證**
 
 本機 API 和 Metro（`EXPO_PUBLIC_API_URL` 指向本機 API）：註冊 → 首頁「刪除帳號」→ 輸入密碼 → 回到登入頁 → 登入看到 M7 → 維持刪除 → 再登入 → 取消刪除並登入 → 首頁。每一步截圖，給 PR 使用。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/mobile/src

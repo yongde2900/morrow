@@ -7,6 +7,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    // problem 是解析後的回應本文，給需要額外欄位的畫面用。
+    readonly problem?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -41,7 +43,8 @@ export const fetcher = async <T>(url: string, init?: RequestInit): Promise<T> =>
     if (code === 'UNAUTHENTICATED' && token && token === hooks.getToken()) {
       hooks.onUnauthorized();
     }
-    throw new ApiError(res.status, code, typeof body?.title === 'string' ? body.title : res.statusText);
+    const problem = typeof body === 'object' && body !== null ? body : undefined;
+    throw new ApiError(res.status, code, typeof body?.title === 'string' ? body.title : res.statusText, problem);
   }
   return { data: body, status: res.status, headers: res.headers } as T;
 };
