@@ -42,7 +42,7 @@
   - `type FetcherHooks = { getToken: () => string | null; onUnauthorized: () => void; onServiceUnavailable: () => void }`
   - `configureFetcher(next: Partial<FetcherHooks>): void`：只覆蓋傳入的欄位。
 
-- [ ] **Step 1:** `fetcher.test.ts` 新增（`fetch` 用 `jest.fn` 替換）：
+- [x] **Step 1:** `fetcher.test.ts` 新增（`fetch` 用 `jest.fn` 替換）：
   - `fetch` 丟 `TypeError('Network request failed')` → 丟 `ServiceUnavailableError`，`onServiceUnavailable` 呼叫 1 次。
   - 狀態 502（本文 `<html>bad gateway</html>`）、503、504 → 丟 `ServiceUnavailableError`，`onServiceUnavailable` 呼叫 1 次。
   - 狀態 500（`{code:'INTERNAL',title:'x',status:500}`）→ 丟 `ApiError`（`code === 'INTERNAL'`），`onServiceUnavailable` 沒被呼叫。
@@ -50,10 +50,10 @@
   - 呼叫端傳入的 `signal` 被 abort → 丟出的錯誤 `name === 'AbortError'`，不是 `ServiceUnavailableError`，`onServiceUnavailable` 沒被呼叫。
   - `configureFetcher({ onServiceUnavailable })` 之後，原本設定的 `getToken` 仍會帶上 `Authorization`、`onUnauthorized` 仍會被呼叫。
   - `errors.test.ts`（auth、designer 各一）：`new ServiceUnavailableError()` → `'連線中斷，請再試一次'`。
-- [ ] **Step 2:** `pnpm --filter mobile test -- fetcher errors` 確認失敗。
-- [ ] **Step 3:** 實作。逾時用自己的 `AbortController`，並監聽呼叫端的 `signal` 轉傳 abort，用旗標區分是誰取消的；成功或失敗都清掉計時器。`authErrorMessage`、`designerErrorMessage` 先判斷 `ServiceUnavailableError`。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
-- [ ] **Step 5:** Commit：`Detect an unavailable API in the fetcher`
+- [x] **Step 2:** `pnpm --filter mobile test -- fetcher errors` 確認失敗。
+- [x] **Step 3:** 實作。逾時用自己的 `AbortController`，並監聽呼叫端的 `signal` 轉傳 abort，用旗標區分是誰取消的；成功或失敗都清掉計時器。`authErrorMessage`、`designerErrorMessage` 先判斷 `ServiceUnavailableError`。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
+- [x] **Step 5:** Commit：`Detect an unavailable API in the fetcher`
 
 ### Task 2: `features/service`：狀態、重新連線、M8 畫面
 
@@ -69,7 +69,7 @@
   - `useReconnect(): void`
   - `ServiceUnavailableOverlay(): JSX.Element | null`：`unavailable` 時回傳蓋滿畫面的 M8，並在裡面呼叫 `useReconnect()`。
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `store.test.ts`：`initServiceStatus()` 後，`fetch` 丟 `TypeError` 的請求讓 `status` 變成 `unavailable`；`markAvailable()` 變回 `available`；連續 `markUnavailable()` 兩次狀態不變。
   - `useReconnect.test.tsx`（fake timers，包在 `QueryClientProvider`，`fetch` 是 `jest.fn`）：
     - `unavailable` 時立刻打一次 `/v1/app/config`；回 503 → 1000ms 後再打第二次（999ms 時還只有一次）。
@@ -78,10 +78,10 @@
     - `AppState` 變成 `background` → 不再打；回到 `active` → 馬上打一次。
     - `available` 時完全不打。
   - `ServiceUnavailableOverlay.test.tsx`：`available` 時不渲染；`unavailable` 時出現三段文案（逐字）、沒有任何 `button` role；出現時呼叫 `Keyboard.dismiss`；兩次 `markUnavailable()` 只有一個 M8。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。`ServiceUnavailableScreen` 照畫布排版（只用 `ui/theme` 的 token；轉圈用 `ActivityIndicator`，顏色 `colors.accent`）。`ServiceUnavailableOverlay` 用 `StyleSheet.absoluteFill`、`accessibilityViewIsModal`。檢查用 `getAppConfig({ signal })`，3 秒用 `AbortController` 取消。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
-- [ ] **Step 5:** Commit：`Add the service unavailable screen with automatic reconnect`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。`ServiceUnavailableScreen` 照畫布排版（只用 `ui/theme` 的 token；轉圈用 `ActivityIndicator`，顏色 `colors.accent`）。`ServiceUnavailableOverlay` 用 `StyleSheet.absoluteFill`、`accessibilityViewIsModal`。檢查用 `getAppConfig({ signal })`，3 秒用 `AbortController` 取消。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
+- [x] **Step 5:** Commit：`Add the service unavailable screen with automatic reconnect`
 
 ### Task 3: 蓋在整個 App 上，整合測試與模擬器
 
@@ -92,13 +92,13 @@
 **Interfaces:**
 - Consumes: `initServiceStatus`、`ServiceUnavailableOverlay`（Task 2）
 
-- [ ] **Step 1:** `service-unavailable.test.tsx`（照 `account-deletion.test.tsx` 的做法：`renderRouter`、假後端 `fetchMock`、mock `expo-secure-store`；fake timers）：
+- [x] **Step 1:** `service-unavailable.test.tsx`（照 `account-deletion.test.tsx` 的做法：`renderRouter`、假後端 `fetchMock`、mock `expo-secure-store`；fake timers）：
   - 已登入、`/v1/me` 先丟 `TypeError` → 出現「暫時無法連線到 Morrow」；假後端恢復（`/v1/app/config` 回 200、`/v1/me` 回使用者）→ 前進 1000ms 內 M8 消失，首頁出現「已登入：amy@example.com」。
   - 未登入在登入頁輸入 email `amy@example.com`，按登入時 `/v1/auth/login` 回 503 → M8 出現；恢復後 M8 消失，email 欄的值仍是 `amy@example.com`，畫面顯示「連線中斷，請再試一次」。
   - `expo-secure-store` 的 `getItemAsync` 還沒完成（auth `loading`）時呼叫 `useServiceStatus.getState().markUnavailable()` → M8 出現。
   - 500 回應不出現 M8。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** `_layout.tsx` 在模組層 `initAuth()` 之後呼叫 `initServiceStatus()`；`QueryClientProvider` 內 `RootNavigator` 之後放 `<ServiceUnavailableOverlay />`。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
-- [ ] **Step 5:** 模擬器（iPhone 17 Pro）：本機 API 和 Metro 用不衝突的 port（不要動 8080），登入後停掉 API → 截圖 M8；API 重新啟動 → 截圖自動回到首頁；在登入頁輸入一半時停 API 並送出 → 截圖 M8，恢復後截圖輸入仍在。截圖放 sdd workspace 的 `screens/`，結束後停掉自己啟動的程式。
-- [ ] **Step 6:** Commit：`Cover the whole app with the service unavailable screen`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** `_layout.tsx` 在模組層 `initAuth()` 之後呼叫 `initServiceStatus()`；`QueryClientProvider` 內 `RootNavigator` 之後放 `<ServiceUnavailableOverlay />`。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
+- [x] **Step 5:** 模擬器（iPhone 17 Pro）：本機 API 和 Metro 用不衝突的 port（不要動 8080），登入後停掉 API → 截圖 M8；API 重新啟動 → 截圖自動回到首頁；在登入頁輸入一半時停 API 並送出 → 截圖 M8，恢復後截圖輸入仍在。截圖放 sdd workspace 的 `screens/`，結束後停掉自己啟動的程式。
+- [x] **Step 6:** Commit：`Cover the whole app with the service unavailable screen`
