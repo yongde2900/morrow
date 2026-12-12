@@ -47,16 +47,16 @@
   - `func normalizeText(s string) (string, bool)`：回傳正規化後的字串；含控制字元時 `ok == false`
   - `func (s *Service) HideUser(ctx context.Context, userID uuid.UUID) error`、`UnhideUser`：設定／清除 `hidden_at`；不是設計師時不做事、不回錯誤
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `text_test.go`（table-driven）：`"​剪髮‍"` → `"剪髮", true`；`"  剪髮 "` → `"剪髮", true`；`"﻿⁠"` → `"", true`；`"剪\n髮"` → `false`；`"剪‌髮"` → `"剪髮", true`。
   - `service_test.go`：申請姓名 `"​"` → `ErrInvalidDisplayName`；店家 `"店​名"` 存成 `"店名"`。
   - `service_test.go`：核准後 `HideUser` → 該列 `hidden_at` 非 NULL；`UnhideUser` → NULL；對不是設計師的 user 呼叫兩者都回 `nil`。
   - `account_test.go`：申請刪除後設計師 `hidden_at` 非 NULL（和帳號狀態同一交易）；取消刪除後為 NULL。
   - migration 往返：`make migrate` 之後 down 再 up 沒有錯（照現有 migration 測試的做法；沒有就跑 `dbtest.New(t)` 確認表存在）。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。migration 依設計文件「資料」；`normalizeInput` 的姓名、店家改用 `normalizeText`；`flow/account` 的 `hide`、`unhide` 換成 designer 的 `HideUser`、`UnhideUser`。
-- [ ] **Step 4:** `make db-up && make migrate && cd server && go vet ./... && go test -count=1 ./...` 通過。
-- [ ] **Step 5:** Commit：`Add designer contact columns, services table and hiding`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。migration 依設計文件「資料」；`normalizeInput` 的姓名、店家改用 `normalizeText`；`flow/account` 的 `hide`、`unhide` 換成 designer 的 `HideUser`、`UnhideUser`。
+- [x] **Step 4:** `make db-up && make migrate && cd server && go vet ./... && go test -count=1 ./...` 通過。
+- [x] **Step 5:** Commit：`Add designer contact columns, services table and hiding`
 
 ### Task 2: 設計師頁與聯繫方式 API
 
@@ -74,14 +74,14 @@
   - API：`GET /v1/designers/{userId}`（`getDesigner`）→ `DesignerProfile`；`PUT /v1/me/designer/contact`（`updateMyDesignerContact`）→ `DesignerContact`
   - schema：`DesignerProfile { userId, displayName, skills, instagram?, lineId?, phone?, bookingUrl?, services: DesignerService[] }`、`DesignerContact { lineId?, instagram?, phone?, bookingUrl? }`、`DesignerService { id, name, durationMinutes?, price, priceIsStarting }`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - service：`UpdateContact` 各欄位的合法／不合法值（LINE `amber.mori`、`@abc1234` 合法，`abc`、`a b c d` 不合法；電話 `0912-345 678` 存 `0912345678`、`+886912345678` 合法、`1234567` 不合法；預約 `http://x.com`、`https://` 不合法，`https://example.com/book` 合法，501 字元不合法；IG `@Amber.Mori` 存 `amber.mori`）；送空字串清成 NULL；非設計師 → `ErrNotDesigner`。
   - service：`Profile` 回傳資料和依 position 排序的服務；`HideUser` 後 → `ErrDesignerNotFound`；不存在的 id → `ErrDesignerNotFound`。
   - handler（httptest）：`GET /v1/designers/{id}` 200 的 JSON 沒填欄位不出現；404 problem；沒登入 401。`PUT /v1/me/designer/contact` 200、422 `INVALID_PHONE`、403 `NOT_DESIGNER`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 先改 `api/openapi.yaml`，`make gen`，再實作 service、store、handler。
-- [ ] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
-- [ ] **Step 5:** Commit：`Add the designer page and contact details API`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 先改 `api/openapi.yaml`，`make gen`，再實作 service、store、handler。
+- [x] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
+- [x] **Step 5:** Commit：`Add the designer page and contact details API`
 
 ### Task 3: 服務項目 API
 
@@ -99,16 +99,16 @@
   - `ReorderServiceItems(ctx, userID uuid.UUID, ids []uuid.UUID) ([]ServiceItem, error)`：交易內重寫 position 為 0..n-1
   - API：`POST /v1/me/designer/services`（`createMyDesignerService`，201）、`PUT /v1/me/designer/services/{serviceId}`（`updateMyDesignerService`）、`DELETE /v1/me/designer/services/{serviceId}`（`deleteMyDesignerService`，204）、`PUT /v1/me/designer/services/order`（`reorderMyDesignerServices`，本文 `ServiceOrder { serviceIds }`，回 `DesignerServiceList { services }`）；本文 schema `DesignerServiceInput`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - service：新增三個 → position 0、1、2；名稱 `"​"` → `ErrInvalidServiceName`；名稱 41 字、時間 4、601、價格 -1、1000001 各自的錯誤；時間 nil 合法；第 31 個 → `ErrTooManyServices`；兩個 goroutine 在已有 29 個時同時新增 → 恰好一個成功、另一個 `ErrTooManyServices`。
   - service：修改／刪除別人的服務或不存在 → `ErrServiceNotFound`；非設計師 → `ErrNotDesigner`。
   - service：排序反轉三個 → `Profile` 依新順序；少一個、多一個、重複、含別人的 id → `ErrInvalidServiceOrder` 且順序不變。
   - service：`DeleteUserData` 後服務也被刪除（CASCADE）。
   - handler：四個端點的成功狀態碼與 JSON；422、409、404 各一；沒登入 401。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 先改規格、`make gen`，再實作。
-- [ ] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
-- [ ] **Step 5:** Commit：`Add the designer services API`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 先改規格、`make gen`，再實作。
+- [x] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
+- [x] **Step 5:** Commit：`Add the designer services API`
 
 ---
 
