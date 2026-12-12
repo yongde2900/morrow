@@ -85,6 +85,7 @@
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作；第一次需要在交易裡排工作時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
+- **log**：每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時、request id），不記 query、header、body。
 - **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；cache 的測試用 `redistest`；handler 用 `httptest`。
 - 領域和流程 package 在開發該功能時才建立。
 
