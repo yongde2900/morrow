@@ -108,9 +108,9 @@
 **Interfaces:**
 - Produces: `logctx.New(w io.Writer) *slog.Logger`
 
-- [ ] **Step 1:** `logctx_test.go`：`logctx.New(&buf)` 在帶 request id 的 context 下寫 `InfoContext(ctx, "hello", "k", 1)`，`json.Unmarshal` 一行輸出後 `msg == "hello"`、`k == 1`、`request_id` 等於該值、`level == "INFO"`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作；兩個 `cmd` 改成 `slog.SetDefault(logctx.New(os.Stderr))`；`CLAUDE.md` 的 log 規則補上「正式執行的 log 是 JSON（`logctx.New`）」。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
-- [ ] **Step 5:** Commit：`Write server logs as JSON`
+- [x] **Step 1:** `logctx_test.go`：`logctx.New(&buf)` 在帶 request id 的 context 下寫 `InfoContext(ctx, "hello", "k", 1)`，`json.Unmarshal` 一行輸出後 `msg == "hello"`、`k == 1`、`request_id` 等於該值、`level == "INFO"`。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作；兩個 `cmd` 改成 `slog.SetDefault(logctx.New(os.Stderr))`；`CLAUDE.md` 的 log 規則補上「正式執行的 log 是 JSON（`logctx.New`）」。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
+- [x] **Step 5:** Commit：`Write server logs as JSON`
 
