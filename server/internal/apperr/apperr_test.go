@@ -58,3 +58,11 @@ func TestIsMatchesByCode(t *testing.T) {
 		t.Fatalf("errors.As() = %+v, want Extensions", got)
 	}
 }
+
+func TestIsWithNilTargetIsFalse(t *testing.T) {
+	var target *apperr.Error
+
+	if errors.Is(apperr.New("PENDING", 403, "刪除中"), target) {
+		t.Fatal("errors.Is(err, nil *Error) = true, want false")
+	}
+}

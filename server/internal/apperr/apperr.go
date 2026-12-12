@@ -29,5 +29,5 @@ func (e *Error) WithExtensions(ext map[string]any) *Error {
 // Is 讓 errors.Is 依 Code 比對，WithExtensions 的副本仍等於原本的錯誤變數。
 func (e *Error) Is(target error) bool {
 	t, ok := target.(*Error)
-	return ok && t.Code == e.Code
+	return ok && t != nil && t.Code == e.Code
 }
