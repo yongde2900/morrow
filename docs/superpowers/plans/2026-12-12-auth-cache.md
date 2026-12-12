@@ -38,12 +38,12 @@
 **Interfaces:**
 - Produces: spec §1 的 `cache` 方法（未匯出）。
 
-- [ ] **Step 1:** 寫 `cache_test.go`（`redistest`）：每個方法的行為（key 寫在哪、期限、`touchSession` 延長期限且不存在回 false、`takeCancelToken` 第二次回 false、`deleteAllSessions` 只刪該使用者）。
-- [ ] **Step 2:** 確認測試失敗（`cache` 未定義）。
-- [ ] **Step 3:** 實作 `cache.go`，service 改用它；key 函式和期限常數搬進 `cache.go`。
-- [ ] **Step 4:** `grep -n 's\.redis\.' server/internal/domain/auth/service*.go` 沒有結果；`cd server && go test -count=1 -race ./internal/domain/auth/ ./internal/handler/ ./internal/flow/...` 通過。
-- [ ] **Step 5:** 文件依 spec §1「文件」。
-- [ ] **Step 6:** Commit：`Move auth's Redis access into a cache type and document that Redis data may be lost`
+- [x] **Step 1:** 寫 `cache_test.go`（`redistest`）：每個方法的行為（key 寫在哪、期限、`touchSession` 延長期限且不存在回 false、`takeCancelToken` 第二次回 false、`deleteAllSessions` 只刪該使用者）。
+- [x] **Step 2:** 確認測試失敗（`cache` 未定義）。
+- [x] **Step 3:** 實作 `cache.go`，service 改用它；key 函式和期限常數搬進 `cache.go`。
+- [x] **Step 4:** `grep -n 's\.redis\.' server/internal/domain/auth/service*.go` 沒有結果；`cd server && go test -count=1 -race ./internal/domain/auth/ ./internal/handler/ ./internal/flow/...` 通過。
+- [x] **Step 5:** 文件依 spec §1「文件」。
+- [x] **Step 6:** Commit：`Move auth's Redis access into a cache type and document that Redis data may be lost`
 
 ### Task 2: `platform/logtest`
 
@@ -52,10 +52,10 @@
 - Modify: `server/internal/handler/validate_test.go`、`server/internal/platform/river/river_test.go`、`server/internal/worker/account_test.go`、`server/internal/flow/account/account_test.go`
 
 **Interfaces:**
-- Produces: `logtest.Capture(t *testing.T) *bytes.Buffer`
+- Produces: `logtest.Capture(t *testing.T) *bytes.Buffer`、`logtest.CaptureTo(t *testing.T, w io.Writer)`（執行時修訂：給需要自訂 writer 的測試）
 
-- [ ] **Step 1:** `logtest_test.go`：Capture 後 `slog.Info` 和 `log.Print` 都寫進 buffer；在子測試裡呼叫，子測試結束後 `slog.Default()`、`log.Writer()`、`log.Flags()` 都恢復原值。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，四處改用 `logtest.Capture`，刪掉各自的 helper。
-- [ ] **Step 4:** `grep -rn 'slog.SetDefault' server --include=*_test.go` 只剩 `logtest`；`cd server && go test -count=1 ./...` 通過。
-- [ ] **Step 5:** Commit：`Share test log capture through platform/logtest`
+- [x] **Step 1:** `logtest_test.go`：Capture 後 `slog.Info` 和 `log.Print` 都寫進 buffer；在子測試裡呼叫，子測試結束後 `slog.Default()`、`log.Writer()`、`log.Flags()` 都恢復原值。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，四處改用 `logtest.Capture`，刪掉各自的 helper。
+- [x] **Step 4:** `grep -rn 'slog.SetDefault' server --include=*_test.go` 只剩 `logtest`；`cd server && go test -count=1 ./...` 通過。
+- [x] **Step 5:** Commit：`Share test log capture through platform/logtest`
