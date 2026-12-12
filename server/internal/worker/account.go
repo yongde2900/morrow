@@ -37,7 +37,7 @@ func (w *AccountPurge) Work(ctx context.Context, _ *river.Job[account.PurgeArgs]
 		level = slog.LevelWarn
 	}
 	slog.Log(ctx, level, "account purge finished",
-		"purged", res.Purged, "failed", res.Failed, "duration", time.Since(start))
+		"purged", res.Purged, "failed", res.Failed, "duration_ms", float64(time.Since(start))/float64(time.Millisecond))
 	return err
 }
 

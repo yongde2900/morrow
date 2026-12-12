@@ -74,7 +74,7 @@ func TestAccountPurgeLogsTheRun(t *testing.T) {
 	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err != nil {
 		t.Fatalf("Work() error = %v", err)
 	}
-	assertContains(t, out.String(), `level=INFO msg="account purge finished" purged=1 failed=0 duration=`)
+	assertContains(t, out.String(), `level=INFO msg="account purge finished" purged=1 failed=0 duration_ms=`)
 	assertNoEmail(t, out.String())
 }
 
@@ -109,7 +109,7 @@ func TestAccountPurgeLogsFailures(t *testing.T) {
 	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err == nil {
 		t.Fatal("Work() error = nil, want an error")
 	}
-	assertContains(t, out.String(), `level=WARN msg="account purge finished" purged=1 failed=1 duration=`)
+	assertContains(t, out.String(), `level=WARN msg="account purge finished" purged=1 failed=1 duration_ms=`)
 	assertNoEmail(t, out.String())
 }
 
