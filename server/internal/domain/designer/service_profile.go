@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/textutil"
 )
 
 const maxBookingURLLength = 500
@@ -52,37 +54,53 @@ func (s *Service) UpdateContact(ctx context.Context, userID uuid.UUID, in Contac
 // 多個欄位都錯時回傳第一個錯誤。
 func normalizeContact(in ContactInput) (*Designer, error) {
 	d := new(Designer)
-	if v := strings.TrimSpace(in.LineID); v != "" {
-		v = strings.ToLower(v)
+	lineID, ok := textutil.Normalize(in.LineID)
+	if !ok {
+		return nil, ErrInvalidLineID
+	}
+	if lineID != "" {
+		v := strings.ToLower(lineID)
 		if !lineIDPattern.MatchString(v) {
 			return nil, ErrInvalidLineID
 		}
 		d.LineID = &v
 	}
-	if v := strings.TrimSpace(in.Instagram); v != "" {
-		v = normalizeInstagram(v)
+	instagram, ok := textutil.Normalize(in.Instagram)
+	if !ok {
+		return nil, ErrInvalidInstagram
+	}
+	if instagram != "" {
+		v := normalizeInstagram(instagram)
 		if !instagramPattern.MatchString(v) {
 			return nil, ErrInvalidInstagram
 		}
 		d.Instagram = &v
 	}
-	if v := strings.TrimSpace(in.Phone); v != "" {
-		v = strings.Map(func(r rune) rune {
+	phone, ok := textutil.Normalize(in.Phone)
+	if !ok {
+		return nil, ErrInvalidPhone
+	}
+	if phone != "" {
+		v := strings.Map(func(r rune) rune {
 			if r == '-' || unicode.IsSpace(r) {
 				return -1
 			}
 			return r
-		}, v)
+		}, phone)
 		if !phonePattern.MatchString(v) {
 			return nil, ErrInvalidPhone
 		}
 		d.Phone = &v
 	}
-	if v := strings.TrimSpace(in.BookingURL); v != "" {
-		if !validBookingURL(v) {
+	bookingURL, ok := textutil.Normalize(in.BookingURL)
+	if !ok {
+		return nil, ErrInvalidBookingURL
+	}
+	if bookingURL != "" {
+		if !validBookingURL(bookingURL) {
 			return nil, ErrInvalidBookingURL
 		}
-		d.BookingURL = &v
+		d.BookingURL = &bookingURL
 	}
 	return d, nil
 }

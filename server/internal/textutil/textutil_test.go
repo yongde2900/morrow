@@ -1,8 +1,8 @@
-package designer
+package textutil
 
 import "testing"
 
-func TestNormalizeText(t *testing.T) {
+func TestNormalize(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
@@ -19,9 +19,9 @@ func TestNormalizeText(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := normalizeText(tt.in)
+			got, ok := Normalize(tt.in)
 			if ok != tt.ok || (ok && got != tt.want) {
-				t.Fatalf("normalizeText(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
+				t.Fatalf("Normalize(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
 			}
 		})
 	}

@@ -376,6 +376,15 @@ func TestUpdateContactValidatesAndNormalizes(t *testing.T) {
 		{"booking url unparsable", ContactInput{BookingURL: "https://exa mple.com"}, none, ErrInvalidBookingURL},
 		{"booking url 500 chars", ContactInput{BookingURL: longURL(500)}, booking(longURL(500)), nil},
 		{"booking url 501 chars", ContactInput{BookingURL: longURL(501)}, none, ErrInvalidBookingURL},
+		{"zero width in line id", ContactInput{LineID: "amber\u200b.mori"}, line("amber.mori"), nil},
+		{"zero width in instagram", ContactInput{Instagram: "\ufeff@amber\u200c"}, ig("amber"), nil},
+		{"zero width in phone", ContactInput{Phone: "0912\u2060345678"}, phone("0912345678"), nil},
+		{"zero width in booking url", ContactInput{BookingURL: "https://example.com/\u200bbook"}, booking("https://example.com/book"), nil},
+		{"only zero width clears", ContactInput{LineID: "\u200b"}, none, nil},
+		{"control char in line id", ContactInput{LineID: "amber\x00mori"}, none, ErrInvalidLineID},
+		{"control char in instagram", ContactInput{Instagram: "amber\nmori"}, none, ErrInvalidInstagram},
+		{"tab in phone", ContactInput{Phone: "0912\t345678"}, none, ErrInvalidPhone},
+		{"newline in booking url", ContactInput{BookingURL: "https://example.com/\nbook"}, none, ErrInvalidBookingURL},
 		{"all blank", ContactInput{LineID: " ", Instagram: "", Phone: " ", BookingURL: ""}, none, nil},
 	}
 	for _, tt := range tests {

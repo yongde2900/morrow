@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/textutil"
 )
 
 const (
@@ -174,8 +175,8 @@ func (s *Service) UnhideUser(ctx context.Context, userID uuid.UUID) error {
 
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
-	displayName, displayNameOK := normalizeText(in.DisplayName)
-	shopName, shopNameOK := normalizeText(in.ShopName)
+	displayName, displayNameOK := textutil.Normalize(in.DisplayName)
+	shopName, shopNameOK := textutil.Normalize(in.ShopName)
 	out := ApplicationInput{
 		DisplayName: displayName,
 		ShopName:    shopName,
