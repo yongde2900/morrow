@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
@@ -95,6 +96,100 @@ func (s *store) insertDesigner(ctx context.Context, d *Designer) error {
 
 func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, error) {
 	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
+}
+
+// findVisibleDesigner 取沒有被隱藏的設計師；沒有時回傳 ErrDesignerNotFound。
+func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
+	d := new(Designer)
+	err := s.db.Conn(ctx).NewSelect().Model(d).Where("user_id = ?", userID).Where("hidden_at IS NULL").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrDesignerNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// serviceItems 回傳設計師的服務項目，依 position 排序；沒有時回傳空 slice。
+func (s *store) serviceItems(ctx context.Context, designerID uuid.UUID) ([]ServiceItem, error) {
+	items := []ServiceItem{}
+	err := s.db.Conn(ctx).NewSelect().Model(&items).Where("designer_id = ?", designerID).Order("position ASC", "id ASC").Scan(ctx)
+	return items, err
+}
+
+func (s *store) insertServiceItem(ctx context.Context, item *ServiceItem) error {
+	_, err := s.db.Conn(ctx).NewInsert().Model(item).Exec(ctx)
+	return err
+}
+
+// updateServiceItem 用 item 的內容欄位和 updated_at 更新 item.DesignerID 的 item.ID，並讀回整列；
+// 沒有這個服務時回傳 ErrServiceNotFound。
+func (s *store) updateServiceItem(ctx context.Context, item *ServiceItem) error {
+	err := s.db.Conn(ctx).NewUpdate().Model(item).
+		Column("name", "duration_minutes", "price", "price_is_starting", "updated_at").
+		WherePK().
+		Where("designer_id = ?", item.DesignerID).
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrServiceNotFound
+	}
+	return err
+}
+
+// deleteServiceItem 刪除設計師的一個服務；沒有這個服務時回傳 ErrServiceNotFound。
+func (s *store) deleteServiceItem(ctx context.Context, designerID, itemID uuid.UUID) error {
+	res, err := s.db.Conn(ctx).NewDelete().Model((*ServiceItem)(nil)).
+		Where("id = ?", itemID).
+		Where("designer_id = ?", designerID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrServiceNotFound
+	}
+	return nil
+}
+
+// reorderServiceItems 用一個 UPDATE 把 designerID 的服務項目依 ids 的順序排成 position 0、1、2…。
+func (s *store) reorderServiceItems(ctx context.Context, designerID uuid.UUID, ids []uuid.UUID, now time.Time) error {
+	_, err := s.db.Conn(ctx).NewRaw(`
+		UPDATE designer_services AS s
+		SET position = v.ord - 1, updated_at = ?
+		FROM unnest(?::uuid[]) WITH ORDINALITY AS v(id, ord)
+		WHERE s.id = v.id AND s.designer_id = ?`,
+		now, pgdialect.Array(ids), designerID,
+	).Exec(ctx)
+	return err
+}
+
+// updateContact 用 d 的聯繫方式欄位和 updated_at 更新 d.UserID 那一列，並讀回整列；
+// 不是設計師時回傳 ErrNotDesigner。
+func (s *store) updateContact(ctx context.Context, d *Designer) error {
+	err := s.db.Conn(ctx).NewUpdate().Model(d).
+		Column("line_id", "instagram", "phone", "booking_url", "updated_at").
+		WherePK().
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotDesigner
+	}
+	return err
+}
+
+// setHiddenAt 設定或清除 hidden_at；沒有這位設計師時不更新任何一列。
+func (s *store) setHiddenAt(ctx context.Context, userID uuid.UUID, at *time.Time) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*Designer)(nil)).
+		Set("hidden_at = ?", at).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	return err
 }
 
 func (s *store) deleteDesigner(ctx context.Context, userID uuid.UUID) error {

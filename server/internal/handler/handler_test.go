@@ -25,7 +25,8 @@ import (
 func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
 	t.Helper()
 	d := dbtest.New(t)
-	authSvc, designerSvc := auth.NewService(d, redistest.New(t)), designer.NewService(d)
+	authSvc := auth.NewService(d, redistest.New(t))
+	designerSvc := designer.NewService(d, authSvc)
 	router, err := handler.NewRouter(
 		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
 		authSvc,

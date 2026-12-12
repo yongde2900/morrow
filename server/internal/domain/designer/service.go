@@ -8,12 +8,13 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/textutil"
 )
 
 const (
@@ -28,12 +29,13 @@ var instagramPattern = regexp.MustCompile(`^[a-z0-9._]{1,30}$`)
 // Service 是 designer 領域對外的入口。
 type Service struct {
 	db    *db.DB
+	auth  *auth.Service
 	store *store
 }
 
 // NewService 建立 designer.Service。
-func NewService(d *db.DB) *Service {
-	return &Service{db: d, store: &store{db: d}}
+func NewService(d *db.DB, authSvc *auth.Service) *Service {
+	return &Service{db: d, auth: authSvc, store: &store{db: d}}
 }
 
 // Apply 送出一筆設計師申請。
@@ -92,12 +94,17 @@ func (s *Service) ListPending(ctx context.Context) ([]Application, error) {
 	return s.store.pendingApplications(ctx)
 }
 
-// Approve 核准申請並建立設計師身分。
+// Approve 核准申請並建立設計師身分。帳號刪除中時建立的是隱藏的設計師，取消刪除後才出現。
 // 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
 func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Application, error) {
 	var a *Application
 	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
 		found, err := s.store.findApplication(ctx, applicationID)
+		if err != nil {
+			return err
+		}
+		// 和帳號刪除、取消刪除依序執行；要在 lockUser 之前，鎖的順序才和刪除流程一致。
+		pendingDeletion, err := s.auth.LockDeletionState(ctx, found.UserID)
 		if err != nil {
 			return err
 		}
@@ -110,7 +117,12 @@ func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Applic
 		if err != nil {
 			return err
 		}
+		var hiddenAt *time.Time
+		if pendingDeletion {
+			hiddenAt = &now
+		}
 		return s.store.insertDesigner(ctx, &Designer{
+			HiddenAt:      hiddenAt,
 			UserID:        a.UserID,
 			ApplicationID: a.ID,
 			DisplayName:   a.DisplayName,
@@ -152,7 +164,11 @@ func (s *Service) IsDesigner(ctx context.Context, userID uuid.UUID) (bool, error
 	return s.store.designerExists(ctx, userID)
 }
 
-// DeleteUserData 刪除使用者的設計師身分和所有申請；沒有資料不是錯誤。
+// DeleteUserData 刪除使用者在這個領域的所有資料；沒有資料不是錯誤。刪除的內容：
+//   - 設計師身分（designers 的列，聯繫方式是它的欄位）
+//   - 服務項目（由 designer_services 的 ON DELETE CASCADE 跟著 designers 一起刪）
+//   - 所有申請（designer_applications）
+//
 // 不自己開交易，呼叫者負責用 RunInTx 包起來。
 func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
 	// designers 參照 designer_applications，要先刪。
@@ -162,18 +178,32 @@ func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
 	return s.store.deleteApplications(ctx, userID)
 }
 
+// HideUser 在帳號刪除中隱藏使用者的設計師資料；不是設計師時什麼都不做。
+// 必須在 auth 鎖住使用者列的交易裡呼叫，才不會和 Approve 交錯而漏掉剛建立的設計師。
+func (s *Service) HideUser(ctx context.Context, userID uuid.UUID) error {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	return s.store.setHiddenAt(ctx, userID, &now)
+}
+
+// UnhideUser 取消 HideUser 的隱藏；不是設計師時什麼都不做。
+func (s *Service) UnhideUser(ctx context.Context, userID uuid.UUID) error {
+	return s.store.setHiddenAt(ctx, userID, nil)
+}
+
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
+	displayName, displayNameOK := textutil.Normalize(in.DisplayName)
+	shopName, shopNameOK := textutil.Normalize(in.ShopName)
 	out := ApplicationInput{
-		DisplayName: strings.TrimSpace(in.DisplayName),
-		ShopName:    strings.TrimSpace(in.ShopName),
-		Instagram:   strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Instagram), "@")),
+		DisplayName: displayName,
+		ShopName:    shopName,
+		Instagram:   normalizeInstagram(in.Instagram),
 		Skills:      slices.Clone(in.Skills),
 	}
-	if n := utf8.RuneCountInString(out.DisplayName); n < 1 || n > maxDisplayNameLength || hasControlRune(out.DisplayName) {
+	if n := utf8.RuneCountInString(out.DisplayName); !displayNameOK || n < 1 || n > maxDisplayNameLength {
 		return ApplicationInput{}, ErrInvalidDisplayName
 	}
-	if n := utf8.RuneCountInString(out.ShopName); n < 1 || n > maxShopNameLength || hasControlRune(out.ShopName) {
+	if n := utf8.RuneCountInString(out.ShopName); !shopNameOK || n < 1 || n > maxShopNameLength {
 		return ApplicationInput{}, ErrInvalidShopName
 	}
 	if !instagramPattern.MatchString(out.Instagram) {
@@ -188,9 +218,9 @@ func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 	return out, nil
 }
 
-// hasControlRune 檢查字串裡有沒有控制字元（NUL、換行、tab 等）。
-func hasControlRune(s string) bool {
-	return strings.ContainsFunc(s, unicode.IsControl)
+// normalizeInstagram 去掉頭尾空白和開頭的 @，轉成小寫。
+func normalizeInstagram(s string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "@"))
 }
 
 // validSkills 檢查至少一項、都在 AllSkills 內且不重複。

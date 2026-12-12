@@ -28,7 +28,9 @@
 
 1. 共用一份設計文件；計畫分成「server」和「App」兩部分。兩端共用的設計文件和計畫 commit 在第一個 PR（server PR）；App PR 可以更新計畫中 App 部分的內容（例如勾選步驟、修訂 App 的任務）。
 2. 先執行 server 部分：實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
-3. server PR 合併之後，才開始 App 部分：從更新後的 main 開 worktree，分支命名 `feat/<主題>-app`，再走一次實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
+3. server PR 開出、CI 通過之後，就可以開始 App 部分，不必等 server PR 合併：從 server 分支開 worktree，分支命名 `feat/<主題>-app`（這樣才有 `make gen` 產生的程式碼），再走一次實作 → 驗證 → 開 PR。App 分支只 commit App 端的變更。
+4. server PR 還沒合併時，App PR 的 base 設成 server 分支，PR 的 diff 才只有 App 的變更。server PR 的 review 改到 API 時，App 分支 rebase 到更新後的 server 分支跟上。
+5. server PR 合併之後，App 分支 rebase 到 main（`git rebase --onto origin/main <server 分支的最後一個 commit>`），推上去（force-push 前先問使用者），PR 的 base 改成 main；CI 通過 → 等使用者 approve → 合併。App PR 不能比 server PR 先合併。
 
 只需要一端的子功能，照原本的流程做一個 PR。
 
@@ -60,7 +62,10 @@
   | `handler` | `domain/*`、`flow/*`、`platform/*`、`api/gen`、`apperr` | `worker` |
   | `worker` | `domain/*`、`flow/*`、`platform/*`、`apperr` | `handler`、`api/gen` |
   | `platform/*` | 其他 `platform/*` | `domain/*`、`flow/*`、`handler`、`api/gen`、`worker` |
+  | `apperr`、`textutil` | 標準庫和外部套件 | 任何 `internal/` 下的 package |
   | `cmd/*` | 任何 package | — |
+
+  `apperr`、`textutil` 任何 package 都可以 import（上表各列省略不寫 `textutil`）。
 
   各領域可以 import 的領域（依依賴方向圖，直接或間接到達的都算）：
 
@@ -82,6 +87,7 @@
 - **跨領域流程 package**：放在 `server/internal/flow/<流程>/`，依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。
 - **刪除中帳號的隱藏**：顯示使用者內容的領域，在自己的表上存隱藏狀態（例如 `designers.hidden_at`），並提供 `HideUser(ctx, userID)`、`UnhideUser(ctx, userID)`。`account` 把它們放進傳給 `auth` 的函式，在 `auth` 開的同一個交易裡設定，和帳號狀態一起提交。查詢只看自己的欄位，不 JOIN `users`，也不先向 `auth` 取清單。
 - **`platform/`**（`db`、`redis`、`cloudflare`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
+- **和領域無關的工具**：其他領域也可能用到的工具，一開始就放在 `internal/` 下依內容命名的共用 package（例如 `textutil`：移除零寬字元、檢查控制字元的 `Normalize`），不放在領域 package 裡；不建立 `util`、`common` 這類說不出內容的 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作；第一次需要在交易裡排工作時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。

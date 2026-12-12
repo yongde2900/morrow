@@ -49,3 +49,114 @@ export const GetMyDesignerApplicationResponse = zod.object({
 }),zod.null()]).describe('最近一筆申請；從沒申請過時為 null')
 })
 
+/**
+ * @summary 取得設計師頁
+ */
+export const GetDesignerParams = zod.object({
+  "userId": zod.string()
+})
+
+export const GetDesignerResponse = zod.object({
+  "userId": zod.string(),
+  "displayName": zod.string(),
+  "skills": zod.array(zod.enum(['hair', 'nail', 'lash', 'brow', 'makeup']).describe('擅長項目；中文標籤由 App 對應')),
+  "instagram": zod.string().optional(),
+  "lineId": zod.string().optional(),
+  "phone": zod.string().optional(),
+  "bookingUrl": zod.string().optional(),
+  "services": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})).describe('依設計師排定的順序')
+})
+
+/**
+ * 整組取代；欄位不送或送空字串代表清除。
+ * @summary 更新自己的聯繫方式
+ */
+export const UpdateMyDesignerContactBody = zod.object({
+  "lineId": zod.string().optional().describe('LINE ID，4–20 個英數字或 `.` `_` `-`，官方帳號以 `@` 開頭'),
+  "instagram": zod.string().optional().describe('Instagram 帳號，可以帶開頭的 `@`；回應不含 `@`'),
+  "phone": zod.string().optional().describe('8–15 位數字，可以 `+` 開頭；空白和 `-` 會移除'),
+  "bookingUrl": zod.string().optional().describe('外部預約連結，`https://` 開頭，最多 500 個字')
+})
+
+export const UpdateMyDesignerContactResponse = zod.object({
+  "lineId": zod.string().optional().describe('LINE ID，4–20 個英數字或 `.` `_` `-`，官方帳號以 `@` 開頭'),
+  "instagram": zod.string().optional().describe('Instagram 帳號，可以帶開頭的 `@`；回應不含 `@`'),
+  "phone": zod.string().optional().describe('8–15 位數字，可以 `+` 開頭；空白和 `-` 會移除'),
+  "bookingUrl": zod.string().optional().describe('外部預約連結，`https://` 開頭，最多 500 個字')
+})
+
+/**
+ * 加在清單最後；每位設計師最多 30 個。
+ * @summary 新增服務項目
+ */
+export const CreateMyDesignerServiceBody = zod.object({
+  "name": zod.string().describe('服務名稱，1–40 個字'),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘），5–600；可以不填'),
+  "price": zod.int().describe('新台幣整數，0–1,000,000'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+export const CreateMyDesignerServiceResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+/**
+ * serviceIds 必須剛好是自己全部服務的 id，不多不少、不重複。
+ * @summary 排序服務項目
+ */
+export const ReorderMyDesignerServicesBody = zod.object({
+  "serviceIds": zod.array(zod.string()).describe('依新順序排列的服務 id')
+})
+
+export const ReorderMyDesignerServicesResponse = zod.object({
+  "services": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+}))
+})
+
+/**
+ * 整筆取代；沒送 durationMinutes 代表清除。
+ * @summary 修改服務項目
+ */
+export const UpdateMyDesignerServiceParams = zod.object({
+  "serviceId": zod.string()
+})
+
+export const UpdateMyDesignerServiceBody = zod.object({
+  "name": zod.string().describe('服務名稱，1–40 個字'),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘），5–600；可以不填'),
+  "price": zod.int().describe('新台幣整數，0–1,000,000'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+export const UpdateMyDesignerServiceResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+/**
+ * @summary 刪除服務項目
+ */
+export const DeleteMyDesignerServiceParams = zod.object({
+  "serviceId": zod.string()
+})
+
+export const DeleteMyDesignerServiceResponse = zod.void()
+

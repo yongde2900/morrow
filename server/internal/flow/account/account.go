@@ -60,17 +60,13 @@ func sleep(ctx context.Context, d time.Duration) error {
 
 // RequestDeletion 申請刪除目前登入使用者的帳號，回傳預定刪除時間。見 auth.Service.RequestDeletion。
 func (s *Service) RequestDeletion(ctx context.Context, password string) (time.Time, error) {
-	return s.auth.RequestDeletion(ctx, password, hide)
+	return s.auth.RequestDeletion(ctx, password, s.designer.HideUser)
 }
 
 // CancelDeletion 用取消憑證取消刪除並登入。見 auth.Service.CancelDeletion。
 func (s *Service) CancelDeletion(ctx context.Context, cancelToken string) (*auth.AuthResult, error) {
-	return s.auth.CancelDeletion(ctx, cancelToken, unhide)
+	return s.auth.CancelDeletion(ctx, cancelToken, s.designer.UnhideUser)
 }
-
-// 目前沒有需要在刪除中隱藏的公開資料。
-func hide(context.Context, uuid.UUID) error   { return nil }
-func unhide(context.Context, uuid.UUID) error { return nil }
 
 // PurgeResult 是一次 Purge 的統計。
 type PurgeResult struct {

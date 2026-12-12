@@ -170,6 +170,102 @@ type DesignerApplicationInput struct {
 // DesignerApplicationStatus defines model for DesignerApplicationStatus.
 type DesignerApplicationStatus string
 
+// DesignerContact defines model for DesignerContact.
+type DesignerContact struct {
+	// BookingUrl 外部預約連結，`https://` 開頭，最多 500 個字
+	//
+	// Example: https://example.com/book
+	BookingUrl *string `json:"bookingUrl,omitempty"`
+
+	// Instagram Instagram 帳號，可以帶開頭的 `@`；回應不含 `@`
+	//
+	// Example: amber.mori
+	Instagram *string `json:"instagram,omitempty"`
+
+	// LineId LINE ID，4–20 個英數字或 `.` `_` `-`，官方帳號以 `@` 開頭
+	//
+	// Example: amber.mori
+	LineId *string `json:"lineId,omitempty"`
+
+	// Phone 8–15 位數字，可以 `+` 開頭；空白和 `-` 會移除
+	//
+	// Example: 0912345678
+	Phone *string `json:"phone,omitempty"`
+}
+
+// DesignerProfile defines model for DesignerProfile.
+type DesignerProfile struct {
+	// BookingUrl Example: https://example.com/book
+	BookingUrl *string `json:"bookingUrl,omitempty"`
+
+	// DisplayName Example: Amy
+	DisplayName string `json:"displayName"`
+
+	// Instagram Example: amber.mori
+	Instagram *string `json:"instagram,omitempty"`
+
+	// LineId Example: amber.mori
+	LineId *string `json:"lineId,omitempty"`
+
+	// Phone Example: 0912345678
+	Phone *string `json:"phone,omitempty"`
+
+	// Services 依設計師排定的順序
+	Services []DesignerService `json:"services"`
+	Skills   []DesignerSkill   `json:"skills"`
+
+	// UserId Example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+	UserId string `json:"userId"`
+}
+
+// DesignerService defines model for DesignerService.
+type DesignerService struct {
+	// DurationMinutes 服務時間（分鐘）；沒填時不出現
+	//
+	// Example: 60
+	DurationMinutes *int `json:"durationMinutes,omitempty"`
+
+	// Id Example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+	Id string `json:"id"`
+
+	// Name Example: 剪髮
+	Name string `json:"name"`
+
+	// Price 新台幣整數
+	//
+	// Example: 800
+	Price int `json:"price"`
+
+	// PriceIsStarting true 時價格顯示「起」
+	PriceIsStarting bool `json:"priceIsStarting"`
+}
+
+// DesignerServiceInput defines model for DesignerServiceInput.
+type DesignerServiceInput struct {
+	// DurationMinutes 服務時間（分鐘），5–600；可以不填
+	//
+	// Example: 60
+	DurationMinutes *int `json:"durationMinutes,omitempty"`
+
+	// Name 服務名稱，1–40 個字
+	//
+	// Example: 剪髮
+	Name string `json:"name"`
+
+	// Price 新台幣整數，0–1,000,000
+	//
+	// Example: 800
+	Price int `json:"price"`
+
+	// PriceIsStarting true 時價格顯示「起」
+	PriceIsStarting bool `json:"priceIsStarting"`
+}
+
+// DesignerServiceList defines model for DesignerServiceList.
+type DesignerServiceList struct {
+	Services []DesignerService `json:"services"`
+}
+
 // DesignerSkill 擅長項目；中文標籤由 App 對應
 type DesignerSkill string
 
@@ -203,6 +299,12 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// ServiceOrder defines model for ServiceOrder.
+type ServiceOrder struct {
+	// ServiceIds 依新順序排列的服務 id
+	ServiceIds []string `json:"serviceIds"`
+}
+
 // User defines model for User.
 type User struct {
 	CreatedAt time.Time `json:"createdAt"`
@@ -216,6 +318,9 @@ type User struct {
 	// IsDesigner 設計師申請核准後為 true
 	IsDesigner bool `json:"isDesigner"`
 }
+
+// ServiceId defines model for ServiceId.
+type ServiceId = string
 
 // CancelAccountDeletionJSONRequestBody defines body for CancelAccountDeletion for application/json ContentType.
 type CancelAccountDeletionJSONRequestBody = DeletionCancel
@@ -231,6 +336,18 @@ type CreateDesignerApplicationJSONRequestBody = DesignerApplicationInput
 
 // RequestAccountDeletionJSONRequestBody defines body for RequestAccountDeletion for application/json ContentType.
 type RequestAccountDeletionJSONRequestBody = DeletionRequest
+
+// UpdateMyDesignerContactJSONRequestBody defines body for UpdateMyDesignerContact for application/json ContentType.
+type UpdateMyDesignerContactJSONRequestBody = DesignerContact
+
+// CreateMyDesignerServiceJSONRequestBody defines body for CreateMyDesignerService for application/json ContentType.
+type CreateMyDesignerServiceJSONRequestBody = DesignerServiceInput
+
+// ReorderMyDesignerServicesJSONRequestBody defines body for ReorderMyDesignerServices for application/json ContentType.
+type ReorderMyDesignerServicesJSONRequestBody = ServiceOrder
+
+// UpdateMyDesignerServiceJSONRequestBody defines body for UpdateMyDesignerService for application/json ContentType.
+type UpdateMyDesignerServiceJSONRequestBody = DesignerServiceInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -252,6 +369,9 @@ type ServerInterface interface {
 	// CreateDesignerApplication 送出設計師申請
 	// (POST /v1/designer-applications)
 	CreateDesignerApplication(w http.ResponseWriter, r *http.Request)
+	// GetDesigner 取得設計師頁
+	// (GET /v1/designers/{userId})
+	GetDesigner(w http.ResponseWriter, r *http.Request, userId string)
 	// GetMe 取得目前登入的使用者
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -261,6 +381,21 @@ type ServerInterface interface {
 	// GetMyDesignerApplication 取得自己最近一筆設計師申請
 	// (GET /v1/me/designer-application)
 	GetMyDesignerApplication(w http.ResponseWriter, r *http.Request)
+	// UpdateMyDesignerContact 更新自己的聯繫方式
+	// (PUT /v1/me/designer/contact)
+	UpdateMyDesignerContact(w http.ResponseWriter, r *http.Request)
+	// CreateMyDesignerService 新增服務項目
+	// (POST /v1/me/designer/services)
+	CreateMyDesignerService(w http.ResponseWriter, r *http.Request)
+	// ReorderMyDesignerServices 排序服務項目
+	// (PUT /v1/me/designer/services/order)
+	ReorderMyDesignerServices(w http.ResponseWriter, r *http.Request)
+	// DeleteMyDesignerService 刪除服務項目
+	// (DELETE /v1/me/designer/services/{serviceId})
+	DeleteMyDesignerService(w http.ResponseWriter, r *http.Request, serviceId ServiceId)
+	// UpdateMyDesignerService 修改服務項目
+	// (PUT /v1/me/designer/services/{serviceId})
+	UpdateMyDesignerService(w http.ResponseWriter, r *http.Request, serviceId ServiceId)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -302,6 +437,12 @@ func (_ Unimplemented) CreateDesignerApplication(w http.ResponseWriter, r *http.
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetDesigner 取得設計師頁
+// (GET /v1/designers/{userId})
+func (_ Unimplemented) GetDesigner(w http.ResponseWriter, r *http.Request, userId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetMe 取得目前登入的使用者
 // (GET /v1/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -317,6 +458,36 @@ func (_ Unimplemented) RequestAccountDeletion(w http.ResponseWriter, r *http.Req
 // GetMyDesignerApplication 取得自己最近一筆設計師申請
 // (GET /v1/me/designer-application)
 func (_ Unimplemented) GetMyDesignerApplication(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateMyDesignerContact 更新自己的聯繫方式
+// (PUT /v1/me/designer/contact)
+func (_ Unimplemented) UpdateMyDesignerContact(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateMyDesignerService 新增服務項目
+// (POST /v1/me/designer/services)
+func (_ Unimplemented) CreateMyDesignerService(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReorderMyDesignerServices 排序服務項目
+// (PUT /v1/me/designer/services/order)
+func (_ Unimplemented) ReorderMyDesignerServices(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteMyDesignerService 刪除服務項目
+// (DELETE /v1/me/designer/services/{serviceId})
+func (_ Unimplemented) DeleteMyDesignerService(w http.ResponseWriter, r *http.Request, serviceId ServiceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateMyDesignerService 修改服務項目
+// (PUT /v1/me/designer/services/{serviceId})
+func (_ Unimplemented) UpdateMyDesignerService(w http.ResponseWriter, r *http.Request, serviceId ServiceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -413,6 +584,32 @@ func (siw *ServerInterfaceWrapper) CreateDesignerApplication(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// GetDesigner operation middleware
+func (siw *ServerInterfaceWrapper) GetDesigner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDesigner(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -446,6 +643,100 @@ func (siw *ServerInterfaceWrapper) GetMyDesignerApplication(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMyDesignerApplication(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyDesignerContact operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyDesignerContact(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyDesignerContact(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyDesignerService operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyDesignerService(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyDesignerService(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderMyDesignerServices operation middleware
+func (siw *ServerInterfaceWrapper) ReorderMyDesignerServices(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderMyDesignerServices(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyDesignerService operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyDesignerService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "serviceId" -------------
+	var serviceId ServiceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "serviceId", chi.URLParam(r, "serviceId"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "serviceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyDesignerService(w, r, serviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyDesignerService operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyDesignerService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "serviceId" -------------
+	var serviceId ServiceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "serviceId", chi.URLParam(r, "serviceId"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "serviceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyDesignerService(w, r, serviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -595,6 +886,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/me/designer-application", wrapper.GetMyDesignerApplication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/designers/{userId}", wrapper.GetDesigner)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/me/designer/contact", wrapper.UpdateMyDesignerContact)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/me/designer/services", wrapper.CreateMyDesignerService)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/me/designer/services/order", wrapper.ReorderMyDesignerServices)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/v1/me/designer/services/{serviceId}", wrapper.DeleteMyDesignerService)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/me/designer/services/{serviceId}", wrapper.UpdateMyDesignerService)
 	})
 
 	return r
@@ -828,6 +1137,45 @@ func (response CreateDesignerApplicationdefaultApplicationProblemPlusJSONRespons
 	return err
 }
 
+type GetDesignerRequestObject struct {
+	UserId string `json:"userId"`
+}
+
+type GetDesignerResponseObject interface {
+	VisitGetDesignerResponse(w http.ResponseWriter) error
+}
+
+type GetDesigner200JSONResponse DesignerProfile
+
+func (response GetDesigner200JSONResponse) VisitGetDesignerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDesignerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDesignerdefaultApplicationProblemPlusJSONResponse) VisitGetDesignerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -943,6 +1291,196 @@ func (response GetMyDesignerApplicationdefaultApplicationProblemPlusJSONResponse
 	return err
 }
 
+type UpdateMyDesignerContactRequestObject struct {
+	Body *UpdateMyDesignerContactJSONRequestBody
+}
+
+type UpdateMyDesignerContactResponseObject interface {
+	VisitUpdateMyDesignerContactResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyDesignerContact200JSONResponse DesignerContact
+
+func (response UpdateMyDesignerContact200JSONResponse) VisitUpdateMyDesignerContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyDesignerContactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMyDesignerContactdefaultApplicationProblemPlusJSONResponse) VisitUpdateMyDesignerContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyDesignerServiceRequestObject struct {
+	Body *CreateMyDesignerServiceJSONRequestBody
+}
+
+type CreateMyDesignerServiceResponseObject interface {
+	VisitCreateMyDesignerServiceResponse(w http.ResponseWriter) error
+}
+
+type CreateMyDesignerService201JSONResponse DesignerService
+
+func (response CreateMyDesignerService201JSONResponse) VisitCreateMyDesignerServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyDesignerServicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateMyDesignerServicedefaultApplicationProblemPlusJSONResponse) VisitCreateMyDesignerServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderMyDesignerServicesRequestObject struct {
+	Body *ReorderMyDesignerServicesJSONRequestBody
+}
+
+type ReorderMyDesignerServicesResponseObject interface {
+	VisitReorderMyDesignerServicesResponse(w http.ResponseWriter) error
+}
+
+type ReorderMyDesignerServices200JSONResponse DesignerServiceList
+
+func (response ReorderMyDesignerServices200JSONResponse) VisitReorderMyDesignerServicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderMyDesignerServicesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReorderMyDesignerServicesdefaultApplicationProblemPlusJSONResponse) VisitReorderMyDesignerServicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyDesignerServiceRequestObject struct {
+	ServiceId ServiceId `json:"serviceId"`
+}
+
+type DeleteMyDesignerServiceResponseObject interface {
+	VisitDeleteMyDesignerServiceResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyDesignerService204Response struct {
+}
+
+func (response DeleteMyDesignerService204Response) VisitDeleteMyDesignerServiceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyDesignerServicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteMyDesignerServicedefaultApplicationProblemPlusJSONResponse) VisitDeleteMyDesignerServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyDesignerServiceRequestObject struct {
+	ServiceId ServiceId `json:"serviceId"`
+	Body      *UpdateMyDesignerServiceJSONRequestBody
+}
+
+type UpdateMyDesignerServiceResponseObject interface {
+	VisitUpdateMyDesignerServiceResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyDesignerService200JSONResponse DesignerService
+
+func (response UpdateMyDesignerService200JSONResponse) VisitUpdateMyDesignerServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyDesignerServicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMyDesignerServicedefaultApplicationProblemPlusJSONResponse) VisitUpdateMyDesignerServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAppConfig 取得 App 設定
@@ -963,6 +1501,9 @@ type StrictServerInterface interface {
 	// CreateDesignerApplication 送出設計師申請
 	// (POST /v1/designer-applications)
 	CreateDesignerApplication(ctx context.Context, request CreateDesignerApplicationRequestObject) (CreateDesignerApplicationResponseObject, error)
+	// GetDesigner 取得設計師頁
+	// (GET /v1/designers/{userId})
+	GetDesigner(ctx context.Context, request GetDesignerRequestObject) (GetDesignerResponseObject, error)
 	// GetMe 取得目前登入的使用者
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -972,6 +1513,21 @@ type StrictServerInterface interface {
 	// GetMyDesignerApplication 取得自己最近一筆設計師申請
 	// (GET /v1/me/designer-application)
 	GetMyDesignerApplication(ctx context.Context, request GetMyDesignerApplicationRequestObject) (GetMyDesignerApplicationResponseObject, error)
+	// UpdateMyDesignerContact 更新自己的聯繫方式
+	// (PUT /v1/me/designer/contact)
+	UpdateMyDesignerContact(ctx context.Context, request UpdateMyDesignerContactRequestObject) (UpdateMyDesignerContactResponseObject, error)
+	// CreateMyDesignerService 新增服務項目
+	// (POST /v1/me/designer/services)
+	CreateMyDesignerService(ctx context.Context, request CreateMyDesignerServiceRequestObject) (CreateMyDesignerServiceResponseObject, error)
+	// ReorderMyDesignerServices 排序服務項目
+	// (PUT /v1/me/designer/services/order)
+	ReorderMyDesignerServices(ctx context.Context, request ReorderMyDesignerServicesRequestObject) (ReorderMyDesignerServicesResponseObject, error)
+	// DeleteMyDesignerService 刪除服務項目
+	// (DELETE /v1/me/designer/services/{serviceId})
+	DeleteMyDesignerService(ctx context.Context, request DeleteMyDesignerServiceRequestObject) (DeleteMyDesignerServiceResponseObject, error)
+	// UpdateMyDesignerService 修改服務項目
+	// (PUT /v1/me/designer/services/{serviceId})
+	UpdateMyDesignerService(ctx context.Context, request UpdateMyDesignerServiceRequestObject) (UpdateMyDesignerServiceResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1188,6 +1744,32 @@ func (sh *strictHandler) CreateDesignerApplication(w http.ResponseWriter, r *htt
 	}
 }
 
+// GetDesigner operation middleware
+func (sh *strictHandler) GetDesigner(w http.ResponseWriter, r *http.Request, userId string) {
+	var request GetDesignerRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDesigner(ctx, request.(GetDesignerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDesigner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDesignerResponseObject); ok {
+		if err := validResponse.VisitGetDesignerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -1267,53 +1849,222 @@ func (sh *strictHandler) GetMyDesignerApplication(w http.ResponseWriter, r *http
 	}
 }
 
+// UpdateMyDesignerContact operation middleware
+func (sh *strictHandler) UpdateMyDesignerContact(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMyDesignerContactRequestObject
+
+	var body UpdateMyDesignerContactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMyDesignerContact(ctx, request.(UpdateMyDesignerContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyDesignerContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyDesignerContactResponseObject); ok {
+		if err := validResponse.VisitUpdateMyDesignerContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMyDesignerService operation middleware
+func (sh *strictHandler) CreateMyDesignerService(w http.ResponseWriter, r *http.Request) {
+	var request CreateMyDesignerServiceRequestObject
+
+	var body CreateMyDesignerServiceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateMyDesignerService(ctx, request.(CreateMyDesignerServiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMyDesignerService")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMyDesignerServiceResponseObject); ok {
+		if err := validResponse.VisitCreateMyDesignerServiceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderMyDesignerServices operation middleware
+func (sh *strictHandler) ReorderMyDesignerServices(w http.ResponseWriter, r *http.Request) {
+	var request ReorderMyDesignerServicesRequestObject
+
+	var body ReorderMyDesignerServicesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReorderMyDesignerServices(ctx, request.(ReorderMyDesignerServicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderMyDesignerServices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderMyDesignerServicesResponseObject); ok {
+		if err := validResponse.VisitReorderMyDesignerServicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyDesignerService operation middleware
+func (sh *strictHandler) DeleteMyDesignerService(w http.ResponseWriter, r *http.Request, serviceId ServiceId) {
+	var request DeleteMyDesignerServiceRequestObject
+
+	request.ServiceId = serviceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMyDesignerService(ctx, request.(DeleteMyDesignerServiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyDesignerService")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyDesignerServiceResponseObject); ok {
+		if err := validResponse.VisitDeleteMyDesignerServiceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMyDesignerService operation middleware
+func (sh *strictHandler) UpdateMyDesignerService(w http.ResponseWriter, r *http.Request, serviceId ServiceId) {
+	var request UpdateMyDesignerServiceRequestObject
+
+	request.ServiceId = serviceId
+
+	var body UpdateMyDesignerServiceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMyDesignerService(ctx, request.(UpdateMyDesignerServiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyDesignerService")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyDesignerServiceResponseObject); ok {
+		if err := validResponse.VisitUpdateMyDesignerServiceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"zFtfVxNJsP8qc+betw0kCPiHp2XRu5ezKh7R++JyzJA0MGsyMzsz0cv1cM7wP0hiUCAKZBURNfIv4KqE",
+	"EPC7SHomecpXuKe7J5NJ0oGggD7sbsJMqqqrfl3166reh6xH9EuiAARVYVseshInc36gAhl/6wTyfd4D",
+	"2r3oCy+wLazEqX2sgxU4P2BbWMV67mBl8HeAl4GXbVHlAHCwiqcP+Dn0Q7Vfwi+rMi/0sgMDA+hlRRIF",
+	"BWAtN2Sx2wf86KNHFFQgqOgjJ0k+3sOpvCg4JfLGL38pooCeFWX/pwx62Bb2P5zFZTjJU8VZkIs1eoHi",
+	"kXkJiWNb2FwokV1ZzqeDN/+rjbnU1Hwhn55g0Wvmb5HoVo9HDAjqZeAD5FcPWUkWJSCrPLEbvesN+IC3",
+	"FRtcqgEm/83OvdRjwzAWz2lzUJvU54Zy0enMziTcD2WXVvXNZGZnFAZXcnPLrIPtEWU/p7ItrJdTQZ3K",
+	"+wHrqPCc3ct3SvR3WS+L3X8Bj8oOONhWSWoThR6+t9J0H6cCRf0fICvmykqNNxY24ERYj2l6dNOYH2Fa",
+	"JYkxJoJ6bI11sOB/Ob/kQ6oa6s/VuyrNdLB+XugMSJIoq8BbVUlm77EeTRPfEOEFVfDLaG4xqC981KOb",
+	"ZQpd9a4j/ULT7ihbMtVfAbXvJlACPrXSYap4D9DWgKNpzI9kVyf1rSF9Zh/G4owbSRJl/v8weluY3wAn",
+	"A5n5M+ByNXqwJPwRuJk+wHmBTHNhQAHyUQC/jd4pXz2x1BRAW2abDLxAUHnOp1SuE/g53oc/WE7n/P2/",
+	"mt/qPaKfZqzEKcoDUfZWOujiV2264dxFBmqTcP0ZHB0uiadHlGXgUev6RFkBdd2cqgK5/8j4EhttWmmr",
+	"LGzbNk7wAF/lQj3477foYTXmduHoG7jwgnG3trV13L5+6+6NK9cvt1///e7lK1ev3GrvuO5m0H6eG8kk",
+	"HxnzIzAS1T8H9bEn2fWJI+23qz7M9Jvg7wBQKGCs7m6ycZFBiTFjKZ1Ph4yZeGZ/zFhKZVfC+vOEHlvL",
+	"pFL6dDizFzuBUBwRAoXvFYDcWszklDjIgFMLKbSWJOhgvbwi+bj+67gG2ZHa6u+nvc97S19zNVxq5C50",
+	"n6tr9jSAugvecz11l7gGV11jd5On2XseXOi5SM1qvKCoXK/M+Sv9rq+/zr6NwFCUZAOS/PPpINyMwMTq",
+	"gTaYSYbh1Crj/tWNKo2jdHvV93E8NQnIAPkSQ4FTaDkURlZQwiHvAS/CpB6bgFqaLu0+Dx5UKVexOMNJ",
+	"kizeB94DbZAqsLboKH2iVBmaa6LMM/9dZZnKPd5HkhGvAr9yVNor4KoT/YwdsARyssz1Y3kqpwZqFmOD",
+	"Zyf5YTnKeS9rCS2Fn225dnxYS3LY8F3jFmkXpABlz5eBvix676bhVFgPRo34FnyCtn3DV2260WWmXdZR",
+	"wyapDu72wiOmgOsQjCQyu29g8nMuOplbXEeF2/2ru2Zc2zFSVlB3d7OD2zD1DG58NpfRTF1GjYAqlY7F",
+	"IWn5dCiTDGeH93Lj4ezyOOs4EeSVweY4QKkRHJ0WsoEQ8OMMDAQvWrWDLWxftpA3gD0tF51TENsmCirn",
+	"oUCtWxTv8ULvbdlHQdpyNDcczy1OGR9Hctpr49NUPh1y96mqpLQ4nW6G4CGfDukxDS7PM80uavQKP7Dx",
+	"CidSe1rIzKcX4MILfXyimIfLwNoN5Hq/KPM0C3y8YJ6BStVfbb9+hWm/nE+Hmr5q0+fwSrOTW/psEq4/",
+	"04NRxl3vZtx33Yy7zo1M23iuR3eIpZndN8gI01/HsEXqEwVQhWc1M5m9MNFueYJx/1KMyoLxPmXM7cGn",
+	"IWQSo8eGjXe75PxhK4+XGs41NjWfv3CRWv6rwvSGLPbwPnAUnr4NBMeu+XbQHD/Ox45Gbe5zFE7MlNyU",
+	"2f8nG1/PxoMwuao/fgo35o35kdziGExFjp2eiBJqaTzhUotOGe0nwq/KkqcpuKLcFuqq5cjDMmfBEZXV",
+	"NCDjfHqNFwIqLRp6LAwn58iRHfG44Fhu6nk+PZFPL+gfnsJXq/rcEMol4ykjsm/fPuddlj28oIJeIJ8k",
+	"BRUq8A8nVnKrG1RsyubSy1YW3YSRTbjzWp/9qM8m7bZfdFGNx4LalU6Vk1Uku0IkavggpgiHd/TFdO5V",
+	"wlhOHWih7KftAy1cNK1bFH2AE+j0SiDxJUZX6qwhytWI07eHOtT8VZs+73Kh6oGTKYr4q9Wjwy1QuQ1R",
+	"BKfCRnzL5DZN1Or4vTHNp0MuVA8cLpcL/fMTxPj7w3uVpx2F7fn0ZHJkmeG15RmcHivDMj2am93OLY4a",
+	"Cxv59EImua5Hx/X4nLG1bMxskVbXZlgfxwdCk8+ZlFkgLQ4fp/SxDrZbFh+wDtbP3QMBiUrqrvXXdNrm",
+	"Sh9yPl9HD9ty59gHJXagy1GBbi375UkmqRnrY8bMv9nVSbRt9l/oH56Sr7nBx/rckDGUYoSADy0O/Yfr",
+	"RqBE4Cp3vN1Umu9tXePSNXpEL2WLIGdn9v8xRt+Z3di1kcxemOCYBMGYHyERysYf6YOJkh35W0fHH6j7",
+	"03m149bdW61/XLlOJSklPacqvSXzyH54Y4mcua32DWkvkV4xNlPT117p2rtqDaeiKZ2H9qiPZcppdLSR",
+	"oarZcax4VDzGW4Focl2iZS+VV31lddGyUN/4BLc/GJ+ns0ur5NxCM4P8gcZO/aIsiw/qOUlyAlkWZcVp",
+	"8tk6xSeqdSpH2q2Hsxn8tGCnrZeAsUpDt5meOmQvkCshbs1d6DxSj24S4oh4ZPCZMT9CSg+DK62VJqs4",
+	"4fBEiHTSDL6t0Az9hu7et3WgT6zHpxSyXaVnLXpO8pm+mITjY6jhN5RiUAarkekU2tdF35SorXQuPjZ4",
+	"AjKv9qPt7DdPVXiogCYN1frXejCaje/CsUeobEeicB8hgSnMB3B2x8ZiQUXjEfDJzIwXesRK4dfwhmBQ",
+	"m3MmkUlqTOuNdgZOBY2PIwfaEBwN6jM7OW0us7uXfRvRF3HqGAvDl9vZVyHGjWoY0wsEN2PMLBkzL5nf",
+	"RQadR291MkZ8EqYjxlL6QBv6U8i+jRiJkezbScYrehSnCjx9dYrKee7V+72MsbbGNDJGQsOvWjvLMq71",
+	"RjvrYO8XRk+sq76h3oXiK0pA4CSebWEb6131jXiKoPZhhzrvNzjRLvdYM7NeoNILCZx9CSdnkVufpGFk",
+	"FbU7Vpb0l2/M9jseZunPE3DqLRly6TENfZhJ6JGP5OmBNsRiawg5RUco9negFkd2ZTPScy7XIfPR481F",
+	"i0ook9GOP0hW7uHMORhNkmWabcbqYJWA38/J/biwILRhgpONr8ONeRQhrlcx6zrbhV7H/g6ofc5CrXJ6",
+	"irMaUVFpE8Mvxkz8u4YzuC+ykh3eQ4UVl1FaJEgBLx8Ak70MFPU30dt/YtEoG1QNlOYMzIxOEwvFmScF",
+	"DHD7g516ZJJvifNPBiKWXLMlZkm3gQWlt1K0+MReXrBjpDR0V/Hj0wmVfXL6U8WpkO+n4KOXJxAbYybO",
+	"4CqFMjOZJNYYGTGgHhoa9LzCS00UZrr9AWkcT337asyKiU839lp5p2ugq2SxWE8+HcpuTFvjU1IlGWN1",
+	"EgZ34fKWPhs8fO0y6OUVFcjVV3+z8MZPgs2GM8KmSUFOEZtEAyrCWAliZAsf9cdvjsCs12RcdbaVK9Xj",
+	"14bpGu0sfFp1ocpo8IyjSz39U0tFThskO8lYn4D7ozDxXl9Mnv4GJmrLyLkt6l6LWZdHXnE+JG3mARvb",
+	"q+BkBQewjpLbcXeoN+KstnXt1+G6TrFslM9mTpjw1RoiwgetEOUWBw+Njx8cFo9r4DTJsXmn6ge6ySxC",
+	"OHmhZg8mvVlttGoi8wOLQlfnzibH+vKPMTvHNDQxcPk93A/ZWzYH2pCVQEn3hPwGtQ8mND02QYoiapGH",
+	"RuHUak6b09dekYtviJbPj+TTE7nhPdQhwhWTxqzNO01nS61NpWfO2coWSc+aJF+REJwB27FpI+E9HFaV",
+	"JfLQrdlfrT6ekovpCn9slhtfgdtb9m74cUqTzelOj+2CRoCypfXZj8YndLrN7L5Gc0nc0c4kwzltUA9G",
+	"c9qg8T4F159lkh8yu6+zr+J6cpRs84pdeVtCLblr/eVXQ06X2RS0nPG2pKov8yy+emze7B1MGDur6OJG",
+	"OnL6GCKaCYbKldeKG/tMrEoxeLQIYwgPMLqBLurshxB+EpHMXrh4B4Fc4CGXyKhNEhmUgKYwUTtd0JQM",
+	"e38QFbZmhxTkRDfh0gur434GgMEKiTYyaTw2TpyiNWWgpZli49+8mA8nFuCbPf15gsAUjsZzw3FiATo6",
+	"815yuw4uz6N/bz4h11/JTTs6J8AGVCBJOSUolcxWflDysQ+1aTB6/BSmIiQBnRmSsM7vQ9JDCywDBEg+",
+	"oIJKqoApETV1lJ2waMssvuIs/v9JA101tpXOimgRPUd701G9tq+PFWv7h6c5bZApu8vCHLeun5Sff6b0",
+	"7jrL9J75sqHP7JztviQ6a9iX5vXCQkzLr2es6e9f5qKTxlyadbAB2WeO+lqcTp/o4Xx9oqK2XHRddOEY",
+	"m/KrD7+MhWTuWazY+OAkiR1wPKQ2/w60QXKcNT+Mp9AHfMy1TrcH2mDZqaQgGDmFJtnkKdnUKgyOwaeh",
+	"SpptSrB8NNA18P8DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

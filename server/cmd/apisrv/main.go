@@ -44,7 +44,8 @@ func run(ctx context.Context) error {
 	}
 	defer rdb.Close()
 
-	authSvc, designerSvc := auth.NewService(database, rdb), designer.NewService(database)
+	authSvc := auth.NewService(database, rdb)
+	designerSvc := designer.NewService(database, authSvc)
 	router, err := handler.NewRouter(handler.Config{
 		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
 		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),

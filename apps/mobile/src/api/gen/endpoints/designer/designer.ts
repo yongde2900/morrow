@@ -29,8 +29,14 @@ import type {
 import type {
   DesignerApplication,
   DesignerApplicationInput,
+  DesignerContact,
+  DesignerProfile,
+  DesignerService,
+  DesignerServiceInput,
+  DesignerServiceList,
   MyDesignerApplication,
-  ProblemResponse
+  ProblemResponse,
+  ServiceOrder
 } from '../../models';
 
 import { fetcher } from '../../../fetcher';
@@ -291,3 +297,589 @@ export function useGetMyDesignerApplication<TData = Awaited<ReturnType<typeof ge
 
 
 
+export type getDesignerResponse200 = {
+  data: DesignerProfile
+  status: 200
+}
+
+export type getDesignerResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDesignerResponseSuccess = (getDesignerResponse200) & {
+  headers: Headers;
+};
+export type getDesignerResponseError = (getDesignerResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDesignerResponse = (getDesignerResponseSuccess | getDesignerResponseError)
+
+export const getGetDesignerUrl = (userId: string,) => {
+
+
+
+
+  return `/v1/designers/${userId}`
+}
+
+/**
+ * @summary 取得設計師頁
+ */
+export const getDesigner = async (userId: string, options?: Parameters<typeof fetcher>[1]): Promise<getDesignerResponse> => {
+
+  return fetcher<getDesignerResponse>(getGetDesignerUrl(userId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDesignerQueryKey = (userId: string,) => {
+    return [
+    `/v1/designers/${userId}`
+    ] as const;
+    }
+
+
+export const getGetDesignerQueryOptions = <TData = Awaited<ReturnType<typeof getDesigner>>, TError = ProblemResponse>(userId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDesigner>>, TError, TData>>, request?: SecondParameter<typeof fetcher>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDesignerQueryKey(userId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDesigner>>> = ({ signal }) => getDesigner(userId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: userId !== null && userId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDesigner>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDesignerQueryResult = NonNullable<Awaited<ReturnType<typeof getDesigner>>>
+export type GetDesignerQueryError = ProblemResponse
+
+
+/** @summary 取得設計師頁 */
+export function useGetDesigner<TData = Awaited<ReturnType<typeof getDesigner>>, TError = ProblemResponse>(
+ userId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDesigner>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDesigner>>,
+          TError,
+          Awaited<ReturnType<typeof getDesigner>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 取得設計師頁 */
+export function useGetDesigner<TData = Awaited<ReturnType<typeof getDesigner>>, TError = ProblemResponse>(
+ userId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDesigner>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDesigner>>,
+          TError,
+          Awaited<ReturnType<typeof getDesigner>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 取得設計師頁 */
+export function useGetDesigner<TData = Awaited<ReturnType<typeof getDesigner>>, TError = ProblemResponse>(
+ userId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDesigner>>, TError, TData>>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 取得設計師頁 */
+export function useGetDesigner<TData = Awaited<ReturnType<typeof getDesigner>>, TError = ProblemResponse>(
+ userId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDesigner>>, TError, TData>>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDesignerQueryOptions(userId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type updateMyDesignerContactResponse200 = {
+  data: DesignerContact
+  status: 200
+}
+
+export type updateMyDesignerContactResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateMyDesignerContactResponseSuccess = (updateMyDesignerContactResponse200) & {
+  headers: Headers;
+};
+export type updateMyDesignerContactResponseError = (updateMyDesignerContactResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateMyDesignerContactResponse = (updateMyDesignerContactResponseSuccess | updateMyDesignerContactResponseError)
+
+export const getUpdateMyDesignerContactUrl = () => {
+
+
+
+
+  return `/v1/me/designer/contact`
+}
+
+/**
+ * 整組取代；欄位不送或送空字串代表清除。
+ * @summary 更新自己的聯繫方式
+ */
+export const updateMyDesignerContact = async (designerContact: DesignerContact, options?: Parameters<typeof fetcher>[1]): Promise<updateMyDesignerContactResponse> => {
+
+  return fetcher<updateMyDesignerContactResponse>(getUpdateMyDesignerContactUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(designerContact)
+  }
+);}
+
+
+
+
+
+export const getUpdateMyDesignerContactMutationKey = () => ['updateMyDesignerContact'] as const;
+
+export const getUpdateMyDesignerContactMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyDesignerContact>>, TError,UpdateMyDesignerContactMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMyDesignerContact>>, TError,UpdateMyDesignerContactMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMyDesignerContactMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMyDesignerContact>>, UpdateMyDesignerContactMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateMyDesignerContact(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMyDesignerContactMutationResult = NonNullable<Awaited<ReturnType<typeof updateMyDesignerContact>>>
+    export type UpdateMyDesignerContactMutationBody = DesignerContact
+    export type UpdateMyDesignerContactMutationError = ProblemResponse
+    export type UpdateMyDesignerContactMutationVariables = {data: DesignerContact}
+
+    /**
+ * 整組取代；欄位不送或送空字串代表清除。
+ * @summary 更新自己的聯繫方式
+ */
+export const useUpdateMyDesignerContact = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyDesignerContact>>, TError,UpdateMyDesignerContactMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMyDesignerContact>>,
+        TError,
+        UpdateMyDesignerContactMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMyDesignerContactMutationOptions(options), queryClient);
+    }
+    export type createMyDesignerServiceResponse201 = {
+  data: DesignerService
+  status: 201
+}
+
+export type createMyDesignerServiceResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createMyDesignerServiceResponseSuccess = (createMyDesignerServiceResponse201) & {
+  headers: Headers;
+};
+export type createMyDesignerServiceResponseError = (createMyDesignerServiceResponseDefault) & {
+  headers: Headers;
+};
+
+export type createMyDesignerServiceResponse = (createMyDesignerServiceResponseSuccess | createMyDesignerServiceResponseError)
+
+export const getCreateMyDesignerServiceUrl = () => {
+
+
+
+
+  return `/v1/me/designer/services`
+}
+
+/**
+ * 加在清單最後；每位設計師最多 30 個。
+ * @summary 新增服務項目
+ */
+export const createMyDesignerService = async (designerServiceInput: DesignerServiceInput, options?: Parameters<typeof fetcher>[1]): Promise<createMyDesignerServiceResponse> => {
+
+  return fetcher<createMyDesignerServiceResponse>(getCreateMyDesignerServiceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(designerServiceInput)
+  }
+);}
+
+
+
+
+
+export const getCreateMyDesignerServiceMutationKey = () => ['createMyDesignerService'] as const;
+
+export const getCreateMyDesignerServiceMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMyDesignerService>>, TError,CreateMyDesignerServiceMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMyDesignerService>>, TError,CreateMyDesignerServiceMutationVariables, TContext> => {
+
+const mutationKey = getCreateMyDesignerServiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMyDesignerService>>, CreateMyDesignerServiceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMyDesignerService(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMyDesignerServiceMutationResult = NonNullable<Awaited<ReturnType<typeof createMyDesignerService>>>
+    export type CreateMyDesignerServiceMutationBody = DesignerServiceInput
+    export type CreateMyDesignerServiceMutationError = ProblemResponse
+    export type CreateMyDesignerServiceMutationVariables = {data: DesignerServiceInput}
+
+    /**
+ * 加在清單最後；每位設計師最多 30 個。
+ * @summary 新增服務項目
+ */
+export const useCreateMyDesignerService = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMyDesignerService>>, TError,CreateMyDesignerServiceMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createMyDesignerService>>,
+        TError,
+        CreateMyDesignerServiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMyDesignerServiceMutationOptions(options), queryClient);
+    }
+    export type reorderMyDesignerServicesResponse200 = {
+  data: DesignerServiceList
+  status: 200
+}
+
+export type reorderMyDesignerServicesResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type reorderMyDesignerServicesResponseSuccess = (reorderMyDesignerServicesResponse200) & {
+  headers: Headers;
+};
+export type reorderMyDesignerServicesResponseError = (reorderMyDesignerServicesResponseDefault) & {
+  headers: Headers;
+};
+
+export type reorderMyDesignerServicesResponse = (reorderMyDesignerServicesResponseSuccess | reorderMyDesignerServicesResponseError)
+
+export const getReorderMyDesignerServicesUrl = () => {
+
+
+
+
+  return `/v1/me/designer/services/order`
+}
+
+/**
+ * serviceIds 必須剛好是自己全部服務的 id，不多不少、不重複。
+ * @summary 排序服務項目
+ */
+export const reorderMyDesignerServices = async (serviceOrder: ServiceOrder, options?: Parameters<typeof fetcher>[1]): Promise<reorderMyDesignerServicesResponse> => {
+
+  return fetcher<reorderMyDesignerServicesResponse>(getReorderMyDesignerServicesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(serviceOrder)
+  }
+);}
+
+
+
+
+
+export const getReorderMyDesignerServicesMutationKey = () => ['reorderMyDesignerServices'] as const;
+
+export const getReorderMyDesignerServicesMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderMyDesignerServices>>, TError,ReorderMyDesignerServicesMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof reorderMyDesignerServices>>, TError,ReorderMyDesignerServicesMutationVariables, TContext> => {
+
+const mutationKey = getReorderMyDesignerServicesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reorderMyDesignerServices>>, ReorderMyDesignerServicesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reorderMyDesignerServices(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReorderMyDesignerServicesMutationResult = NonNullable<Awaited<ReturnType<typeof reorderMyDesignerServices>>>
+    export type ReorderMyDesignerServicesMutationBody = ServiceOrder
+    export type ReorderMyDesignerServicesMutationError = ProblemResponse
+    export type ReorderMyDesignerServicesMutationVariables = {data: ServiceOrder}
+
+    /**
+ * serviceIds 必須剛好是自己全部服務的 id，不多不少、不重複。
+ * @summary 排序服務項目
+ */
+export const useReorderMyDesignerServices = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderMyDesignerServices>>, TError,ReorderMyDesignerServicesMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reorderMyDesignerServices>>,
+        TError,
+        ReorderMyDesignerServicesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReorderMyDesignerServicesMutationOptions(options), queryClient);
+    }
+    export type updateMyDesignerServiceResponse200 = {
+  data: DesignerService
+  status: 200
+}
+
+export type updateMyDesignerServiceResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateMyDesignerServiceResponseSuccess = (updateMyDesignerServiceResponse200) & {
+  headers: Headers;
+};
+export type updateMyDesignerServiceResponseError = (updateMyDesignerServiceResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateMyDesignerServiceResponse = (updateMyDesignerServiceResponseSuccess | updateMyDesignerServiceResponseError)
+
+export const getUpdateMyDesignerServiceUrl = (serviceId: string,) => {
+
+
+
+
+  return `/v1/me/designer/services/${serviceId}`
+}
+
+/**
+ * 整筆取代；沒送 durationMinutes 代表清除。
+ * @summary 修改服務項目
+ */
+export const updateMyDesignerService = async (serviceId: string,
+    designerServiceInput: DesignerServiceInput, options?: Parameters<typeof fetcher>[1]): Promise<updateMyDesignerServiceResponse> => {
+
+  return fetcher<updateMyDesignerServiceResponse>(getUpdateMyDesignerServiceUrl(serviceId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(designerServiceInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateMyDesignerServiceMutationKey = () => ['updateMyDesignerService'] as const;
+
+export const getUpdateMyDesignerServiceMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyDesignerService>>, TError,UpdateMyDesignerServiceMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMyDesignerService>>, TError,UpdateMyDesignerServiceMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMyDesignerServiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMyDesignerService>>, UpdateMyDesignerServiceMutationVariables> = (props) => {
+          const {serviceId,data} = props ?? {};
+
+          return  updateMyDesignerService(serviceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMyDesignerServiceMutationResult = NonNullable<Awaited<ReturnType<typeof updateMyDesignerService>>>
+    export type UpdateMyDesignerServiceMutationBody = DesignerServiceInput
+    export type UpdateMyDesignerServiceMutationError = ProblemResponse
+    export type UpdateMyDesignerServiceMutationVariables = {serviceId: string;data: DesignerServiceInput}
+
+    /**
+ * 整筆取代；沒送 durationMinutes 代表清除。
+ * @summary 修改服務項目
+ */
+export const useUpdateMyDesignerService = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyDesignerService>>, TError,UpdateMyDesignerServiceMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMyDesignerService>>,
+        TError,
+        UpdateMyDesignerServiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMyDesignerServiceMutationOptions(options), queryClient);
+    }
+    export type deleteMyDesignerServiceResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteMyDesignerServiceResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteMyDesignerServiceResponseSuccess = (deleteMyDesignerServiceResponse204) & {
+  headers: Headers;
+};
+export type deleteMyDesignerServiceResponseError = (deleteMyDesignerServiceResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteMyDesignerServiceResponse = (deleteMyDesignerServiceResponseSuccess | deleteMyDesignerServiceResponseError)
+
+export const getDeleteMyDesignerServiceUrl = (serviceId: string,) => {
+
+
+
+
+  return `/v1/me/designer/services/${serviceId}`
+}
+
+/**
+ * @summary 刪除服務項目
+ */
+export const deleteMyDesignerService = async (serviceId: string, options?: Parameters<typeof fetcher>[1]): Promise<deleteMyDesignerServiceResponse> => {
+
+  return fetcher<deleteMyDesignerServiceResponse>(getDeleteMyDesignerServiceUrl(serviceId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMyDesignerServiceMutationKey = () => ['deleteMyDesignerService'] as const;
+
+export const getDeleteMyDesignerServiceMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMyDesignerService>>, TError,DeleteMyDesignerServiceMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMyDesignerService>>, TError,DeleteMyDesignerServiceMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMyDesignerServiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMyDesignerService>>, DeleteMyDesignerServiceMutationVariables> = (props) => {
+          const {serviceId} = props ?? {};
+
+          return  deleteMyDesignerService(serviceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMyDesignerServiceMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMyDesignerService>>>
+
+    export type DeleteMyDesignerServiceMutationError = ProblemResponse
+    export type DeleteMyDesignerServiceMutationVariables = {serviceId: string}
+
+    /** @summary 刪除服務項目 */
+export const useDeleteMyDesignerService = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMyDesignerService>>, TError,DeleteMyDesignerServiceMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMyDesignerService>>,
+        TError,
+        DeleteMyDesignerServiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMyDesignerServiceMutationOptions(options), queryClient);
+    }
