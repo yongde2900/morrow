@@ -97,6 +97,40 @@ func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, err
 	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
 }
 
+// findVisibleDesigner 取沒有被隱藏的設計師；沒有時回傳 ErrDesignerNotFound。
+func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
+	d := new(Designer)
+	err := s.db.Conn(ctx).NewSelect().Model(d).Where("user_id = ?", userID).Where("hidden_at IS NULL").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrDesignerNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// serviceItems 回傳設計師的服務項目，依 position 排序；沒有時回傳空 slice。
+func (s *store) serviceItems(ctx context.Context, designerID uuid.UUID) ([]ServiceItem, error) {
+	items := []ServiceItem{}
+	err := s.db.Conn(ctx).NewSelect().Model(&items).Where("designer_id = ?", designerID).Order("position ASC", "id ASC").Scan(ctx)
+	return items, err
+}
+
+// updateContact 用 d 的聯繫方式欄位和 updated_at 更新 d.UserID 那一列，並讀回整列；
+// 不是設計師時回傳 ErrNotDesigner。
+func (s *store) updateContact(ctx context.Context, d *Designer) error {
+	err := s.db.Conn(ctx).NewUpdate().Model(d).
+		Column("line_id", "instagram", "phone", "booking_url", "updated_at").
+		WherePK().
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotDesigner
+	}
+	return err
+}
+
 // setHiddenAt 設定或清除 hidden_at；沒有這位設計師時不更新任何一列。
 func (s *store) setHiddenAt(ctx context.Context, userID uuid.UUID, at *time.Time) error {
 	_, err := s.db.Conn(ctx).NewUpdate().Model((*Designer)(nil)).

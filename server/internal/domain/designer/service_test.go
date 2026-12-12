@@ -324,3 +324,170 @@ func TestHideAndUnhideNonDesigner(t *testing.T) {
 		t.Fatalf("UnhideUser() error = %v, want nil", err)
 	}
 }
+
+// contactValues 把聯繫方式欄位攤平成字串，NULL 顯示為 "<nil>"。
+func contactValues(d *Designer) [4]string {
+	value := func(s *string) string {
+		if s == nil {
+			return "<nil>"
+		}
+		return *s
+	}
+	return [4]string{value(d.LineID), value(d.Instagram), value(d.Phone), value(d.BookingURL)}
+}
+
+func TestUpdateContactValidatesAndNormalizes(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID := createUser(t, d)
+	makeDesigner(t, d, userID)
+
+	longURL := func(n int) string { return "https://example.com/" + strings.Repeat("a", n-len("https://example.com/")) }
+	none := [4]string{"<nil>", "<nil>", "<nil>", "<nil>"}
+	line := func(v string) [4]string { return [4]string{v, "<nil>", "<nil>", "<nil>"} }
+	ig := func(v string) [4]string { return [4]string{"<nil>", v, "<nil>", "<nil>"} }
+	phone := func(v string) [4]string { return [4]string{"<nil>", "<nil>", v, "<nil>"} }
+	booking := func(v string) [4]string { return [4]string{"<nil>", "<nil>", "<nil>", v} }
+
+	tests := []struct {
+		name    string
+		in      ContactInput
+		want    [4]string
+		wantErr error
+	}{
+		{"line id", ContactInput{LineID: "amber.mori"}, line("amber.mori"), nil},
+		{"line official account", ContactInput{LineID: "@abc1234"}, line("@abc1234"), nil},
+		{"line id trimmed and lowercased", ContactInput{LineID: " Amber_Mori "}, line("amber_mori"), nil},
+		{"line id too short", ContactInput{LineID: "abc"}, none, ErrInvalidLineID},
+		{"line id with spaces", ContactInput{LineID: "a b c d"}, none, ErrInvalidLineID},
+		{"line id 21 chars", ContactInput{LineID: strings.Repeat("a", 21)}, none, ErrInvalidLineID},
+		{"instagram", ContactInput{Instagram: "@Amber.Mori"}, ig("amber.mori"), nil},
+		{"instagram only at sign", ContactInput{Instagram: "@"}, none, ErrInvalidInstagram},
+		{"instagram with space", ContactInput{Instagram: "a b"}, none, ErrInvalidInstagram},
+		{"phone with spaces and hyphen", ContactInput{Phone: "0912-345 678"}, phone("0912345678"), nil},
+		{"international phone", ContactInput{Phone: "+886912345678"}, phone("+886912345678"), nil},
+		{"phone too short", ContactInput{Phone: "1234567"}, none, ErrInvalidPhone},
+		{"phone too long", ContactInput{Phone: strings.Repeat("1", 16)}, none, ErrInvalidPhone},
+		{"phone only separators", ContactInput{Phone: "- -"}, none, ErrInvalidPhone},
+		{"booking url", ContactInput{BookingURL: " https://example.com/book "}, booking("https://example.com/book"), nil},
+		{"booking url http", ContactInput{BookingURL: "http://x.com"}, none, ErrInvalidBookingURL},
+		{"booking url without host", ContactInput{BookingURL: "https://"}, none, ErrInvalidBookingURL},
+		{"booking url port only", ContactInput{BookingURL: "https://:443/book"}, none, ErrInvalidBookingURL},
+		{"booking url unparsable", ContactInput{BookingURL: "https://exa mple.com"}, none, ErrInvalidBookingURL},
+		{"booking url 500 chars", ContactInput{BookingURL: longURL(500)}, booking(longURL(500)), nil},
+		{"booking url 501 chars", ContactInput{BookingURL: longURL(501)}, none, ErrInvalidBookingURL},
+		{"all blank", ContactInput{LineID: " ", Instagram: "", Phone: " ", BookingURL: ""}, none, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := s.UpdateContact(ctx, userID, tt.in)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("UpdateContact() error = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr == nil && contactValues(got) != tt.want {
+				t.Fatalf("UpdateContact() = %v, want %v", contactValues(got), tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateContactReplacesAndClears(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID := createUser(t, d)
+	makeDesigner(t, d, userID)
+	full := ContactInput{LineID: "amber.mori", Instagram: "amber", Phone: "0912345678", BookingURL: "https://example.com"}
+	if _, err := s.UpdateContact(ctx, userID, full); err != nil {
+		t.Fatal(err)
+	}
+
+	// 任一欄位錯誤時整組都不更新。
+	if _, err := s.UpdateContact(ctx, userID, ContactInput{LineID: "newid", Phone: "1"}); !errors.Is(err, ErrInvalidPhone) {
+		t.Fatalf("UpdateContact() error = %v, want ErrInvalidPhone", err)
+	}
+	profile, err := s.Profile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [4]string{"amber.mori", "amber", "0912345678", "https://example.com"}; contactValues(&profile.Designer) != want {
+		t.Fatalf("after invalid update = %v, want %v", contactValues(&profile.Designer), want)
+	}
+
+	if _, err := s.UpdateContact(ctx, userID, ContactInput{}); err != nil {
+		t.Fatalf("UpdateContact() error = %v", err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM designers WHERE user_id = ?
+		AND line_id IS NULL AND instagram IS NULL AND phone IS NULL AND booking_url IS NULL`, userID); n != 1 {
+		t.Fatal("after clearing: want all contact columns NULL")
+	}
+}
+
+func TestUpdateContactRequiresDesigner(t *testing.T) {
+	s, d := newTestService(t)
+
+	_, err := s.UpdateContact(context.Background(), createUser(t, d), ContactInput{LineID: "amber.mori"})
+	if !errors.Is(err, ErrNotDesigner) {
+		t.Fatalf("UpdateContact() error = %v, want ErrNotDesigner", err)
+	}
+}
+
+func TestProfileReturnsDesignerAndOrderedServices(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID, otherID := createUser(t, d), createUser(t, d)
+	makeDesigner(t, d, userID)
+	makeDesigner(t, d, otherID)
+	insert := func(designerID uuid.UUID, name string, position int) {
+		t.Helper()
+		_, err := d.Bun().ExecContext(ctx,
+			`INSERT INTO designer_services (id, designer_id, name, price, price_is_starting, position)
+			 VALUES (?, ?, ?, 800, false, ?)`, uuid.Must(uuid.NewV7()), designerID, name, position)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(userID, "染髮", 1)
+	insert(userID, "剪髮", 0)
+	insert(otherID, "別人的服務", 0)
+
+	got, err := s.Profile(ctx, userID)
+	if err != nil {
+		t.Fatalf("Profile() error = %v", err)
+	}
+	if got.Designer.UserID != userID || got.Designer.DisplayName != "Amy" {
+		t.Fatalf("Designer = %+v", got.Designer)
+	}
+	var names []string
+	for _, item := range got.Services {
+		names = append(names, item.Name)
+	}
+	if want := []string{"剪髮", "染髮"}; !slices.Equal(names, want) {
+		t.Fatalf("services = %v, want %v", names, want)
+	}
+}
+
+func TestProfileNotFound(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID := createUser(t, d)
+	makeDesigner(t, d, userID)
+
+	for name, id := range map[string]uuid.UUID{"not a designer": createUser(t, d), "unknown id": uuid.Must(uuid.NewV7())} {
+		if _, err := s.Profile(ctx, id); !errors.Is(err, ErrDesignerNotFound) {
+			t.Fatalf("%s: Profile() error = %v, want ErrDesignerNotFound", name, err)
+		}
+	}
+
+	if err := s.HideUser(ctx, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Profile(ctx, userID); !errors.Is(err, ErrDesignerNotFound) {
+		t.Fatalf("hidden: Profile() error = %v, want ErrDesignerNotFound", err)
+	}
+	if err := s.UnhideUser(ctx, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Profile(ctx, userID); err != nil {
+		t.Fatalf("unhidden: Profile() error = %v", err)
+	}
+}

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
 
 const validApplication = `{"displayName":"Amy","shopName":"Mori Hair","instagram":"@Amy","skills":["makeup","hair"]}`
@@ -142,4 +144,85 @@ func TestRejectedApplicationShowsReason(t *testing.T) {
 	if reviewedAt, _ := got["reviewedAt"].(string); reviewedAt == "" {
 		t.Fatalf("application = %v, want reviewedAt", got)
 	}
+}
+
+// registerDesigner 註冊帳號並核准成設計師，回傳 Authorization header 和 user id。
+func registerDesigner(t *testing.T, srv *httptest.Server, designerSvc *designer.Service) (string, string) {
+	t.Helper()
+	authorization, user := registerUser(t, srv)
+	_, id := submitApplication(t, srv, authorization)
+	if _, err := designerSvc.Approve(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	userID, _ := user["id"].(string)
+	return authorization, userID
+}
+
+func TestDesignerPageRequiresLogin(t *testing.T) {
+	srv, _ := newServer(t)
+	wantProblem(t, call(t, srv, http.MethodGet, "/v1/designers/"+uuid.NewString(), "", ""), http.StatusUnauthorized, "UNAUTHENTICATED")
+	wantProblem(t, call(t, srv, http.MethodPut, "/v1/me/designer/contact", "", `{}`), http.StatusUnauthorized, "UNAUTHENTICATED")
+}
+
+func TestDesignerProfileOmitsEmptyFields(t *testing.T) {
+	srv, designerSvc := newServer(t)
+	authorization, userID := registerDesigner(t, srv, designerSvc)
+
+	got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
+
+	want := map[string]any{
+		"userId": userID, "displayName": "Amy", "instagram": "amy",
+		"skills": []any{"hair", "makeup"}, "services": []any{},
+	}
+	if got.status != http.StatusOK || !reflect.DeepEqual(got.body, want) {
+		t.Fatalf("profile: %d %v, want %v", got.status, got.body, want)
+	}
+}
+
+func TestUpdateDesignerContact(t *testing.T) {
+	srv, designerSvc := newServer(t)
+	authorization, userID := registerDesigner(t, srv, designerSvc)
+
+	got := call(t, srv, http.MethodPut, "/v1/me/designer/contact", authorization,
+		`{"lineId":"Amber.Mori","phone":"0912-345 678","bookingUrl":"https://example.com/book"}`)
+
+	want := map[string]any{"lineId": "amber.mori", "phone": "0912345678", "bookingUrl": "https://example.com/book"}
+	if got.status != http.StatusOK || !reflect.DeepEqual(got.body, want) {
+		t.Fatalf("update: %d %v, want %v", got.status, got.body, want)
+	}
+	profile := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
+	for field, value := range want {
+		if profile.body[field] != value {
+			t.Fatalf("profile = %v, want %s %v", profile.body, field, value)
+		}
+	}
+	if _, ok := profile.body["instagram"]; ok {
+		t.Fatalf("profile = %v, want instagram cleared", profile.body)
+	}
+
+	invalid := call(t, srv, http.MethodPut, "/v1/me/designer/contact", authorization, `{"phone":"123"}`)
+	wantProblem(t, invalid, http.StatusUnprocessableEntity, "INVALID_PHONE")
+}
+
+func TestUpdateDesignerContactRequiresDesigner(t *testing.T) {
+	srv, _ := newServer(t)
+	authorization, _ := registerUser(t, srv)
+
+	got := call(t, srv, http.MethodPut, "/v1/me/designer/contact", authorization, `{}`)
+	wantProblem(t, got, http.StatusForbidden, "NOT_DESIGNER")
+}
+
+func TestDesignerProfileNotFound(t *testing.T) {
+	srv, designerSvc := newServer(t)
+	authorization, userID := registerDesigner(t, srv, designerSvc)
+
+	for _, id := range []string{uuid.NewString(), "not-a-uuid"} {
+		got := call(t, srv, http.MethodGet, "/v1/designers/"+id, authorization, "")
+		wantProblem(t, got, http.StatusNotFound, "DESIGNER_NOT_FOUND")
+	}
+	if err := designerSvc.HideUser(context.Background(), uuid.MustParse(userID)); err != nil {
+		t.Fatal(err)
+	}
+	got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
+	wantProblem(t, got, http.StatusNotFound, "DESIGNER_NOT_FOUND")
 }

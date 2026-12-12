@@ -192,6 +192,53 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /v1/designers/{userId}:
+    get:
+      operationId: getDesigner
+      tags: [designer]
+      summary: 取得設計師頁
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignerProfile"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/designer/contact:
+    put:
+      operationId: updateMyDesignerContact
+      tags: [designer]
+      summary: 更新自己的聯繫方式
+      description: 整組取代；欄位不送或送空字串代表清除。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignerContact"
+      responses:
+        "200":
+          description: 更新後的聯繫方式
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignerContact"
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -360,6 +407,80 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/DesignerApplication"
+
+    DesignerService:
+      type: object
+      required: [id, name, price, priceIsStarting]
+      properties:
+        id:
+          type: string
+          example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+        name:
+          type: string
+          example: 剪髮
+        durationMinutes:
+          type: integer
+          description: 服務時間（分鐘）；沒填時不出現
+          example: 60
+        price:
+          type: integer
+          description: 新台幣整數
+          example: 800
+        priceIsStarting:
+          type: boolean
+          description: true 時價格顯示「起」
+
+    DesignerContact:
+      type: object
+      properties:
+        lineId:
+          type: string
+          description: LINE ID，4–20 個英數字或 `.` `_` `-`，官方帳號以 `@` 開頭
+          example: amber.mori
+        instagram:
+          type: string
+          description: Instagram 帳號，可以帶開頭的 `@`；回應不含 `@`
+          example: amber.mori
+        phone:
+          type: string
+          description: 8–15 位數字，可以 `+` 開頭；空白和 `-` 會移除
+          example: "0912345678"
+        bookingUrl:
+          type: string
+          description: 外部預約連結，`https://` 開頭，最多 500 個字
+          example: https://example.com/book
+
+    DesignerProfile:
+      type: object
+      required: [userId, displayName, skills, services]
+      properties:
+        userId:
+          type: string
+          example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+        displayName:
+          type: string
+          example: Amy
+        skills:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignerSkill"
+        instagram:
+          type: string
+          example: amber.mori
+        lineId:
+          type: string
+          example: amber.mori
+        phone:
+          type: string
+          example: "0912345678"
+        bookingUrl:
+          type: string
+          example: https://example.com/book
+        services:
+          type: array
+          description: 依設計師排定的順序
+          items:
+            $ref: "#/components/schemas/DesignerService"
 
     Problem:
       type: object

@@ -22,6 +22,12 @@ var (
 	ErrApplicationNotFound    = apperr.New("APPLICATION_NOT_FOUND", http.StatusNotFound, "找不到這筆申請")
 	ErrApplicationNotPending  = apperr.New("APPLICATION_NOT_PENDING", http.StatusConflict, "這筆申請已經審核過")
 	ErrInvalidRejectionReason = apperr.New("INVALID_REJECTION_REASON", http.StatusUnprocessableEntity, "駁回原因需要 1 到 200 個字")
+
+	ErrInvalidLineID     = apperr.New("INVALID_LINE_ID", http.StatusUnprocessableEntity, "LINE ID 格式不正確")
+	ErrInvalidPhone      = apperr.New("INVALID_PHONE", http.StatusUnprocessableEntity, "電話格式不正確")
+	ErrInvalidBookingURL = apperr.New("INVALID_BOOKING_URL", http.StatusUnprocessableEntity, "請輸入 https:// 開頭的網址")
+	ErrNotDesigner       = apperr.New("NOT_DESIGNER", http.StatusForbidden, "你還不是設計師")
+	ErrDesignerNotFound  = apperr.New("DESIGNER_NOT_FOUND", http.StatusNotFound, "找不到這位設計師")
 )
 
 // Skill 是設計師的擅長項目。
@@ -105,4 +111,18 @@ type ServiceItem struct {
 	Position        int       `bun:"position,notnull"`
 	CreatedAt       time.Time `bun:"created_at,notnull"`
 	UpdatedAt       time.Time `bun:"updated_at,notnull"`
+}
+
+// Profile 是設計師頁的內容；Services 依設計師排定的順序。
+type Profile struct {
+	Designer Designer
+	Services []ServiceItem
+}
+
+// ContactInput 是設計師填寫的聯繫方式；空字串代表清除。
+type ContactInput struct {
+	LineID     string
+	Instagram  string
+	Phone      string
+	BookingURL string
 }

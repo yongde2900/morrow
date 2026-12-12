@@ -179,7 +179,7 @@ func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 	out := ApplicationInput{
 		DisplayName: displayName,
 		ShopName:    shopName,
-		Instagram:   strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Instagram), "@")),
+		Instagram:   normalizeInstagram(in.Instagram),
 		Skills:      slices.Clone(in.Skills),
 	}
 	if n := utf8.RuneCountInString(out.DisplayName); !displayNameOK || n < 1 || n > maxDisplayNameLength {
@@ -198,6 +198,11 @@ func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 		return slices.Index(AllSkills, a) - slices.Index(AllSkills, b)
 	})
 	return out, nil
+}
+
+// normalizeInstagram 去掉頭尾空白和開頭的 @，轉成小寫。
+func normalizeInstagram(s string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "@"))
 }
 
 // validSkills 檢查至少一項、都在 AllSkills 內且不重複。
