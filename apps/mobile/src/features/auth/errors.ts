@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
 
 const messages: Record<string, string> = {
   INVALID_EMAIL: 'Email 格式不正確',
@@ -12,6 +12,9 @@ const messages: Record<string, string> = {
 
 // authErrorMessage 依後端的 code 回傳中文訊息，不使用後端的 title。
 export const authErrorMessage = (error: unknown): string => {
+  if (error instanceof ServiceUnavailableError) {
+    return '連線中斷，請再試一次';
+  }
   if (error instanceof ApiError) {
     return messages[error.code] ?? '發生錯誤，請稍後再試';
   }

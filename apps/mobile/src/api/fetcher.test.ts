@@ -1,4 +1,4 @@
-import { ApiError, configureFetcher, fetcher } from './fetcher';
+import { ApiError, configureFetcher, fetcher, ServiceUnavailableError } from './fetcher';
 
 const jsonResponse = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
@@ -9,6 +9,7 @@ const jsonResponse = (status: number, body?: unknown) =>
 describe('fetcher', () => {
   const fetchMock = jest.fn();
   const onUnauthorized = jest.fn();
+  const onServiceUnavailable = jest.fn();
   let token: string | null = null;
   const originalFetch = global.fetch;
 
@@ -19,9 +20,10 @@ describe('fetcher', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     onUnauthorized.mockReset();
+    onServiceUnavailable.mockReset();
     token = null;
     global.fetch = fetchMock;
-    configureFetcher({ getToken: () => token, onUnauthorized });
+    configureFetcher({ getToken: () => token, onUnauthorized, onServiceUnavailable });
   });
 
   it('returns data, status and headers on success', async () => {
@@ -84,8 +86,8 @@ describe('fetcher', () => {
   });
 
   it('uses UNKNOWN when the error body is not a problem', async () => {
-    fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
-    await expect(fetcher('/v1/me')).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });
+    fetchMock.mockResolvedValue(new Response('oops', { status: 500 }));
+    await expect(fetcher('/v1/me')).rejects.toMatchObject({ status: 500, code: 'UNKNOWN' });
   });
 
   it('carries the parsed problem body', async () => {
@@ -95,7 +97,104 @@ describe('fetcher', () => {
   });
 
   it('leaves problem undefined when the body is not an object', async () => {
-    fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
+    fetchMock.mockResolvedValue(new Response('oops', { status: 500 }));
     await expect(fetcher('/v1/me')).rejects.toHaveProperty('problem', undefined);
+  });
+
+  // hangUntilAborted 模擬永遠沒有回應的請求，只在 signal abort 時 reject。
+  const hangUntilAborted = (_url: string, init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const abort = () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      if (init.signal?.aborted) {
+        abort();
+      }
+      init.signal?.addEventListener('abort', abort);
+    });
+
+  it('reports the service as unavailable when fetch throws', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    await expect(fetcher('/v1/me')).rejects.toBeInstanceOf(ServiceUnavailableError);
+    expect(onServiceUnavailable).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([502, 503, 504])('reports the service as unavailable on status %i', async (status) => {
+    fetchMock.mockResolvedValue(new Response('<html>bad gateway</html>', { status }));
+    await expect(fetcher('/v1/me')).rejects.toBeInstanceOf(ServiceUnavailableError);
+    expect(onServiceUnavailable).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats 500 as an ordinary API error', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(500, { code: 'INTERNAL', title: 'x', status: 500 }));
+    const error = await fetcher('/v1/me').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ code: 'INTERNAL' });
+    expect(onServiceUnavailable).not.toHaveBeenCalled();
+  });
+
+  describe('timeout', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('gives up after 10 seconds without a response', async () => {
+      fetchMock.mockImplementation(hangUntilAborted);
+      let error: unknown;
+      fetcher('/v1/me').catch((e: unknown) => {
+        error = e;
+      });
+      await jest.advanceTimersByTimeAsync(9999);
+      expect(error).toBeUndefined();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(error).toBeInstanceOf(ServiceUnavailableError);
+      expect(onServiceUnavailable).toHaveBeenCalledTimes(1);
+    });
+
+    it('also gives up when the body never arrives', async () => {
+      fetchMock.mockImplementation(async (_url: string, init: RequestInit) => ({
+        ok: true,
+        status: 200,
+        json: () => hangUntilAborted(_url, init),
+      }));
+      let error: unknown;
+      fetcher('/v1/me').catch((e: unknown) => {
+        error = e;
+      });
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(error).toBeInstanceOf(ServiceUnavailableError);
+      expect(onServiceUnavailable).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the timer once the request settles', async () => {
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, {})).mockRejectedValueOnce(new TypeError('x'));
+      await fetcher('/v1/me');
+      await fetcher('/v1/me').catch(() => {});
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+
+  it.each([
+    ['during the request', false],
+    ['before the request', true],
+  ])('keeps the AbortError when the caller cancels %s', async (_name, abortFirst) => {
+    fetchMock.mockImplementation(hangUntilAborted);
+    const controller = new AbortController();
+    if (abortFirst) {
+      controller.abort();
+    }
+    const request = fetcher('/v1/me', { signal: controller.signal }).catch((e: unknown) => e);
+    controller.abort();
+    const error = await request;
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(error).not.toBeInstanceOf(ServiceUnavailableError);
+    expect(onServiceUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('keeps the other hooks when only some are configured', async () => {
+    token = 'tok-123';
+    const replaced = jest.fn();
+    configureFetcher({ onServiceUnavailable: replaced });
+    fetchMock.mockResolvedValue(jsonResponse(401, { code: 'UNAUTHENTICATED', title: 'x', status: 401 }));
+    await expect(fetcher('/v1/me')).rejects.toBeInstanceOf(ApiError);
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('Authorization')).toBe('Bearer tok-123');
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });

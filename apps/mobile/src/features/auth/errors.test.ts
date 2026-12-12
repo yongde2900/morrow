@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
 
 import { authErrorMessage } from './errors';
 
@@ -21,5 +21,9 @@ describe('authErrorMessage', () => {
 
   it('treats non-API errors as network problems', () => {
     expect(authErrorMessage(new TypeError('Network request failed'))).toBe('無法連線，請檢查網路');
+  });
+
+  it('asks to retry when the service is unavailable', () => {
+    expect(authErrorMessage(new ServiceUnavailableError())).toBe('連線中斷，請再試一次');
   });
 });
