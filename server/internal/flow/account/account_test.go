@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -302,9 +301,7 @@ func TestPurgeStopsWhenContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	out := &cancelOnLog{cancel: cancel}
-	// Capture 負責測完還原；這裡要換成自己的 writer。
-	logtest.Capture(t)
-	slog.SetDefault(slog.New(slog.NewTextHandler(out, nil)))
+	logtest.CaptureTo(t, out)
 
 	res, err := f.account.Purge(ctx, time.Now())
 	if res != (PurgeResult{Failed: 1}) || !errors.Is(err, context.Canceled) {

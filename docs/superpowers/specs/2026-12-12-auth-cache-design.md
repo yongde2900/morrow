@@ -34,7 +34,7 @@ auth 目前的三種資料都符合：session 遺失 → 登出；取消憑證�
 
 **為什麼**：測試要檢查寫出的 log 時，要把 `slog.Default()` 換成寫進 buffer 的版本並在測完還原；`slog.SetDefault` 也會改掉 `log` package 的輸出，所以 `log` 的 writer 和 flags 也要還原。這段程式已經有四份（`handler/validate_test.go`、`platform/river/river_test.go`、`worker/account_test.go`、`flow/account/account_test.go` 的 `setLog`），超過使用者定的「第三次再抽」。
 
-**做法**：`server/internal/platform/logtest/logtest.go`，`func Capture(t *testing.T) *bytes.Buffer`，註解寫明會改動全域 logger、不能和 `t.Parallel()` 併用。四處都改用它。
+**做法**：`server/internal/platform/logtest/logtest.go`，`func Capture(t *testing.T) *bytes.Buffer`，以及給需要自訂 writer 的測試用的 `func CaptureTo(t *testing.T, w io.Writer)`（`Capture` 呼叫它），註解寫明會改動全域 logger、不能和 `t.Parallel()` 併用。四處都改用它。
 
 ## 不做的事
 
