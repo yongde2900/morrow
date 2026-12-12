@@ -23,6 +23,8 @@ type Props = {
 const cardHeight = 72;
 const gap = 12;
 const step = cardHeight + gap;
+// 卡片高度固定，限制字體放大倍率，文字才不會超出卡片。
+const maxFontScale = 1.3;
 
 const moveActions = [
   { name: 'moveUp', label: '上移' },
@@ -40,8 +42,12 @@ export function ServiceList({ header, services }: Props) {
   const dragOffset = useSharedValue(0);
   const reorder = useReorderServices();
 
+  // 排序送出後才新增的服務不在 pendingOrder 裡，接在後面。
   const shown = pendingOrder
-    ? pendingOrder.flatMap((id) => services.filter((service) => service.id === id))
+    ? [
+        ...pendingOrder.flatMap((id) => services.filter((service) => service.id === id)),
+        ...services.filter((service) => !pendingOrder.includes(service.id)),
+      ]
     : services;
   const full = services.length >= maxServices;
 
@@ -162,15 +168,16 @@ function ServiceCard({ service, index, count, dragFrom, dragOffset, onDragging, 
   return (
     <Animated.View style={[styles.card, animatedStyle]}>
       <Pressable {...accessibility} style={styles.cardText} onPress={onPress}>
-        <Text testID="service-name" numberOfLines={1} style={styles.name}>
+        <Text testID="service-name" numberOfLines={1} maxFontSizeMultiplier={maxFontScale} style={styles.name}>
           {service.name}
         </Text>
-        <Text numberOfLines={1} style={styles.meta}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={maxFontScale} style={styles.meta}>
           {formatServiceMeta(service)}
         </Text>
       </Pressable>
       <GestureDetector gesture={pan}>
-        <View {...accessibility} accessible accessibilityLabel={`拖曳排序：${service.name}`} style={styles.handle}>
+        {/* 上移／下移由卡片本體提供，把手不再讓 VoiceOver 停一次。 */}
+        <View accessible={false} style={styles.handle}>
           {[0, 1, 2].map((row) => (
             <View key={row} style={styles.dotRow}>
               <View style={styles.dot} />

@@ -7,7 +7,7 @@ import { colors, fonts } from '@/ui/theme';
 
 import { formatServiceMeta } from '../format';
 import { skillOptions } from '../skills';
-import { ContactBar } from './ContactBar';
+import { ContactBar, hasContactBar } from './ContactBar';
 
 type Props = {
   header?: ReactNode; // 標題列左側：頁面放返回鍵
@@ -41,7 +41,10 @@ export function DesignerProfile({ header, profile, isOwner, onEditContact, onMan
         </Text>
         <View style={styles.side} />
       </View>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}>
+      {/* 聯繫列顯示時它自己避開底部 safe area。 */}
+      <ScrollView
+        testID="profile-content"
+        contentContainerStyle={[styles.content, { paddingBottom: (hasContactBar(profile, isOwner) ? 0 : insets.bottom) + 16 }]}>
         <View style={styles.identity}>
           <View style={styles.avatar}>
             {/* Array.from：不把代理對（例如 emoji）切一半。 */}

@@ -19,6 +19,7 @@ export const useDesignerProfile = (userId: string) => {
 };
 
 // useInvalidateMyDesignerPage 在改了自己的資料後讓自己的設計師頁失效；自己的 id 取自 /v1/me 的快取。
+// 呼叫端必須已經載入 /v1/me（useCurrentUser）；沒有快取時什麼都不做，設計師頁會停在舊資料。
 export const useInvalidateMyDesignerPage = () => {
   const queryClient = useQueryClient();
   return () => {

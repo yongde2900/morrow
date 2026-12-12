@@ -32,6 +32,15 @@ describe('ContactBar', () => {
   });
 
   it.each([
+    [all, 'LINE'],
+    [{ phone: '0912345678', instagram: 'amber' }, 'IG'],
+  ])('highlights the first button of %j', async (contact, label) => {
+    await render(<ContactBar name="Amber" contact={contact} isOwner={false} onEdit={jest.fn()} />);
+
+    expect(screen.getByTestId('primary-contact').props.accessibilityLabel).toBe(label);
+  });
+
+  it.each([
     ['LINE', 'https://line.me/ti/p/~amber.mori'],
     ['IG', 'https://instagram.com/amber'],
     ['電話', 'tel:+886912345678'],

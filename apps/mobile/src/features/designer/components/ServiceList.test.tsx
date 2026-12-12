@@ -28,14 +28,18 @@ afterAll(() => {
   global.fetch = originalFetch;
 });
 
-const renderList = (items: DesignerService[] = services) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } })}>
+const renderList = async (items: DesignerService[] = services) => {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
+  const tree = (shown: DesignerService[]) => (
+    <QueryClientProvider client={client}>
       <GestureHandlerRootView>
-        <ServiceList services={items} />
+        <ServiceList services={shown} />
       </GestureHandlerRootView>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = await render(tree(items));
+  return { update: (next: DesignerService[]) => rerender(tree(next)) };
+};
 
 const names = () => screen.getAllByTestId('service-name').map((node) => node.props.children);
 const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -62,6 +66,14 @@ describe('ServiceList', () => {
       { name: 'moveUp', label: '上移' },
       { name: 'moveDown', label: '下移' },
     ]);
+  });
+
+  it('offers the move actions once per card, not again on the drag handle', async () => {
+    await renderList();
+
+    // 三張卡片和「新增服務」。
+    expect(screen.getAllByRole('button')).toHaveLength(4);
+    expect(screen.queryByLabelText(/拖曳排序：/)).toBeNull();
   });
 
   it('opens a blank panel to add and a filled one to edit', async () => {
@@ -98,6 +110,18 @@ describe('ServiceList', () => {
     // 上一次排序還沒回來時不送下一次。
     await accessibilityAction('護髮', 'moveUp');
     expect(global.fetch).toHaveBeenCalledTimes(1);
+    await act(async () => finish(json(200, { services })));
+  });
+
+  it('shows a service added while a new order is being saved', async () => {
+    let finish: (res: Response) => void = () => {};
+    respond = () => new Promise<Response>((resolve) => (finish = resolve));
+    const { update } = await renderList();
+    await accessibilityAction('剪髮', 'moveDown');
+
+    await update([...services, { id: 's4', name: '燙髮', price: 2500, priceIsStarting: false }]);
+
+    expect(names()).toEqual(['染髮', '剪髮', '護髮', '燙髮']);
     await act(async () => finish(json(200, { services })));
   });
 

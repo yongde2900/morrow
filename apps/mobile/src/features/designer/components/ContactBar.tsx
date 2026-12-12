@@ -35,12 +35,15 @@ const buttonsFor = ({ lineId, instagram, phone, bookingUrl }: DesignerContact) =
   return buttons;
 };
 
-// ContactBar 是設計師頁底部的聯繫列；只顯示有填的聯繫方式。
+// hasContactBar 是聯繫列會不會顯示：本人一定顯示，顧客要有任一聯繫方式。
+export const hasContactBar = (contact: DesignerContact, isOwner: boolean) => isOwner || buttonsFor(contact).length > 0;
+
+// ContactBar 是設計師頁底部的聯繫列；只顯示有填的聯繫方式，第一個是主按鈕。
 export function ContactBar({ name, contact, isOwner, onEdit }: Props) {
   const insets = useSafeAreaInsets();
   const buttons = buttonsFor(contact);
 
-  if (buttons.length === 0 && !isOwner) {
+  if (!hasContactBar(contact, isOwner)) {
     return null;
   }
 
@@ -58,11 +61,12 @@ export function ContactBar({ name, contact, isOwner, onEdit }: Props) {
         <Text style={styles.empty}>還沒有聯繫方式</Text>
       ) : (
         <View style={styles.buttons}>
-          {buttons.map(({ label, icon, onPress }) => {
-            const primary = label === 'LINE';
+          {buttons.map(({ label, icon, onPress }, index) => {
+            const primary = index === 0;
             return (
               <Pressable
                 key={label}
+                testID={primary ? 'primary-contact' : undefined}
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 style={[styles.button, primary ? styles.primary : styles.secondary]}

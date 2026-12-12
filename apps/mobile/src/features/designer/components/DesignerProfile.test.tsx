@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import type { DesignerProfile as Profile } from '@/api/gen/models';
 
@@ -62,6 +64,20 @@ describe('DesignerProfile', () => {
     await openServices();
 
     expect(screen.getByText('還沒有服務項目')).toBeTruthy();
+  });
+
+  it.each([
+    ['the contact bar is shown', profile, 16],
+    ['there is no contact bar', { ...profile, instagram: undefined, lineId: undefined }, 50],
+  ])('pads the bottom of the content once when %s', async (_, shown, paddingBottom) => {
+    await render(
+      <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 34, left: 0 }}>
+        <DesignerProfile profile={shown} isOwner={false} onEditContact={jest.fn()} onManageServices={jest.fn()} />
+      </SafeAreaInsetsContext.Provider>,
+    );
+
+    const content = StyleSheet.flatten(screen.getByTestId('profile-content').props.contentContainerStyle);
+    expect(content.paddingBottom).toBe(paddingBottom);
   });
 
   it('lets the owner manage services and edit contacts', async () => {
