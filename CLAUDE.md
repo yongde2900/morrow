@@ -36,7 +36,7 @@
 
 本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
 
-- **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`cache.go`（Redis 操作，只給同 package 使用；用到 Redis 的領域才有）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
+- **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`cache.go`（Redis 操作，只給同 package 使用；用到 Redis 的領域才有；service 只透過 cache 存取 Redis，不直接持有 Redis client）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
 - **Redis 只放可以遺失的資料**：遺失了也能接受，而且要往安全的方向失敗（例如登出、要求重試），不能造成資料錯誤或權限錯誤。必須保留的資料放 Postgres。因此 Redis 的存取層叫 `cache`，部署不開持久化。
 - **handler**：實作 oapi-codegen 產生的 `StrictServerInterface`，每個領域一個檔案。`handler` 是唯一 import `api/gen` 的 package，負責 API 型別和領域型別的轉換；領域 package 不 import `api/gen` 或 `handler`。
 - **跨領域呼叫**：service 使用自己的 store；需要其他領域的資料時，呼叫對方公開的 `Service`，不使用對方的 store，也不直接查詢對方的資料表。
@@ -85,7 +85,7 @@
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作；第一次需要在交易裡排工作時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
-- **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；handler 用 `httptest`。
+- **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；cache 的測試用 `redistest`；handler 用 `httptest`。
 - 領域和流程 package 在開發該功能時才建立。
 
 ## App 分層（`apps/mobile/src/`）

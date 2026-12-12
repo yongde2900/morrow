@@ -56,6 +56,6 @@
 
 - [x] **Step 1:** `logtest_test.go`：Capture 後 `slog.Info` 和 `log.Print` 都寫進 buffer；在子測試裡呼叫，子測試結束後 `slog.Default()`、`log.Writer()`、`log.Flags()` 都恢復原值。
 - [x] **Step 2:** 確認失敗。
-- [x] **Step 3:** 實作，四處改用 `logtest.Capture`，刪掉各自的 helper。
+- [x] **Step 3:** 實作，四處改用 `logtest.Capture` 或 `logtest.CaptureTo`（需要自訂 writer 時），刪掉各自的 helper。
 - [x] **Step 4:** `grep -rn 'slog.SetDefault' server --include=*_test.go` 只剩 `logtest`；`cd server && go test -count=1 ./...` 通過。
 - [x] **Step 5:** Commit：`Share test log capture through platform/logtest`
