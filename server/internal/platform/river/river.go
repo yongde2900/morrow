@@ -4,6 +4,7 @@ package river
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	upstream "github.com/riverqueue/river"
@@ -21,6 +22,8 @@ func NewClient(d *db.DB, workers *upstream.Workers, periodic []*upstream.Periodi
 		Queues:       map[string]upstream.QueueConfig{upstream.QueueDefault: {MaxWorkers: maxWorkers}},
 		Workers:      workers,
 		PeriodicJobs: periodic,
+		// 不設的話 River 只把 warn 以上寫到 STDOUT，和應用程式的 log 格式、輸出不一致。
+		Logger: slog.Default(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("river: new client: %w", err)

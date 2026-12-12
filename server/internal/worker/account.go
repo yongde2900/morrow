@@ -3,6 +3,7 @@ package worker
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -29,7 +30,14 @@ func NewAccountPurge(accountSvc *account.Service) *AccountPurge {
 
 // Work 實作 river.Worker。回傳錯誤時由 River 重試。
 func (w *AccountPurge) Work(ctx context.Context, _ *river.Job[account.PurgeArgs]) error {
-	_, err := w.account.Purge(ctx, time.Now())
+	start := time.Now()
+	res, err := w.account.Purge(ctx, start)
+	level := slog.LevelInfo
+	if err != nil {
+		level = slog.LevelWarn
+	}
+	slog.Log(ctx, level, "account purge finished",
+		"purged", res.Purged, "failed", res.Failed, "duration", time.Since(start))
 	return err
 }
 

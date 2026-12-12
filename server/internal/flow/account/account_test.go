@@ -7,6 +7,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"log/slog"
 	"os"
 	"slices"
@@ -130,35 +132,59 @@ func (f fixture) assertKept(t *testing.T, id uuid.UUID) {
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	setLog(t, &buf)
 	return &buf
 }
 
+// setLog 把 slog 的預設輸出換成 w。
+func setLog(t *testing.T, w io.Writer) {
+	t.Helper()
+	// slog.SetDefault 也會接管 log package，只換回 slog 的預設值不會復原它。
+	logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		slog.SetDefault(logger)
+		log.SetOutput(writer)
+		log.SetFlags(flags)
+	})
+	slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
+}
+
+// assertPurgedLog 檢查 id 有一筆刪除成功的 log，而且 log 裡沒有 email。
+func assertPurgedLog(t *testing.T, output, id string) {
+	t.Helper()
+	if want := `level=INFO msg="account purged" user_id=` + id; strings.Count(output, want) != 1 {
+		t.Errorf("log = %q, want one %q", output, want)
+	}
+	if strings.Contains(output, "@") {
+		t.Errorf("log = %q, want no email", output)
+	}
+}
+
 // purge 執行 Purge；迴圈停不下來時逾時並讓測試失敗。
-func (f fixture) purge(t *testing.T) (int, error) {
+func (f fixture) purge(t *testing.T) (PurgeResult, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	n, err := f.account.Purge(ctx, time.Now())
+	res, err := f.account.Purge(ctx, time.Now())
 	if ctx.Err() != nil {
-		t.Fatalf("Purge() did not finish: %d, %v", n, ctx.Err())
+		t.Fatalf("Purge() did not finish: %+v, %v", res, ctx.Err())
 	}
-	return n, err
+	return res, err
 }
 
 func TestPurgeDeletesDueUser(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
+	log := captureLog(t)
 	ctx := context.Background()
 	reg := f.register(t, testEmail)
 	f.becomeDesigner(t, reg.User.ID)
 	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
 
-	if n, err := f.purge(t); n != 1 || err != nil {
-		t.Fatalf("Purge() = %d, %v; want 1, nil", n, err)
+	if res, err := f.purge(t); res.Purged != 1 || err != nil {
+		t.Fatalf("Purge() = %+v, %v; want 1, nil", res, err)
 	}
 	f.assertGone(t, reg.User.ID)
+	assertPurgedLog(t, log.String(), reg.User.ID.String())
 	if _, err := f.auth.Authenticate(ctx, reg.Token); !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Fatalf("Authenticate() error = %v, want ErrUnauthenticated", err)
 	}
@@ -182,8 +208,8 @@ func TestPurgeKeepsNotDueAndCancelledUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n, err := f.purge(t); n != 0 || err != nil {
-		t.Fatalf("Purge() = %d, %v; want 0, nil", n, err)
+	if res, err := f.purge(t); res.Purged != 0 || err != nil {
+		t.Fatalf("Purge() = %+v, %v; want 0, nil", res, err)
 	}
 	f.assertKept(t, notDue.User.ID)
 	f.assertKept(t, cancelled.User.ID)
@@ -193,8 +219,8 @@ func TestPurgeDeletesMoreThanOneBatch(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
 	f.insertUsers(t, 101, time.Now().Add(-time.Hour))
 
-	if n, err := f.purge(t); n != 101 || err != nil {
-		t.Fatalf("Purge() = %d, %v; want 101, nil", n, err)
+	if res, err := f.purge(t); res.Purged != 101 || err != nil {
+		t.Fatalf("Purge() = %+v, %v; want 101, nil", res, err)
 	}
 	if n := f.count(t, "SELECT count(*) FROM users"); n != 0 {
 		t.Fatalf("users left = %d, want 0", n)
@@ -214,9 +240,9 @@ func TestPurgeContinuesAfterOneUserFails(t *testing.T) {
 	}
 	f.blockPurge(t, ids[0])
 
-	n, err := f.purge(t)
-	if n != 2 || err == nil {
-		t.Fatalf("Purge() = %d, %v; want 2 and an error", n, err)
+	res, err := f.purge(t)
+	if res != (PurgeResult{Purged: 2, Failed: 1}) || err == nil {
+		t.Fatalf("Purge() = %+v, %v; want 2 purged, 1 failed and an error", res, err)
 	}
 	f.assertKept(t, ids[0])
 	f.assertGone(t, ids[1])
@@ -234,8 +260,8 @@ func TestPurgeStopsWhenTheOnlyDueUserKeepsFailing(t *testing.T) {
 	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
 	f.blockPurge(t, reg.User.ID)
 
-	if n, err := f.purge(t); n != 0 || err == nil {
-		t.Fatalf("Purge() = %d, %v; want 0 and an error", n, err)
+	if res, err := f.purge(t); res.Purged != 0 || err == nil {
+		t.Fatalf("Purge() = %+v, %v; want 0 and an error", res, err)
 	}
 	f.assertKept(t, reg.User.ID)
 }
@@ -258,9 +284,9 @@ func TestPurgeIsNotBlockedByMoreThanABatchOfFailingUsers(t *testing.T) {
 	f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, 'healthy@example.com', 'x')", healthy)
 	f.setPending(t, healthy, due.Add(time.Minute))
 
-	n, err := f.purge(t)
-	if n != 1 || err == nil {
-		t.Fatalf("Purge() = %d, %v; want 1 and an error", n, err)
+	res, err := f.purge(t)
+	if res.Purged != 1 || err == nil {
+		t.Fatalf("Purge() = %+v, %v; want 1 and an error", res, err)
 	}
 	f.assertGone(t, healthy)
 	for _, id := range failing {
@@ -297,16 +323,14 @@ func TestPurgeStopsWhenContextIsCancelled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	log := &cancelOnLog{cancel: cancel}
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(log, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	out := &cancelOnLog{cancel: cancel}
+	setLog(t, out)
 
-	n, err := f.account.Purge(ctx, time.Now())
-	if n != 0 || !errors.Is(err, context.Canceled) {
-		t.Fatalf("Purge() = %d, %v; want 0 and context.Canceled", n, err)
+	res, err := f.account.Purge(ctx, time.Now())
+	if res.Purged != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Purge() = %+v, %v; want 0 and context.Canceled", res, err)
 	}
-	if got := strings.Count(log.String(), "level=ERROR"); got != 1 {
+	if got := strings.Count(out.String(), "level=ERROR"); got != 1 {
 		t.Errorf("logged errors = %d, want 1", got)
 	}
 }
@@ -326,13 +350,14 @@ func TestPurgeCountsUserWhenRevokingSessionsFails(t *testing.T) {
 	log := captureLog(t)
 	id := f.insertUsers(t, 1, time.Now().Add(-time.Hour))[0]
 
-	n, err := f.purge(t)
-	if n != 1 || err == nil {
-		t.Fatalf("Purge() = %d, %v; want 1 and an error", n, err)
+	res, err := f.purge(t)
+	if res != (PurgeResult{Purged: 1}) || err == nil {
+		t.Fatalf("Purge() = %+v, %v; want 1 purged, 0 failed and an error", res, err)
 	}
 	f.assertGone(t, id)
-	if !strings.Contains(log.String(), id.String()) {
-		t.Errorf("log = %q, want the user id", log.String())
+	assertPurgedLog(t, log.String(), id.String())
+	if !strings.Contains(log.String(), "level=ERROR") {
+		t.Errorf("log = %q, want an error", log.String())
 	}
 }
 
@@ -358,8 +383,8 @@ func TestPurgePausesBetweenAccounts(t *testing.T) {
 	f.blockPurge(t, reg.User.ID)
 	pauses := f.recordPauses(50 * time.Millisecond)
 
-	if n, err := f.purge(t); n != len(ids) || err == nil {
-		t.Fatalf("Purge() = %d, %v; want %d and an error", n, err, len(ids))
+	if res, err := f.purge(t); res.Purged != len(ids) || err == nil {
+		t.Fatalf("Purge() = %+v, %v; want %d and an error", res, err, len(ids))
 	}
 	if want := []time.Duration{50 * time.Millisecond, 50 * time.Millisecond}; !slices.Equal(*pauses, want) {
 		t.Fatalf("pauses = %v, want %v", *pauses, want)
@@ -372,8 +397,8 @@ func TestPurgeDoesNotPauseAfterTheLastAccountOfABatch(t *testing.T) {
 	f.insertUsers(t, 101, time.Now().Add(-time.Hour))
 	pauses := f.recordPauses(time.Millisecond)
 
-	if n, err := f.purge(t); n != 101 || err != nil {
-		t.Fatalf("Purge() = %d, %v; want 101, nil", n, err)
+	if res, err := f.purge(t); res.Purged != 101 || err != nil {
+		t.Fatalf("Purge() = %+v, %v; want 101, nil", res, err)
 	}
 	if got := len(*pauses); got != 99 {
 		t.Fatalf("pauses = %d, want 99", got)
@@ -386,8 +411,8 @@ func TestPurgeWaitsForThePause(t *testing.T) {
 	f.account.pause = 50 * time.Millisecond
 
 	start := time.Now()
-	if n, err := f.purge(t); n != 3 || err != nil {
-		t.Fatalf("Purge() = %d, %v; want 3, nil", n, err)
+	if res, err := f.purge(t); res.Purged != 3 || err != nil {
+		t.Fatalf("Purge() = %+v, %v; want 3, nil", res, err)
 	}
 	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
 		t.Fatalf("Purge() took %v, want at least 100ms", elapsed)
@@ -418,9 +443,9 @@ func TestPurgeStopsWhenContextIsCancelledDuringThePause(t *testing.T) {
 		cancelPurge()
 	}()
 
-	n, err := f.account.Purge(ctx, time.Now())
-	if n != 1 || !errors.Is(err, context.Canceled) {
-		t.Fatalf("Purge() = %d, %v; want 1 and context.Canceled", n, err)
+	res, err := f.account.Purge(ctx, time.Now())
+	if res.Purged != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Purge() = %+v, %v; want 1 and context.Canceled", res, err)
 	}
 	if left := f.count(t, "SELECT count(*) FROM users"); left != 2 {
 		t.Fatalf("users left = %d, want 2", left)

@@ -1,7 +1,11 @@
 package worker_test
 
 import (
+	"bytes"
 	"context"
+	"log"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +58,67 @@ func TestAccountPurgeDeletesDueUser(t *testing.T) {
 	if userExists(t, d, id) {
 		t.Fatal("due user still exists")
 	}
+}
+
+// captureLog 把 slog 的輸出收進 buffer，測試結束時還原。
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	// slog.SetDefault 也會接管 log package，只換回 slog 的預設值不會復原它。
+	logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		slog.SetDefault(logger)
+		log.SetOutput(writer)
+		log.SetFlags(flags)
+	})
+	var buf bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	return &buf
+}
+
+func assertContains(t *testing.T, output string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(output, want) {
+			t.Errorf("log = %q, want %q", output, want)
+		}
+	}
+}
+
+func TestAccountPurgeLogsTheRun(t *testing.T) {
+	_, accountSvc, _ := newDueUser(t)
+	out := captureLog(t)
+
+	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err != nil {
+		t.Fatalf("Work() error = %v", err)
+	}
+	assertContains(t, out.String(), `level=INFO msg="account purge finished" purged=1 failed=0 duration=`)
+}
+
+// 有帳號刪除失敗時用 Warn，失敗數和刪除數分開計。
+func TestAccountPurgeLogsFailures(t *testing.T) {
+	d, accountSvc, _ := newDueUser(t)
+	// purge_blocker 讓第二個到期使用者的設計師資料因外鍵刪不掉。
+	const blocked = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+	for _, query := range []string{
+		`INSERT INTO users (id, email, password_hash, deletion_requested_at, deletion_scheduled_at)
+			VALUES ('` + blocked + `', 'bob@example.com', 'x', now() - interval '15 days', now() - interval '1 day')`,
+		`INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
+			VALUES ('` + blocked + `', '` + blocked + `', 'approved', 'Bob', 'Bob Hair', 'bob', '{hair}', now())`,
+		`INSERT INTO designers (user_id, application_id, display_name, skills)
+			VALUES ('` + blocked + `', '` + blocked + `', 'Bob', '{hair}')`,
+		`CREATE TABLE purge_blocker (user_id uuid REFERENCES designers (user_id))`,
+		`INSERT INTO purge_blocker (user_id) VALUES ('` + blocked + `')`,
+	} {
+		if _, err := d.Bun().ExecContext(context.Background(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := captureLog(t)
+
+	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err == nil {
+		t.Fatal("Work() error = nil, want an error")
+	}
+	assertContains(t, out.String(), `level=WARN msg="account purge finished" purged=1 failed=1 duration=`)
 }
 
 func TestAccountPurgeTimeout(t *testing.T) {

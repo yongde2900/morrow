@@ -72,44 +72,56 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string) (*auth
 func hide(context.Context, uuid.UUID) error   { return nil }
 func unhide(context.Context, uuid.UUID) error { return nil }
 
-// Purge 永久刪除預定刪除時間不晚於 now 的帳號和它的資料，回傳刪除的帳號數。
+// PurgeResult 是一次 Purge 的統計。
+type PurgeResult struct {
+	// Purged 是刪除的帳號數，包含刪除後撤銷 session 失敗的帳號。
+	Purged int
+	// Failed 是到期但沒有刪成的帳號數。
+	Failed int
+}
+
+// Purge 永久刪除預定刪除時間不晚於 now 的帳號和它的資料。
 // 單一帳號失敗時記 log 並繼續處理其他帳號，最後把所有錯誤合併回傳。
 // 同一批的兩個帳號之間停頓 pause，避免背景刪除占滿資料庫。
 // ctx 被取消或逾時時停止，回傳的錯誤包含 ctx.Err()。
-func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
-	purged := 0
+func (s *Service) Purge(ctx context.Context, now time.Time) (PurgeResult, error) {
+	var res PurgeResult
 	var errs []error
 	// 游標往後走，刪除失敗的帳號這次不會再被取出，也不會擋住後面的帳號。
 	after := uuid.Nil
 	for {
 		ids, err := s.auth.UsersDueForDeletion(ctx, now, after, purgeBatchSize)
 		if err != nil {
-			return purged, errors.Join(append(errs, err)...)
+			return res, errors.Join(append(errs, err)...)
 		}
 		for i, id := range ids {
 			// context 結束後剩下的帳號都會失敗，直接停止。
 			if err := ctx.Err(); err != nil {
-				return purged, errors.Join(append(errs, err)...)
+				return res, errors.Join(append(errs, err)...)
 			}
 			ok, err := s.auth.PurgeIfDue(ctx, id, now, func(ctx context.Context) error {
 				return s.designer.DeleteUserData(ctx, id)
 			})
 			// ok 而且 err 不是 nil：帳號已刪除，但撤銷 session 失敗。
 			if ok {
-				purged++
+				res.Purged++
+				slog.InfoContext(ctx, "account purged", "user_id", id)
 			}
 			if err != nil {
+				if !ok {
+					res.Failed++
+				}
 				slog.ErrorContext(ctx, "purge account", "user_id", id, "deleted", ok, "error", err)
 				errs = append(errs, fmt.Errorf("account: purge %s: %w", id, err))
 			}
 			if s.pause > 0 && i < len(ids)-1 {
 				if err := s.sleep(ctx, s.pause); err != nil {
-					return purged, errors.Join(append(errs, err)...)
+					return res, errors.Join(append(errs, err)...)
 				}
 			}
 		}
 		if len(ids) < purgeBatchSize {
-			return purged, errors.Join(errs...)
+			return res, errors.Join(errs...)
 		}
 		after = ids[len(ids)-1]
 	}
