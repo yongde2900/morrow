@@ -11,15 +11,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/yongde2900/morrow/server/internal/platform/redis"
 )
 
 // DeletionGracePeriod 是申請刪除到永久刪除之間保留帳號的時間。
 const DeletionGracePeriod = 14 * 24 * time.Hour
-
-// cancelTokenTTL 是取消憑證的有效時間。
-const cancelTokenTTL = 10 * time.Minute
 
 // 申請、取消和到期刪除都要同時改 auth 和其他領域的資料。三者都先鎖住 users 那一列，才呼叫傳入的函式，
 // 所以改到同一個使用者的流程鎖的順序一致，不會互相等待。Redis 的 session 在交易提交之後才處理。
@@ -154,8 +149,7 @@ func (s *Service) PurgeIfDue(ctx context.Context, userID uuid.UUID, now time.Tim
 
 // checkDeletionPassword 用和 Login 相同的計數限制比對密碼，正確時歸零，錯誤時回傳 ErrInvalidPassword。
 func (s *Service) checkDeletionPassword(ctx context.Context, u *User, password string) error {
-	key := loginFailKey(u.Email)
-	attempts, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow)
+	attempts, err := s.cache.recordLoginFailure(ctx, u.Email)
 	if err != nil {
 		return err
 	}
@@ -169,7 +163,7 @@ func (s *Service) checkDeletionPassword(ctx context.Context, u *User, password s
 	if !ok {
 		return ErrInvalidPassword
 	}
-	return s.redis.Del(ctx, key)
+	return s.cache.clearLoginFailures(ctx, u.Email)
 }
 
 // createCancelToken 建立取消憑證。Redis 只存它的雜湊，資料外洩也拿不到可用的憑證。
@@ -179,7 +173,7 @@ func (s *Service) createCancelToken(ctx context.Context, userID uuid.UUID) (stri
 		return "", err
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
-	if err := s.redis.Set(ctx, cancelTokenKey(token), userID.String(), cancelTokenTTL); err != nil {
+	if err := s.cache.saveCancelToken(ctx, cancelTokenHash(token), userID); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -187,17 +181,17 @@ func (s *Service) createCancelToken(ctx context.Context, userID uuid.UUID) (stri
 
 // consumeCancelToken 一次取出並作廢憑證，回傳它的 user id。
 func (s *Service) consumeCancelToken(ctx context.Context, token string) (uuid.UUID, error) {
-	value, err := s.redis.GetDel(ctx, cancelTokenKey(token))
-	if errors.Is(err, redis.ErrNil) {
-		return uuid.Nil, ErrInvalidCancelToken
-	}
+	userID, found, err := s.cache.takeCancelToken(ctx, cancelTokenHash(token))
 	if err != nil {
 		return uuid.Nil, err
 	}
-	return uuid.Parse(value)
+	if !found {
+		return uuid.Nil, ErrInvalidCancelToken
+	}
+	return userID, nil
 }
 
-func cancelTokenKey(token string) string {
+func cancelTokenHash(token string) string {
 	sum := sha256.Sum256([]byte(token))
-	return "deletion_cancel:" + hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:])
 }

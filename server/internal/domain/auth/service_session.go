@@ -6,17 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/yongde2900/morrow/server/internal/platform/redis"
 )
-
-// sessionTTL 是 session 沒有使用多久就失效；每次驗證成功都會重新計算。
-const sessionTTL = 30 * 24 * time.Hour
 
 type sessionCtxKey struct{}
 
@@ -43,12 +37,12 @@ func (s *Service) Authenticate(ctx context.Context, token string) (uuid.UUID, er
 	if !ok {
 		return uuid.Nil, ErrUnauthenticated
 	}
-	_, err := s.redis.HGetEx(ctx, sessionKey(userID), sessionField(secret), sessionTTL)
-	if errors.Is(err, redis.ErrNil) {
-		return uuid.Nil, ErrUnauthenticated
-	}
+	found, err := s.cache.touchSession(ctx, userID, sessionField(secret))
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if !found {
+		return uuid.Nil, ErrUnauthenticated
 	}
 	return userID, nil
 }
@@ -59,7 +53,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	if !ok {
 		return ErrUnauthenticated
 	}
-	return s.redis.HDel(ctx, sessionKey(sess.userID), sess.field)
+	return s.cache.deleteSession(ctx, sess.userID, sess.field)
 }
 
 // createSession 建立新的 session，回傳要交給 App 的 token：<user id>.<secret>。
@@ -70,7 +64,7 @@ func (s *Service) createSession(ctx context.Context, userID uuid.UUID) (string, 
 	}
 	secret := base64.RawURLEncoding.EncodeToString(raw)
 	createdAt := time.Now().UTC().Format(time.RFC3339)
-	if err := s.redis.HSetEx(ctx, sessionKey(userID), sessionField(secret), createdAt, sessionTTL); err != nil {
+	if err := s.cache.saveSession(ctx, userID, sessionField(secret), createdAt); err != nil {
 		return "", err
 	}
 	return userID.String() + "." + secret, nil
@@ -78,7 +72,7 @@ func (s *Service) createSession(ctx context.Context, userID uuid.UUID) (string, 
 
 // revokeAllSessions 讓這個使用者的所有 token 立刻失效。
 func (s *Service) revokeAllSessions(ctx context.Context, userID uuid.UUID) error {
-	return s.redis.Del(ctx, sessionKey(userID))
+	return s.cache.deleteAllSessions(ctx, userID)
 }
 
 // parseToken 拆出 token 裡的 user id 和 secret；格式不對時 ok 為 false。
@@ -92,11 +86,6 @@ func parseToken(token string) (userID uuid.UUID, secret string, ok bool) {
 		return uuid.Nil, "", false
 	}
 	return userID, secret, true
-}
-
-// sessionKey 回傳這個使用者所有 session 所在的 Hash。
-func sessionKey(userID uuid.UUID) string {
-	return "user_sessions:" + userID.String()
 }
 
 // sessionField 回傳 session 在 Hash 裡的 field。只存 secret 的雜湊，Redis 的資料外洩也拿不到可用的 token。

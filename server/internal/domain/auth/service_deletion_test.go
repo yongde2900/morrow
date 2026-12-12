@@ -216,7 +216,7 @@ func TestRequestDeletionClearsFailureCounterOnCorrectPassword(t *testing.T) {
 	if _, err := s.RequestDeletion(sessionCtx(reg), testPassword, noop); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.redis.Get(context.Background(), loginFailKey(testEmail)); !errors.Is(err, redis.ErrNil) {
+	if _, err := s.cache.redis.Get(context.Background(), loginFailKey(testEmail)); !errors.Is(err, redis.ErrNil) {
 		t.Fatalf("failure counter: err = %v, want ErrNil", err)
 	}
 }
@@ -284,7 +284,7 @@ func TestLoginToPendingDeletionAccount(t *testing.T) {
 		t.Fatalf("Error() = %q, want no token", err.Error())
 	}
 	assertNoSessions(t, dump, reg.User.ID)
-	if _, err := s.redis.Get(ctx, loginFailKey(testEmail)); !errors.Is(err, redis.ErrNil) {
+	if _, err := s.cache.redis.Get(ctx, loginFailKey(testEmail)); !errors.Is(err, redis.ErrNil) {
 		t.Fatalf("failure counter: err = %v, want ErrNil", err)
 	}
 }
@@ -346,11 +346,11 @@ func TestCancelTokenExpiresAfterTenMinutes(t *testing.T) {
 
 	sum := sha256.Sum256([]byte(token))
 	key := "deletion_cancel:" + hex.EncodeToString(sum[:])
-	ttl, err := s.redis.TTL(ctx, key)
+	ttl, err := s.cache.redis.TTL(ctx, key)
 	if err != nil || ttl <= 9*time.Minute || ttl > 10*time.Minute {
 		t.Fatalf("TTL = %v, %v; want about 10m", ttl, err)
 	}
-	if err := s.redis.Expire(ctx, key, time.Second); err != nil {
+	if err := s.cache.redis.Expire(ctx, key, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(2 * time.Second)

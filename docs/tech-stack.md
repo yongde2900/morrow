@@ -88,7 +88,7 @@ morrow/
 | 金額 | 整數，新台幣，單位為元 |
 | ID | 字串型別（之後要換 ID 格式也不會影響 App） |
 | 分頁 | cursor：`?cursor=xxx&limit=20`，回傳 `{ items, nextCursor }` |
-| 錯誤 | RFC 9457 `application/problem+json`，加上自訂的 `code` 欄位 |
+| 錯誤 | RFC 9457 `application/problem+json`，加上自訂的 `code` 欄位。`type` 固定 `about:blank`，錯誤種類看 `code`，`title` 是給人看的中文說明 |
 | 冪等性 | 預約、付款等寫入 API 支援 `Idempotency-Key` header |
 | 認證 | `Authorization: Bearer <token>` |
 
@@ -96,7 +96,7 @@ morrow/
 
 ```json
 {
-  "type": "https://morrow.app/errors/booking-slot-taken",
+  "type": "about:blank",
   "title": "這個時段已經被預約",
   "status": 409,
   "code": "BOOKING_SLOT_TAKEN"
@@ -120,6 +120,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
   - 登出、封鎖、刪除帳號時，直接刪除 session，馬上失效。
   - 設定有效期限，每次使用時自動延長。
 - **Session 存法**：token 是 `<user id>.<secret>`，App 當成不透明字串。Redis 每個使用者一個 Hash（`user_sessions:<user id>`），field 是 `secret` 的 SHA-256，每個 field 各自 30 天到期；撤銷全部 session 只要刪掉這個 Hash。
+- **Redis 資料可能遺失**：Redis 不開持久化。session、取消憑證、登入失敗計數遺失時，結果分別是登出、重新登入取得新憑證、次數歸零。必須保留的資料放 Postgres。
 - **Redis 版本**：需要 8.0 以上（session 用 `HSETEX`、`HGETEX`），部署時選擇的 Redis 服務要符合。
 - **刪除帳號**：申請後帳號保留 14 天，期間重新登入可以取消，期滿後由背景工作永久刪除。
   - 刪除中的帳號對其他人隱藏：顯示使用者內容的領域在自己的表存隱藏狀態（目前還沒有顯示其他使用者資料的畫面，所以尚未建立欄位）。

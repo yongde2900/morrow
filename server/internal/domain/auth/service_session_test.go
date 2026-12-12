@@ -65,7 +65,7 @@ func TestAuthenticateExtendsOnlyItsOwnSession(t *testing.T) {
 		_, secret, _ := strings.Cut(token, ".")
 		field := sessionField(secret)
 		// 把期限縮短，才看得出哪一個被延長。
-		if err := s.redis.HSetEx(ctx, sessionKey(userID), field, "t", time.Minute); err != nil {
+		if err := s.cache.redis.HSetEx(ctx, sessionKey(userID), field, "t", time.Minute); err != nil {
 			t.Fatal(err)
 		}
 		tokens = append(tokens, token)
@@ -75,14 +75,14 @@ func TestAuthenticateExtendsOnlyItsOwnSession(t *testing.T) {
 	if _, err := s.Authenticate(ctx, tokens[0]); err != nil {
 		t.Fatal(err)
 	}
-	ttl, err := s.redis.HTTL(ctx, sessionKey(userID), fields[0])
+	ttl, err := s.cache.redis.HTTL(ctx, sessionKey(userID), fields[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ttl < sessionTTL-time.Minute {
 		t.Fatalf("TTL after Authenticate = %v, want about %v", ttl, sessionTTL)
 	}
-	other, err := s.redis.HTTL(ctx, sessionKey(userID), fields[1])
+	other, err := s.cache.redis.HTTL(ctx, sessionKey(userID), fields[1])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestNewSessionExpiresAfterSessionTTL(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, secret, _ := strings.Cut(token, ".")
-	ttl, err := s.redis.HTTL(ctx, sessionKey(userID), sessionField(secret))
+	ttl, err := s.cache.redis.HTTL(ctx, sessionKey(userID), sessionField(secret))
 	if err != nil {
 		t.Fatal(err)
 	}

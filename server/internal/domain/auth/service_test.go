@@ -125,7 +125,7 @@ func TestLoginLocksAfterFiveFailures(t *testing.T) {
 	if _, err := s.Login(ctx, "amy@example.com", "correct-horse"); !errors.Is(err, ErrTooManyAttempts) {
 		t.Fatalf("login after 5 failures error = %v, want ErrTooManyAttempts", err)
 	}
-	ttl, err := s.redis.TTL(ctx, loginFailKey("amy@example.com"))
+	ttl, err := s.cache.redis.TTL(ctx, loginFailKey("amy@example.com"))
 	if err != nil || ttl <= 0 || ttl > loginFailWindow {
 		t.Fatalf("failure counter TTL = %v, %v; want (0, %v]", ttl, err, loginFailWindow)
 	}
@@ -144,7 +144,7 @@ func TestSuccessfulLoginClearsFailures(t *testing.T) {
 	if _, err := s.Login(ctx, "amy@example.com", "correct-horse"); err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
-	if _, err := s.redis.Get(ctx, loginFailKey("amy@example.com")); !errors.Is(err, redis.ErrNil) {
+	if _, err := s.cache.redis.Get(ctx, loginFailKey("amy@example.com")); !errors.Is(err, redis.ErrNil) {
 		t.Fatalf("failure counter after success: err = %v, want ErrNil", err)
 	}
 }
@@ -220,7 +220,7 @@ func TestLoginRejectsOverlongEmailWithoutCounting(t *testing.T) {
 	if _, err := s.Login(ctx, email, "whatever-pass"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() error = %v, want ErrInvalidCredentials", err)
 	}
-	if _, err := s.redis.Get(ctx, loginFailKey(email)); !errors.Is(err, redis.ErrNil) {
+	if _, err := s.cache.redis.Get(ctx, loginFailKey(email)); !errors.Is(err, redis.ErrNil) {
 		t.Fatalf("failure counter for overlong email: err = %v, want ErrNil (nothing written)", err)
 	}
 }
