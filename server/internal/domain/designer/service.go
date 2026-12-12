@@ -164,7 +164,11 @@ func (s *Service) IsDesigner(ctx context.Context, userID uuid.UUID) (bool, error
 	return s.store.designerExists(ctx, userID)
 }
 
-// DeleteUserData 刪除使用者的設計師身分和所有申請；沒有資料不是錯誤。
+// DeleteUserData 刪除使用者在這個領域的所有資料；沒有資料不是錯誤。刪除的內容：
+//   - 設計師身分（designers 的列，聯繫方式是它的欄位）
+//   - 服務項目（由 designer_services 的 ON DELETE CASCADE 跟著 designers 一起刪）
+//   - 所有申請（designer_applications）
+//
 // 不自己開交易，呼叫者負責用 RunInTx 包起來。
 func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
 	// designers 參照 designer_applications，要先刪。

@@ -99,13 +99,10 @@ func (s *Service) ReorderServiceItems(ctx context.Context, userID uuid.UUID, ids
 				return ErrInvalidServiceOrder
 			}
 			delete(remaining, id)
-			if err := s.store.setServiceItemPosition(ctx, userID, id, position, now); err != nil {
-				return err
-			}
 			item.Position, item.UpdatedAt = position, now
 			ordered = append(ordered, item)
 		}
-		return nil
+		return s.store.reorderServiceItems(ctx, userID, ids, now)
 	})
 	if err != nil {
 		return nil, err

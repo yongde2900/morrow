@@ -224,6 +224,15 @@ func TestReorderServiceItems(t *testing.T) {
 	if names, want := itemNames(t, s, userID), []string{"燙髮", "染髮", "剪髮"}; !slices.Equal(names, want) {
 		t.Fatalf("services = %v, want %v", names, want)
 	}
+	stored, err := s.store.serviceItems(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("serviceItems() error = %v", err)
+	}
+	for _, item := range stored {
+		if !item.UpdatedAt.Equal(got[0].UpdatedAt) {
+			t.Fatalf("%s updated_at = %v, want %v", item.Name, item.UpdatedAt, got[0].UpdatedAt)
+		}
+	}
 }
 
 func TestReorderServiceItemsRequiresExactSet(t *testing.T) {

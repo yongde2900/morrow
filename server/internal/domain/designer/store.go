@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
@@ -156,13 +157,15 @@ func (s *store) deleteServiceItem(ctx context.Context, designerID, itemID uuid.U
 	return nil
 }
 
-func (s *store) setServiceItemPosition(ctx context.Context, designerID, itemID uuid.UUID, position int, now time.Time) error {
-	_, err := s.db.Conn(ctx).NewUpdate().Model((*ServiceItem)(nil)).
-		Set("position = ?", position).
-		Set("updated_at = ?", now).
-		Where("id = ?", itemID).
-		Where("designer_id = ?", designerID).
-		Exec(ctx)
+// reorderServiceItems 用一個 UPDATE 把 designerID 的服務項目依 ids 的順序排成 position 0、1、2…。
+func (s *store) reorderServiceItems(ctx context.Context, designerID uuid.UUID, ids []uuid.UUID, now time.Time) error {
+	_, err := s.db.Conn(ctx).NewRaw(`
+		UPDATE designer_services AS s
+		SET position = v.ord - 1, updated_at = ?
+		FROM unnest(?::uuid[]) WITH ORDINALITY AS v(id, ord)
+		WHERE s.id = v.id AND s.designer_id = ?`,
+		now, pgdialect.Array(ids), designerID,
+	).Exec(ctx)
 	return err
 }
 
