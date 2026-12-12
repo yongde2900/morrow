@@ -4,8 +4,11 @@ import { useEffect } from 'react';
 
 import { useClearQueryCacheOnSignOut } from '@/features/auth/hooks/useClearQueryCacheOnSignOut';
 import { initAuth, useAuthStore } from '@/features/auth/store';
+import { ServiceUnavailableOverlay } from '@/features/service/components/ServiceUnavailableOverlay';
+import { initServiceStatus } from '@/features/service/store';
 
 initAuth();
+initServiceStatus();
 
 const queryClient = new QueryClient();
 
@@ -42,6 +45,8 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <RootNavigator />
+      {/* 放在 RootNavigator 外面：auth 還在 loading、沒有 Stack 時也要蓋得上。 */}
+      <ServiceUnavailableOverlay />
     </QueryClientProvider>
   );
 }
