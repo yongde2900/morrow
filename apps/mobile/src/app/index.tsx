@@ -26,9 +26,15 @@ export default function HomeScreen() {
         onApply={() => router.push('/designer/apply')}
         onOpenStatus={() => router.push('/designer/application')}
       />
-      <Pressable accessibilityRole="button" style={styles.button} onPress={signOut}>
-        <Text style={styles.buttonText}>登出</Text>
-      </Pressable>
+      <View style={styles.account}>
+        <Pressable accessibilityRole="button" style={styles.button} onPress={signOut}>
+          <Text style={styles.buttonText}>登出</Text>
+        </Pressable>
+        {/* 暫時的入口，做「我的」頁和設定頁時搬過去。 */}
+        <Pressable accessibilityRole="button" style={styles.button} onPress={() => router.push('/account/delete')}>
+          <Text style={styles.buttonText}>刪除帳號</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -37,6 +43,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: colors.ground },
   title: { fontFamily: fonts.brand, fontSize: 32, color: colors.ink },
   text: { fontFamily: fonts.regular, fontSize: 16, color: colors.muted },
+  account: { flexDirection: 'row', gap: 12 },
   button: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 24 },
   buttonText: { fontFamily: fonts.regular, color: colors.ink, fontSize: 16 },
 });
