@@ -117,11 +117,11 @@
 ### Task 6: access log 的耗時改記毫秒（執行後新增：使用者要求）
 
 **Files:**
-- Modify: `server/internal/handler/accesslog.go`、`accesslog_test.go`
+- Modify: `server/internal/handler/accesslog.go`、`accesslog_test.go`；執行時追加 `server/internal/worker/account.go`、`account_test.go`（`account purge finished` 也改 `duration_ms`）、`CLAUDE.md`、設計 §3。取代 Task 3 寫的 `duration`。
 
-- [ ] **Step 1:** `accesslog_test.go`：原本檢查 `duration=` 的地方改成 `duration_ms=`，並確認不再有 `duration=`；另加一個測試：handler `time.Sleep(5 * time.Millisecond)`，解析出的 `duration_ms` 是 `>= 5` 且 `< 1000` 的數字。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** `accessLog` 改記 `"duration_ms", float64(time.Since(start)) / float64(time.Millisecond)`。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
-- [ ] **Step 5:** Commit：`Log request duration in milliseconds`
+- [x] **Step 1:** `accesslog_test.go`：原本檢查 `duration=` 的地方改成 `duration_ms=`，並確認不再有 `duration=`；另加一個測試：handler `time.Sleep(5 * time.Millisecond)`，解析出的 `duration_ms` 是 `>= 5` 且 `< 1000` 的數字。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** `accessLog` 改記 `"duration_ms", float64(time.Since(start)) / float64(time.Millisecond)`。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
+- [x] **Step 5:** Commit：`Log request duration in milliseconds`
 
