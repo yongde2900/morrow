@@ -132,7 +132,7 @@ MVP 不做預約，顧客看完設計師的作品後，要能在設計師頁看�
 
 照畫布：四個欄位帶入目前的值，底部「儲存」。成功後回到 M3 並更新資料。欄位錯誤顯示在該欄下方，文案：
 - `INVALID_LINE_ID`：「LINE ID 格式不正確」
-- `INVALID_INSTAGRAM`：「Instagram 帳號格式不正確」（沿用）
+- `INVALID_INSTAGRAM`：「Instagram 帳號只能有英文、數字、底線和句點，最多 30 個字」（沿用申請表單 M5 的訊息）
 - `INVALID_PHONE`：「電話格式不正確」
 - `INVALID_BOOKING_URL`：「請輸入 https:// 開頭的網址」
 
