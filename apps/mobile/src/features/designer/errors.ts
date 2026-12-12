@@ -19,5 +19,5 @@ export const designerErrorMessage = (error: unknown): string => {
   if (error instanceof ApiError) {
     return messages[error.code] ?? '發生錯誤，請稍後再試';
   }
-  return '無法連線，請檢查網路';
+  return '發生錯誤，請稍後再試';
 };

@@ -2,7 +2,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react-native';
-import { Keyboard } from 'react-native';
+import { AccessibilityInfo, Keyboard } from 'react-native';
 
 import { useServiceStatus } from '../store';
 import { ServiceUnavailableOverlay } from './ServiceUnavailableOverlay';
@@ -50,6 +50,20 @@ describe('ServiceUnavailableOverlay', () => {
     expect(screen.getByText('正在重新連線…')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     expect(dismiss).toHaveBeenCalled();
+    await view.unmount();
+  });
+
+  it('marks the title as a header and announces it', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    // preset 的 mock 會留著前面測試的呼叫紀錄。
+    announce.mockClear();
+    const view = await renderOverlay();
+
+    await markUnavailable();
+
+    expect(screen.getByRole('header', { name: title })).toBeTruthy();
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(title);
     await view.unmount();
   });
 

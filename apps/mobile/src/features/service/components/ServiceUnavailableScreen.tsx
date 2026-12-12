@@ -1,12 +1,20 @@
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Logo } from '@/ui/Logo';
 import { colors, fonts } from '@/ui/theme';
 
+const title = '暫時無法連線到 Morrow';
+
 // ServiceUnavailableScreen 是畫布 M8：API 無法使用時的畫面，恢復後自動離開，所以沒有按鈕。
 export function ServiceUnavailableScreen() {
   const insets = useSafeAreaInsets();
+
+  // M8 是疊上去的，焦點不會自己移過來，所以主動唸出標題。
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(title);
+  }, []);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -14,7 +22,9 @@ export function ServiceUnavailableScreen() {
         <View style={styles.header}>
           <Logo />
         </View>
-        <Text style={styles.title}>暫時無法連線到 Morrow</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
         <Text style={styles.description}>請確認網路連線，或稍後再試。連線恢復後，會自動回到剛才的畫面。</Text>
         <View style={styles.card}>
           <ActivityIndicator size="small" color={colors.accent} />

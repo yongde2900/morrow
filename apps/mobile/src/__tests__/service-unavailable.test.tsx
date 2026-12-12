@@ -56,6 +56,14 @@ describe('service unavailable screen', () => {
     useServiceStatus.setState({ status: 'available' });
   });
 
+  afterEach(async () => {
+    // 趁還是 fake timers 時卸載：停止重新連線，卸載時排的計時器（query 的 gc）也能一起清掉。
+    await screen.unmount();
+    useServiceStatus.setState({ status: 'available' });
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
   it('covers the home page while the API is unreachable and loads it after recovery', async () => {
     mockStorage.set('morrow.session-token', 'tok-1');
     backend = 'unreachable';
@@ -85,6 +93,7 @@ describe('service unavailable screen', () => {
 
     expect(screen.queryByText(title)).toBeNull();
     expect(screen.getByLabelText('Email').props.value).toBe('amy@example.com');
+    expect(screen.getByLabelText('密碼').props.value).toBe('correct-horse');
     expect(screen.getByText('連線中斷，請再試一次')).toBeTruthy();
   });
 

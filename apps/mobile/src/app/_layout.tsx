@@ -46,6 +46,8 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <RootNavigator />
       {/* 放在 RootNavigator 外面：auth 還在 loading、沒有 Stack 時也要蓋得上。 */}
+      {/* M8 是疊在 Stack 上的一般 View。之後若有 presentation 為 modal／formSheet 的畫面，要改用
+          react-native-screens 的 FullWindowOverlay 或 RN Modal，否則 M8 會被蓋住。 */}
       <ServiceUnavailableOverlay />
     </QueryClientProvider>
   );
