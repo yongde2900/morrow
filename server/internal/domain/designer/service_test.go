@@ -107,6 +107,7 @@ func TestApplyValidatesInput(t *testing.T) {
 		{"blank display name", func(in *ApplicationInput) { in.DisplayName = "   " }, ErrInvalidDisplayName},
 		{"30 rune display name", func(in *ApplicationInput) { in.DisplayName = strings.Repeat("美", 30) }, nil},
 		{"31 rune display name", func(in *ApplicationInput) { in.DisplayName = strings.Repeat("美", 31) }, ErrInvalidDisplayName},
+		{"zero width only display name", func(in *ApplicationInput) { in.DisplayName = "\u200b" }, ErrInvalidDisplayName},
 		{"empty shop name", func(in *ApplicationInput) { in.ShopName = "" }, ErrInvalidShopName},
 		{"50 rune shop name", func(in *ApplicationInput) { in.ShopName = strings.Repeat("店", 50) }, nil},
 		{"51 rune shop name", func(in *ApplicationInput) { in.ShopName = strings.Repeat("店", 51) }, ErrInvalidShopName},
@@ -261,5 +262,65 @@ func TestDeletingUserWithDesignerDataFails(t *testing.T) {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 		t.Fatalf("DELETE FROM users error = %v, want foreign key violation (23503)", err)
+	}
+}
+
+func TestApplyRemovesZeroWidthCharacters(t *testing.T) {
+	s, d := newTestService(t)
+	in := validInput()
+	in.ShopName = "店\u200b名"
+
+	got, err := s.Apply(context.Background(), createUser(t, d), in)
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if got.ShopName != "店名" {
+		t.Fatalf("ShopName = %q, want %q", got.ShopName, "店名")
+	}
+}
+
+// hidden 回傳使用者的 designers 列有沒有 hidden_at。
+func hidden(t *testing.T, d *db.DB, userID uuid.UUID) bool {
+	t.Helper()
+	var got bool
+	err := d.Bun().QueryRowContext(context.Background(),
+		"SELECT hidden_at IS NOT NULL FROM designers WHERE user_id = ?", userID).Scan(&got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestHideAndUnhideUser(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID, otherID := createUser(t, d), createUser(t, d)
+	makeDesigner(t, d, userID)
+	makeDesigner(t, d, otherID)
+
+	if err := s.HideUser(ctx, userID); err != nil {
+		t.Fatalf("HideUser() error = %v", err)
+	}
+	if !hidden(t, d, userID) || hidden(t, d, otherID) {
+		t.Fatal("after HideUser: want only the user hidden")
+	}
+	if err := s.UnhideUser(ctx, userID); err != nil {
+		t.Fatalf("UnhideUser() error = %v", err)
+	}
+	if hidden(t, d, userID) {
+		t.Fatal("after UnhideUser: still hidden")
+	}
+}
+
+func TestHideAndUnhideNonDesigner(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID := createUser(t, d)
+
+	if err := s.HideUser(ctx, userID); err != nil {
+		t.Fatalf("HideUser() error = %v, want nil", err)
+	}
+	if err := s.UnhideUser(ctx, userID); err != nil {
+		t.Fatalf("UnhideUser() error = %v, want nil", err)
 	}
 }

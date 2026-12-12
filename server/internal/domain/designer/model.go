@@ -81,6 +81,28 @@ type Designer struct {
 	DisplayName   string    `bun:"display_name,notnull"`
 	Instagram     *string   `bun:"instagram"`
 	Skills        []Skill   `bun:"skills,array,notnull"`
-	CreatedAt     time.Time `bun:"created_at,notnull"`
-	UpdatedAt     time.Time `bun:"updated_at,notnull"`
+	LineID        *string   `bun:"line_id"`
+	Phone         *string   `bun:"phone"`
+	BookingURL    *string   `bun:"booking_url"`
+	// HiddenAt 有值表示帳號刪除中，設計師頁不顯示。
+	HiddenAt  *time.Time `bun:"hidden_at"`
+	CreatedAt time.Time  `bun:"created_at,notnull"`
+	UpdatedAt time.Time  `bun:"updated_at,notnull"`
+}
+
+// ServiceItem 是設計師的一個服務項目。
+type ServiceItem struct {
+	bun.BaseModel `bun:"table:designer_services"`
+
+	ID         uuid.UUID `bun:"id,pk,type:uuid"`
+	DesignerID uuid.UUID `bun:"designer_id,type:uuid,notnull"`
+	Name       string    `bun:"name,notnull"`
+	// DurationMinutes 是服務時間，沒填時為 nil。
+	DurationMinutes *int `bun:"duration_minutes"`
+	// Price 是新台幣整數。
+	Price           int       `bun:"price,notnull"`
+	PriceIsStarting bool      `bun:"price_is_starting,notnull"`
+	Position        int       `bun:"position,notnull"`
+	CreatedAt       time.Time `bun:"created_at,notnull"`
+	UpdatedAt       time.Time `bun:"updated_at,notnull"`
 }

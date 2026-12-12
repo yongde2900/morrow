@@ -107,6 +107,32 @@ func TestDesignersApplicationIDIsIndexed(t *testing.T) {
 	}
 }
 
+// 服務項目離開設計師就沒有意義，跟著刪除；外鍵欄位要有索引。
+func TestDesignerServicesCascadeAndIndex(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+
+	var deleteAction string
+	err := d.Bun().QueryRowContext(ctx,
+		"SELECT confdeltype FROM pg_constraint WHERE conname = 'designer_services_designer_id_fkey'").Scan(&deleteAction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleteAction != "c" {
+		t.Errorf("confdeltype = %q, want %q (CASCADE)", deleteAction, "c")
+	}
+
+	var exists bool
+	err = d.Bun().QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM pg_indexes WHERE tablename = 'designer_services' AND indexdef LIKE '%(designer_id, "position")')`).Scan(&exists)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("designer_services (designer_id, position) is not indexed")
+	}
+}
+
 // River 自己的 migrator 靠 river_migration 判斷哪些版本套用過。
 func TestRiverMigrationVersionsRecorded(t *testing.T) {
 	d := dbtest.New(t)

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -162,18 +161,31 @@ func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
 	return s.store.deleteApplications(ctx, userID)
 }
 
+// HideUser 在帳號刪除中隱藏使用者的設計師資料；不是設計師時什麼都不做。
+func (s *Service) HideUser(ctx context.Context, userID uuid.UUID) error {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	return s.store.setHiddenAt(ctx, userID, &now)
+}
+
+// UnhideUser 取消 HideUser 的隱藏；不是設計師時什麼都不做。
+func (s *Service) UnhideUser(ctx context.Context, userID uuid.UUID) error {
+	return s.store.setHiddenAt(ctx, userID, nil)
+}
+
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
+	displayName, displayNameOK := normalizeText(in.DisplayName)
+	shopName, shopNameOK := normalizeText(in.ShopName)
 	out := ApplicationInput{
-		DisplayName: strings.TrimSpace(in.DisplayName),
-		ShopName:    strings.TrimSpace(in.ShopName),
+		DisplayName: displayName,
+		ShopName:    shopName,
 		Instagram:   strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Instagram), "@")),
 		Skills:      slices.Clone(in.Skills),
 	}
-	if n := utf8.RuneCountInString(out.DisplayName); n < 1 || n > maxDisplayNameLength || hasControlRune(out.DisplayName) {
+	if n := utf8.RuneCountInString(out.DisplayName); !displayNameOK || n < 1 || n > maxDisplayNameLength {
 		return ApplicationInput{}, ErrInvalidDisplayName
 	}
-	if n := utf8.RuneCountInString(out.ShopName); n < 1 || n > maxShopNameLength || hasControlRune(out.ShopName) {
+	if n := utf8.RuneCountInString(out.ShopName); !shopNameOK || n < 1 || n > maxShopNameLength {
 		return ApplicationInput{}, ErrInvalidShopName
 	}
 	if !instagramPattern.MatchString(out.Instagram) {
@@ -186,11 +198,6 @@ func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 		return slices.Index(AllSkills, a) - slices.Index(AllSkills, b)
 	})
 	return out, nil
-}
-
-// hasControlRune 檢查字串裡有沒有控制字元（NUL、換行、tab 等）。
-func hasControlRune(s string) bool {
-	return strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // validSkills 檢查至少一項、都在 AllSkills 內且不重複。

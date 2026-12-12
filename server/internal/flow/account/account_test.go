@@ -467,6 +467,29 @@ func TestPurgeArgsLimitsAttempts(t *testing.T) {
 	}
 }
 
+func TestDeletionHidesDesignerAndCancellingUnhides(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	const hiddenRows = "SELECT count(*) FROM designers WHERE user_id = ? AND hidden_at IS NOT NULL"
+
+	if _, err := f.account.RequestDeletion(auth.WithSession(ctx, reg.User.ID, reg.Token), testPassword); err != nil {
+		t.Fatalf("RequestDeletion() error = %v", err)
+	}
+	if n := f.count(t, hiddenRows, reg.User.ID); n != 1 {
+		t.Fatalf("hidden designers after RequestDeletion = %d, want 1", n)
+	}
+
+	_, err := f.auth.Login(ctx, testEmail, testPassword)
+	if _, err := f.account.CancelDeletion(ctx, cancelTokenFrom(t, err)); err != nil {
+		t.Fatalf("CancelDeletion() error = %v", err)
+	}
+	if n := f.count(t, hiddenRows, reg.User.ID); n != 0 {
+		t.Fatalf("hidden designers after CancelDeletion = %d, want 0", n)
+	}
+}
+
 // cancelTokenFrom 從登入刪除中帳號的錯誤取出取消憑證。
 func cancelTokenFrom(t *testing.T, err error) string {
 	t.Helper()

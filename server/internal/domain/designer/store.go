@@ -97,6 +97,15 @@ func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, err
 	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
 }
 
+// setHiddenAt 設定或清除 hidden_at；沒有這位設計師時不更新任何一列。
+func (s *store) setHiddenAt(ctx context.Context, userID uuid.UUID, at *time.Time) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*Designer)(nil)).
+		Set("hidden_at = ?", at).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	return err
+}
+
 func (s *store) deleteDesigner(ctx context.Context, userID uuid.UUID) error {
 	_, err := s.db.Conn(ctx).NewDelete().Model((*Designer)(nil)).Where("user_id = ?", userID).Exec(ctx)
 	return err
