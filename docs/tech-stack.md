@@ -273,13 +273,13 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 
 1. **建立 repo**：monorepo、`make gen`、CI（產生程式碼檢查 + oasdiff）（已完成）
 2. **第一階段（MVP）功能開發**：每個功能都先改 `openapi.yaml`，再實作兩端
-   1. 認證與帳號：Apple / LINE / OTP、Redis session、顧客／設計師身分、設計師申請、刪除帳號
+   1. 認證與帳號：email + 密碼、Redis session、顧客／設計師身分、設計師申請、刪除帳號（已完成）。Sign in with Apple 和 LINE Login 移到上架準備之前做（2026-12-12 決定：只有 email + 密碼也能上架，第三方登入需要的開發者帳號和 `bundleIdentifier` 等上架準備時才設定）
    2. 短影音流與瀏覽：「推薦」和「追蹤中」兩個影片流、風格偏好、設計師頁（含聯繫方式和服務價目）、店家頁、搜尋、附近地點
    3. 作品上傳：Cloudflare Direct Creator Upload → webhook → 審核 → 發布、作品管理
    4. 社群互動：按讚、收藏、追蹤設計師、留言（單層，設計師可以刪除自己作品下的留言）、推播通知
    5. 內容安全：檢舉（作品、留言、使用者）、封鎖、禁用詞過濾
    6. 管理後台（`apps/web`）：審核設計師申請、管理店家和任職關係、審核影片、處理檢舉
-3. **上架準備**：隱私權政策、使用條款、示範帳號、隱私標籤、TestFlight
+3. **上架準備**：Sign in with Apple、LINE Login，隱私權政策、使用條款、示範帳號、隱私標籤、TestFlight
 
 ### MVP 範圍決策（2026-12-09）
 | 項目 | 決定 |
