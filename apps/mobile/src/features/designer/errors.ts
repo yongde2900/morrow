@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
 
 import { fieldMessages } from './validation';
 
@@ -13,8 +13,11 @@ const messages: Record<string, string> = {
 
 // designerErrorMessage 依後端的 code 回傳中文訊息，不使用後端的 title。
 export const designerErrorMessage = (error: unknown): string => {
+  if (error instanceof ServiceUnavailableError) {
+    return '連線中斷，請再試一次';
+  }
   if (error instanceof ApiError) {
     return messages[error.code] ?? '發生錯誤，請稍後再試';
   }
-  return '無法連線，請檢查網路';
+  return '發生錯誤，請稍後再試';
 };

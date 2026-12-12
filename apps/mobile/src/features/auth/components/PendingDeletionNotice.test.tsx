@@ -77,7 +77,7 @@ describe('PendingDeletionNotice', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: '取消刪除並登入' }));
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('無法連線，請檢查網路'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('連線中斷，請再試一次'));
     expect(usePendingDeletion.getState().pending).not.toBeNull();
   });
 

@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
 
 import { designerErrorMessage } from './errors';
 
@@ -15,7 +15,11 @@ describe('designerErrorMessage', () => {
     expect(designerErrorMessage(new ApiError(422, code, 'server title'))).toBe(message);
   });
 
-  it('reports a connection problem for other errors', () => {
-    expect(designerErrorMessage(new TypeError('Network request failed'))).toBe('無法連線，請檢查網路');
+  it('asks to try again later for other errors', () => {
+    expect(designerErrorMessage(new TypeError('Network request failed'))).toBe('發生錯誤，請稍後再試');
+  });
+
+  it('asks to retry when the service is unavailable', () => {
+    expect(designerErrorMessage(new ServiceUnavailableError())).toBe('連線中斷，請再試一次');
   });
 });
