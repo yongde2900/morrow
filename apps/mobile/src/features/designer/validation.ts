@@ -1,4 +1,4 @@
-import type { DesignerApplicationInput, DesignerContact } from '@/api/gen/models';
+import type { DesignerApplicationInput, DesignerContact, DesignerServiceInput } from '@/api/gen/models';
 
 export const fieldMessages = {
   displayName: '請填寫 1 到 30 個字的姓名或稱呼',
@@ -8,7 +8,13 @@ export const fieldMessages = {
   lineId: 'LINE ID 格式不正確',
   phone: '電話格式不正確',
   bookingUrl: '請輸入 https:// 開頭的網址',
+  serviceName: '服務名稱需要 1 到 40 個字',
+  serviceDuration: '時間需要 5 到 600 分鐘',
+  servicePrice: '價格需要 0 到 1,000,000',
 };
+
+export const maxServices = 30;
+export const tooManyServicesMessage = `最多 ${maxServices} 個服務項目`;
 
 export type FieldErrors = Partial<Record<keyof typeof fieldMessages, string>>;
 
@@ -63,3 +69,32 @@ export const validateContact = (input: DesignerContact): FieldErrors => {
   }
   return errors;
 };
+
+export type ServiceValues = { name: string; duration: string; price: string };
+
+const integerBetween = (value: string, min: number, max: number) =>
+  /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
+
+// validateService 檢查服務的輸入框內容；時間選填。
+export const validateService = ({ name, duration, price }: ServiceValues): FieldErrors => {
+  const errors: FieldErrors = {};
+  const normalizedName = normalize(name);
+  if (/\p{Cc}/u.test(normalizedName) || !lengthBetween(normalizedName, 40)) {
+    errors.serviceName = fieldMessages.serviceName;
+  }
+  if (duration.trim() !== '' && !integerBetween(duration.trim(), 5, 600)) {
+    errors.serviceDuration = fieldMessages.serviceDuration;
+  }
+  if (!integerBetween(price.trim(), 0, 1_000_000)) {
+    errors.servicePrice = fieldMessages.servicePrice;
+  }
+  return errors;
+};
+
+// toServiceInput 把通過檢查的輸入轉成 API 本文；時間空白就不帶。
+export const toServiceInput = ({ name, duration, price }: ServiceValues, priceIsStarting: boolean): DesignerServiceInput => ({
+  name,
+  ...(duration.trim() === '' ? {} : { durationMinutes: Number(duration) }),
+  price: Number(price),
+  priceIsStarting,
+});

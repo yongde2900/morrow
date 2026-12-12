@@ -1,8 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DesignerApplicationInput, DesignerSkill } from '@/api/gen/models';
+import { ErrorText, FormField } from '@/ui/FormField';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
 import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
@@ -49,9 +51,6 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
   const toggle = (skill: DesignerSkill) =>
     setSkills((current) => (current.includes(skill) ? current.filter((value) => value !== skill) : [...current, skill]));
 
-  const fieldError = (message?: string) => (message ? <Text style={styles.error}>{message}</Text> : null);
-  const inputStyle = (message?: string) => [styles.input, message ? styles.inputError : null];
-
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* accessible={false}：不要把整個畫面合併成一個無障礙元素。 */}
@@ -68,54 +67,40 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
           <Text style={styles.title}>申請成為設計師</Text>
           <Text style={styles.description}>審核通過後就能上傳作品。我們會在 3 個工作天內回覆。</Text>
           <View style={styles.form}>
-            <View style={styles.field}>
-              <Text style={styles.label}>姓名或稱呼</Text>
-              <TextInput
-                accessibilityLabel="姓名或稱呼"
-                style={inputStyle(fieldErrors.displayName)}
-                autoComplete="name"
-                textContentType="name"
-                returnKeyType="next"
-                submitBehavior="submit"
-                value={displayName}
-                onChangeText={setDisplayName}
-                onSubmitEditing={() => shopNameRef.current?.focus()}
-              />
-              {fieldError(fieldErrors.displayName)}
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>任職店家</Text>
-              <TextInput
-                ref={shopNameRef}
-                accessibilityLabel="任職店家"
-                style={inputStyle(fieldErrors.shopName)}
-                placeholder="店名與分店"
-                placeholderTextColor={colors.muted}
-                returnKeyType="next"
-                submitBehavior="submit"
-                value={shopName}
-                onChangeText={setShopName}
-                onSubmitEditing={() => instagramRef.current?.focus()}
-              />
-              {fieldError(fieldErrors.shopName)}
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Instagram 帳號</Text>
-              <TextInput
-                ref={instagramRef}
-                accessibilityLabel="Instagram 帳號"
-                style={inputStyle(fieldErrors.instagram)}
-                placeholder="@"
-                placeholderTextColor={colors.muted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="go"
-                value={instagram}
-                onChangeText={setInstagram}
-                onSubmitEditing={submit}
-              />
-              {fieldError(fieldErrors.instagram)}
-            </View>
+            <FormField
+              label="姓名或稱呼"
+              error={fieldErrors.displayName}
+              autoComplete="name"
+              textContentType="name"
+              returnKeyType="next"
+              submitBehavior="submit"
+              value={displayName}
+              onChangeText={setDisplayName}
+              onSubmitEditing={() => shopNameRef.current?.focus()}
+            />
+            <FormField
+              ref={shopNameRef}
+              label="任職店家"
+              error={fieldErrors.shopName}
+              placeholder="店名與分店"
+              returnKeyType="next"
+              submitBehavior="submit"
+              value={shopName}
+              onChangeText={setShopName}
+              onSubmitEditing={() => instagramRef.current?.focus()}
+            />
+            <FormField
+              ref={instagramRef}
+              label="Instagram 帳號"
+              error={fieldErrors.instagram}
+              placeholder="@"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="go"
+              value={instagram}
+              onChangeText={setInstagram}
+              onSubmitEditing={submit}
+            />
             <View style={styles.field}>
               <Text style={styles.label}>擅長項目</Text>
               <View style={styles.chips}>
@@ -133,25 +118,14 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
                   );
                 })}
               </View>
-              {fieldError(fieldErrors.skills)}
+              <ErrorText>{fieldErrors.skills}</ErrorText>
             </View>
           </View>
         </ScrollView>
         <View testID="application-form-bottom" style={[styles.bottom, { paddingBottom: bottomPadding }]}>
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
+          <ErrorText alert>{error}</ErrorText>
           <Text style={styles.note}>送出後，我們會透過你填的 Instagram 或店家確認身分。聯繫方式可以在審核通過後於個人頁設定。</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: pending }}
-            disabled={pending}
-            style={[styles.button, pending && styles.buttonDisabled]}
-            onPress={submit}>
-            <Text style={styles.buttonText}>送出申請</Text>
-          </Pressable>
+          <PrimaryButton label="送出申請" disabled={pending} onPress={submit} />
         </View>
       </Pressable>
     </KeyboardAvoidingView>
@@ -168,19 +142,6 @@ const styles = StyleSheet.create({
   form: { marginTop: 24, gap: 16 },
   field: { gap: 6 },
   label: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.ink },
-  input: {
-    height: 48,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 0,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  inputError: { borderColor: colors.error },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     height: 36,
@@ -194,10 +155,6 @@ const styles = StyleSheet.create({
   chipSelected: { borderColor: colors.accent, backgroundColor: colors.accent },
   chipText: { fontFamily: fonts.medium, fontSize: 13, color: colors.ink },
   chipTextSelected: { color: colors.onAccent },
-  error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.error },
   bottom: { paddingHorizontal: 24, gap: 12 },
   note: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.muted },
-  button: { height: 52, borderRadius: 26, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { fontFamily: fonts.bold, fontSize: 16, color: colors.onAccent },
 });

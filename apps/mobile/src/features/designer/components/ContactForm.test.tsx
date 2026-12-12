@@ -24,7 +24,8 @@ afterAll(() => {
 const renderForm = async (initial: DesignerContact = {}) => {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } } });
   client.setQueryData(['/v1/designers/u1'], {});
-  client.setQueryData(['/v1/me'], {});
+  client.setQueryData(['/v1/designers/u2'], {});
+  client.setQueryData(['/v1/me'], { status: 200, data: { id: 'u1' } });
   const onSaved = jest.fn();
   await render(
     <QueryClientProvider client={client}>
@@ -66,7 +67,7 @@ describe('ContactForm', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('saves all four fields, invalidates the designer page and reports success', async () => {
+  it('saves all four fields, invalidates only the own designer page and reports success', async () => {
     const { client, onSaved } = await renderForm({ instagram: 'amber' });
 
     await type('LINE ID', 'amber.mori');
@@ -78,6 +79,7 @@ describe('ContactForm', () => {
     expect(init?.method).toBe('PUT');
     expect(JSON.parse(init?.body as string)).toEqual({ lineId: 'amber.mori', instagram: 'amber', phone: '', bookingUrl: '' });
     expect(client.getQueryState(['/v1/designers/u1'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['/v1/designers/u2'])?.isInvalidated).toBe(false);
     expect(client.getQueryState(['/v1/me'])?.isInvalidated).toBe(false);
   });
 

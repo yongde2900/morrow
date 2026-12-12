@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useClearQueryCacheOnSignOut } from '@/features/auth/hooks/useClearQueryCacheOnSignOut';
 import { initAuth, useAuthStore } from '@/features/auth/store';
@@ -33,6 +35,7 @@ function RootNavigator() {
         <Stack.Screen name="designer/apply" />
         <Stack.Screen name="designer/application" />
         <Stack.Screen name="designer/contact" />
+        <Stack.Screen name="designer/services" />
         <Stack.Screen name="designers/[id]" />
         <Stack.Screen name="account/delete" />
       </Stack.Protected>
@@ -46,7 +49,10 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RootNavigator />
+      {/* 手勢（M10 拖曳排序）需要在根部包一層。 */}
+      <GestureHandlerRootView style={styles.root}>
+        <RootNavigator />
+      </GestureHandlerRootView>
       {/* 放在 RootNavigator 外面：auth 還在 loading、沒有 Stack 時也要蓋得上。 */}
       {/* M8 是疊在 Stack 上的一般 View。之後若有 presentation 為 modal／formSheet 的畫面，要改用
           react-native-screens 的 FullWindowOverlay 或 RN Modal，否則 M8 會被蓋住。 */}
@@ -54,3 +60,7 @@ export default function RootLayout() {
     </QueryClientProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});

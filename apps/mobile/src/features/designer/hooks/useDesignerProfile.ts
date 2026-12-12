@@ -1,5 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
+
 import { ApiError } from '@/api/fetcher';
-import { useGetDesigner } from '@/api/gen/endpoints/designer/designer';
+import { getGetMeQueryKey, type getMeResponse } from '@/api/gen/endpoints/auth/auth';
+import { getGetDesignerQueryKey, useGetDesigner } from '@/api/gen/endpoints/designer/designer';
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
@@ -12,5 +15,16 @@ export const useDesignerProfile = (userId: string) => {
     profile: data?.status === 200 ? data.data : undefined,
     notFound: isNotFound(error),
     isLoading,
+  };
+};
+
+// useInvalidateMyDesignerPage 在改了自己的資料後讓自己的設計師頁失效；自己的 id 取自 /v1/me 的快取。
+export const useInvalidateMyDesignerPage = () => {
+  const queryClient = useQueryClient();
+  return () => {
+    const me = queryClient.getQueryData<getMeResponse>(getGetMeQueryKey());
+    return me?.status === 200
+      ? queryClient.invalidateQueries({ queryKey: getGetDesignerQueryKey(me.data.id), exact: true })
+      : Promise.resolve();
   };
 };

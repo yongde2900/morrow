@@ -60,6 +60,10 @@
     "globalSetup": "<rootDir>/jest.globalSetup.js",
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
-    }
+    },
+    "setupFiles": [
+      "<rootDir>/jest.setup.js"
+    ],
+    "resolver": "react-native-reanimated/jest/resolver.js"
   }
 }

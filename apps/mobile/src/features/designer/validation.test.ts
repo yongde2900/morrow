@@ -1,4 +1,4 @@
-import { validateApplication, validateContact } from './validation';
+import { validateApplication, validateContact, validateService } from './validation';
 
 const valid = { displayName: 'Amy', shopName: 'Mori Hair', instagram: 'amy', skills: ['hair' as const] };
 
@@ -67,5 +67,26 @@ describe('validateContact', () => {
 
   it('rejects control characters inside a value', () => {
     expect(validateContact({ bookingUrl: 'https://example.com/a\tb' }).bookingUrl).toBeDefined();
+  });
+});
+
+describe('validateService', () => {
+  const valid = { name: '剪髮', duration: '', price: '800' };
+
+  it.each([
+    [{}, {}],
+    [{ name: '字'.repeat(40), duration: '5', price: '0' }, {}],
+    [{ duration: ' 600 ', price: '1000000' }, {}],
+    [{ name: ' \u200b ' }, { serviceName: '服務名稱需要 1 到 40 個字' }],
+    [{ name: '字'.repeat(41) }, { serviceName: '服務名稱需要 1 到 40 個字' }],
+    [{ name: 'a\nb' }, { serviceName: '服務名稱需要 1 到 40 個字' }],
+    [{ duration: '4' }, { serviceDuration: '時間需要 5 到 600 分鐘' }],
+    [{ duration: '601' }, { serviceDuration: '時間需要 5 到 600 分鐘' }],
+    [{ duration: '1.5' }, { serviceDuration: '時間需要 5 到 600 分鐘' }],
+    [{ price: '' }, { servicePrice: '價格需要 0 到 1,000,000' }],
+    [{ price: '1000001' }, { servicePrice: '價格需要 0 到 1,000,000' }],
+    [{ price: '1,200' }, { servicePrice: '價格需要 0 到 1,000,000' }],
+  ])('checks %j', (input, errors) => {
+    expect(validateService({ ...valid, ...input })).toEqual(errors);
   });
 });

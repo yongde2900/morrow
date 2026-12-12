@@ -1,9 +1,11 @@
-import { type ReactNode, type Ref, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/fetcher';
 import type { DesignerContact } from '@/api/gen/models';
+import { ErrorText, FormField } from '@/ui/FormField';
+import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
 import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
@@ -56,6 +58,8 @@ export function ContactForm({ header, initial, onSaved }: Props) {
   };
 
   const bind = (name: keyof DesignerContact) => ({
+    autoCapitalize: 'none' as const,
+    autoCorrect: false,
     value: values[name],
     error: fieldErrors[name],
     onChangeText: (value: string) => setValues((current) => ({ ...current, [name]: value })),
@@ -76,14 +80,14 @@ export function ContactForm({ header, initial, onSaved }: Props) {
           <Text style={styles.title}>聯繫方式</Text>
           <Text style={styles.description}>顧客會在你的設計師頁看到這些聯繫方式，沒填的不會顯示。</Text>
           <View style={styles.form}>
-            <Field
+            <FormField
               {...bind('lineId')}
               label="LINE ID"
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => instagramRef.current?.focus()}
             />
-            <Field
+            <FormField
               {...bind('instagram')}
               ref={instagramRef}
               label="Instagram 帳號"
@@ -92,7 +96,7 @@ export function ContactForm({ header, initial, onSaved }: Props) {
               onSubmitEditing={() => phoneRef.current?.focus()}
             />
             {/* phone-pad 沒有換行鍵，接下一欄要用點的。 */}
-            <Field
+            <FormField
               {...bind('phone')}
               ref={phoneRef}
               label="電話"
@@ -101,7 +105,7 @@ export function ContactForm({ header, initial, onSaved }: Props) {
               textContentType="telephoneNumber"
               autoComplete="tel"
             />
-            <Field
+            <FormField
               {...bind('bookingUrl')}
               label="外部預約連結"
               placeholder="https://"
@@ -113,40 +117,11 @@ export function ContactForm({ header, initial, onSaved }: Props) {
           </View>
         </ScrollView>
         <View style={[styles.bottom, { paddingBottom: bottomPadding }]}>
-          {save.error && !serverField ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {designerErrorMessage(save.error)}
-            </Text>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: save.isPending }}
-            disabled={save.isPending}
-            style={[styles.button, save.isPending && styles.buttonDisabled]}
-            onPress={submit}>
-            <Text style={styles.buttonText}>儲存</Text>
-          </Pressable>
+          <ErrorText alert>{save.error && !serverField ? designerErrorMessage(save.error) : null}</ErrorText>
+          <PrimaryButton label="儲存" disabled={save.isPending} onPress={submit} />
         </View>
       </Pressable>
     </KeyboardAvoidingView>
-  );
-}
-
-function Field({ label, error, ref, ...props }: TextInputProps & { label: string; error?: string; ref?: Ref<TextInputInstance> }) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        ref={ref}
-        accessibilityLabel={label}
-        style={[styles.input, error ? styles.inputError : null]}
-        placeholderTextColor={colors.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        {...props}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-    </View>
   );
 }
 
@@ -158,24 +133,5 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 36, color: colors.ink, marginTop: 12 },
   description: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.muted, marginTop: 8 },
   form: { marginTop: 24, gap: 16 },
-  field: { gap: 6 },
-  label: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.ink },
-  input: {
-    height: 48,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 0,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  inputError: { borderColor: colors.error },
-  error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.error },
   bottom: { paddingHorizontal: 24, gap: 12 },
-  button: { height: 52, borderRadius: 26, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { fontFamily: fonts.bold, fontSize: 16, color: colors.onAccent },
 });
