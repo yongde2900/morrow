@@ -81,3 +81,22 @@
 - [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./...` 通過。
 - [x] **Step 5:** Commit：`Log one line per API request`
 
+### Task 4: 所有請求內的 log 都帶 request_id（執行後新增：使用者要求）
+
+**Files:**
+- Create: `server/internal/platform/logctx/logctx.go`、`logctx_test.go`、`server/internal/handler/recover.go`、`recover_test.go`
+- Modify: `server/internal/platform/logtest/logtest.go`、`server/internal/handler/accesslog.go`、`accesslog_test.go`、`router.go`、`server/cmd/apisrv/main.go`、`server/cmd/worker/main.go`、`CLAUDE.md`
+
+**Interfaces:**
+- Produces: `logctx.NewHandler(next slog.Handler) slog.Handler`；`func recoverPanic(next http.Handler) http.Handler`（未匯出）
+
+- [ ] **Step 1:** 測試：
+  - `logctx_test.go`：context 經過 `middleware.RequestID` 時，`slog.InfoContext` 的紀錄有 `request_id=<該值>`；沒有 request id 的 context 不出現 `request_id`；`logger.With("k","v")` 和 `WithGroup("g")` 之後仍帶 `request_id`。
+  - `recover_test.go`：`RequestID → accessLog → recoverPanic →` panic("boom") 的 handler → 回應 500、`Content-Type: application/problem+json`、body 的 `code` 為 `INTERNAL`；log 有一筆 `msg=panic`，含 `panic=boom`、`stack=`、`request_id`，access log 一筆 `status=500`；`panic(http.ErrAbortHandler)` 時再丟出、不寫 `msg=panic`。
+  - 經過 `NewRouter` 的 400：`msg="bad request"` 那行帶 `request_id`，而且和同一請求 access log 的 `request_id` 相同。
+  - 既有 access log 測試照樣看到 `request_id`（現在由 logger 加上）。
+- [ ] **Step 2:** 確認失敗。
+- [ ] **Step 3:** 實作；router 改成 `r.Use(middleware.RequestID, accessLog, recoverPanic, validator)`；`accessLog` 拿掉自己加的 `request_id`；`logtest.CaptureTo` 包上 `logctx.NewHandler`；兩個 `cmd` 啟動時設定 default logger；`CLAUDE.md` 的 log 規則改為：「**log**：請求內的 log 一律用 `slog.*Context` 傳入請求的 context，`request_id` 由 `platform/logctx` 自動加上；每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時），不記 query、header、body；panic 由 `handler` 的 `recoverPanic` 記錄。」
+- [ ] **Step 4:** `grep -rn 'middleware.Recoverer' server --include='*.go'` 沒有結果；`cd server && go vet ./... && go test -count=1 ./...` 通過。
+- [ ] **Step 5:** Commit：`Add the request id to every log written during a request`
+

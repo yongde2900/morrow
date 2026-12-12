@@ -47,6 +47,18 @@ auth 目前的三種資料都符合：session 遺失 → 登出；取消憑證�
 - 順序：`r.Use(middleware.RequestID, accessLog, middleware.Recoverer, validator)`。放在 `Recoverer` 外層，panic 變成的 500 也會記到；放在驗證外層，驗證擋下的 400 也會記到。
 - `CLAUDE.md` 後端分層的「錯誤」之後加一條：每個請求由 handler 的 access log 寫一行，不記 query、header、body。
 
+### 所有請求內的 log 都帶 `request_id`（使用者要求）
+
+**為什麼**：只有 access log 有 `request_id` 時，`bad request`、`internal error`、panic 這些 log 對不回是哪個請求。
+
+**做法**：
+- `server/internal/platform/logctx/logctx.go`：`func NewHandler(next slog.Handler) slog.Handler`。`Handle` 從 context 取 `middleware.GetReqID(ctx)`，有值就加上 `request_id` 屬性；`WithAttrs`、`WithGroup` 回傳仍會加 `request_id` 的 handler。
+- `cmd/apisrv` 和 `cmd/worker` 啟動時 `slog.SetDefault(slog.New(logctx.NewHandler(slog.NewTextHandler(os.Stderr, nil))))`；worker 沒有請求，不會有 `request_id`，但用同一種 logger 讓格式一致。
+- `accessLog` 不再自己加 `request_id`，改由 logger 加上。
+- `logtest.CaptureTo` 也包上 `logctx.NewHandler`，測試看到的 log 和正式執行時一樣。
+- 換掉 chi 的 `Recoverer`：它印 panic stack 時直接寫 stderr，不經過 slog。改成 `handler/recover.go` 的 `recoverPanic`：`slog.ErrorContext(ctx, "panic", "panic", 值, "stack", 堆疊)`，回應用和其他錯誤相同的 500 problem（`code` 為 `INTERNAL`）；`http.ErrAbortHandler` 照 chi 的做法不記錄、直接再丟出。
+- 請求內的 log 一律用 `slog.*Context` 並傳入請求的 context；寫進 `CLAUDE.md` 的 log 規則。
+
 ## 不做的事
 
 - 不把 `*slog.Logger` 改成建構式注入（要改所有 service、River、middleware，現在不值得）。
