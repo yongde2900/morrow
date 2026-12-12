@@ -18,13 +18,12 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const fetchMock = jest.fn();
-const onDeleted = jest.fn();
 const onCancel = jest.fn();
 
 const renderForm = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } })}>
-      <DeleteAccountForm header={<Text>返回鍵</Text>} onDeleted={onDeleted} onCancel={onCancel} />
+      <DeleteAccountForm header={<Text>返回鍵</Text>} onCancel={onCancel} />
     </QueryClientProvider>,
   );
 
@@ -72,15 +71,14 @@ describe('DeleteAccountForm', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('sends the password, signs out and calls onDeleted', async () => {
+  it('sends the password and signs out', async () => {
     fetchMock.mockResolvedValue(json(200, { scheduledAt: '2026-12-25T03:00:00Z' }));
     await renderForm();
 
     await submit('correct-horse');
 
-    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null }));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ password: 'correct-horse' });
-    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
   });
 
   it('shows the wrong password message and stays', async () => {
@@ -90,7 +88,7 @@ describe('DeleteAccountForm', () => {
     await submit('wrong');
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('密碼不正確'));
-    expect(onDeleted).not.toHaveBeenCalled();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', token: 'tok-1' });
   });
 
   it('shows the login lockout message after too many attempts', async () => {

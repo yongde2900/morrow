@@ -11,6 +11,6 @@ export default function PendingDeletionScreen() {
     return <Redirect href="/login" />;
   }
 
-  // 取消成功後保護路由會切到首頁；「維持刪除」清掉 pending 後由上面導回。兩個 callback 都不用導頁。
-  return <PendingDeletionNotice scheduledAt={pending.scheduledAt} onCancelled={() => {}} onKeep={() => {}} />;
+  // 取消成功後保護路由會切到首頁；「維持刪除」清掉 pending 後由上面導回。
+  return <PendingDeletionNotice scheduledAt={pending.scheduledAt} />;
 }

@@ -11,12 +11,10 @@ import { usePendingDeletion } from '../pendingDeletion';
 
 type Props = {
   scheduledAt: string;
-  onCancelled: () => void;
-  onKeep: () => void;
 };
 
 // PendingDeletionNotice 是畫布 M7：登入刪除中的帳號時，選擇取消刪除或維持刪除。
-export function PendingDeletionNotice({ scheduledAt, onCancelled, onKeep }: Props) {
+export function PendingDeletionNotice({ scheduledAt }: Props) {
   const insets = useSafeAreaInsets();
   const cancelToken = usePendingDeletion((s) => s.pending?.cancelToken);
   const clear = usePendingDeletion((s) => s.clear);
@@ -25,19 +23,14 @@ export function PendingDeletionNotice({ scheduledAt, onCancelled, onKeep }: Prop
   // 憑證失效用對話框告知後離開，不在畫面上顯示。
   const expired = error?.code === 'INVALID_CANCEL_TOKEN';
 
-  const keep = () => {
-    onKeep();
-    clear();
-  };
-
   const cancelDeletion = () => {
     if (isPending || !cancelToken) {
       return;
     }
     // 不用 mutate 的 callback：存 token 後保護路由可能先卸載這個畫面，callback 就不會被呼叫。
-    mutateAsync({ data: { cancelToken } }).then(onCancelled, (cause: unknown) => {
+    mutateAsync({ data: { cancelToken } }).catch((cause: unknown) => {
       if ((cause as { code?: string }).code === 'INVALID_CANCEL_TOKEN') {
-        Alert.alert(authErrorMessage(cause), undefined, [{ text: '好', onPress: keep }]);
+        Alert.alert(authErrorMessage(cause), undefined, [{ text: '好', onPress: clear }]);
       }
     });
   };
@@ -73,7 +66,7 @@ export function PendingDeletionNotice({ scheduledAt, onCancelled, onKeep }: Prop
           accessibilityState={{ disabled: isPending }}
           disabled={isPending}
           style={styles.secondary}
-          onPress={keep}>
+          onPress={clear}>
           <Text style={styles.secondaryText}>維持刪除</Text>
         </Pressable>
       </View>

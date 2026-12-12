@@ -10,7 +10,6 @@ import { useRequestAccountDeletion } from '../hooks/useAuthActions';
 
 type Props = {
   header?: ReactNode; // 標題上方：頁面放返回鍵
-  onDeleted: () => void;
   onCancel: () => void;
 };
 
@@ -24,11 +23,11 @@ const deletedItems = [
 ];
 
 // DeleteAccountForm 是畫布 M6：說明會刪掉什麼，輸入密碼後申請刪除帳號。
-export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
+export function DeleteAccountForm({ header, onCancel }: Props) {
   const [password, setPassword] = useState('');
   const insets = useSafeAreaInsets();
   const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
-  const { mutateAsync, isPending, error, reset } = useRequestAccountDeletion();
+  const { mutate, isPending, error, reset } = useRequestAccountDeletion();
 
   // 改了密碼，上一次的錯誤就不再適用。
   const changePassword = (value: string) => {
@@ -42,9 +41,7 @@ export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
     if (isPending || password === '') {
       return;
     }
-    // 不用 mutate 的 callback：清掉 token 後保護路由可能先卸載這個畫面，callback 就不會被呼叫。
-    // 失敗由 error 顯示。
-    mutateAsync({ data: { password } }).then(onDeleted, () => {});
+    mutate({ data: { password } });
   };
 
   return (

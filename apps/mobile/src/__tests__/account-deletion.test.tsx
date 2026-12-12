@@ -148,6 +148,19 @@ describe('account deletion pages', () => {
     expect(mockNavigate.mock.calls).toEqual([['replace', '/pending-deletion']]);
   });
 
+  it('shows the generic error when the pending deletion data is missing', async () => {
+    mockStorage.clear();
+    fetchMock.mockImplementationOnce(async () => json(403, { code: 'ACCOUNT_PENDING_DELETION', title: 'x', status: 403 }));
+    await renderApp('/login');
+    await screen.findByText('歡迎回來');
+
+    await logIn();
+
+    expect(await screen.findByText('發生錯誤，請稍後再試')).toBeTruthy();
+    expect(screen).toHavePathname('/login');
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it('switches to the login page only once after deleting', async () => {
     await renderApp();
     await screen.findByText('已登入：amy@example.com');

@@ -13,8 +13,8 @@ export default function LoginScreen() {
   const signIn = useSignIn();
   const router = useRouter();
   const pendingDeletion = usePendingDeletion((s) => s.pending);
-  // 帳號刪除中不是登入失敗：換到 M7，不顯示錯誤。
-  const failure = signIn.error?.code === 'ACCOUNT_PENDING_DELETION' ? null : signIn.error;
+  // 帳號刪除中不是登入失敗：換到 M7，不顯示錯誤。回應缺欄位、pending 沒設上時照一般錯誤顯示。
+  const failure = signIn.error?.code === 'ACCOUNT_PENDING_DELETION' && pendingDeletion ? null : signIn.error;
 
   // 用 replace：登入頁卸載，輸入過的密碼不會留著。
   useEffect(() => {

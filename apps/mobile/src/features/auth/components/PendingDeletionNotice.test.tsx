@@ -17,14 +17,12 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const fetchMock = jest.fn();
-const onCancelled = jest.fn();
-const onKeep = jest.fn();
 const scheduledAt = '2026-12-25T03:00:00Z';
 
 const renderNotice = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } })}>
-      <PendingDeletionNotice scheduledAt={scheduledAt} onCancelled={onCancelled} onKeep={onKeep} />
+      <PendingDeletionNotice scheduledAt={scheduledAt} />
     </QueryClientProvider>,
   );
 
@@ -45,7 +43,7 @@ describe('PendingDeletionNotice', () => {
     expect(screen.getByText('選擇維持刪除，帳號會在 2026 年 12 月 25 日 永久刪除，無法復原。')).toBeTruthy();
   });
 
-  it('cancels the deletion with the cancel token and calls onCancelled', async () => {
+  it('cancels the deletion with the cancel token and signs in', async () => {
     fetchMock.mockResolvedValue(
       json(200, { token: 'tok-2', user: { id: '1', email: 'amy@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: false } }),
     );
@@ -53,13 +51,12 @@ describe('PendingDeletionNotice', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: '取消刪除並登入' }));
 
-    await waitFor(() => expect(onCancelled).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', token: 'tok-2' }));
+    await waitFor(() => expect(usePendingDeletion.getState().pending).toBeNull());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ cancelToken: 'cancel-1' });
-    expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', token: 'tok-2' });
-    expect(onKeep).not.toHaveBeenCalled();
   });
 
-  it('asks to sign in again on an invalid cancel token, then calls onKeep', async () => {
+  it('asks to sign in again on an invalid cancel token, then forgets it', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     fetchMock.mockResolvedValue(json(401, { code: 'INVALID_CANCEL_TOKEN', title: 'x', status: 401 }));
     await renderNotice();
@@ -67,11 +64,10 @@ describe('PendingDeletionNotice', () => {
     await fireEvent.press(screen.getByRole('button', { name: '取消刪除並登入' }));
 
     await waitFor(() => expect(alert).toHaveBeenCalledWith('請重新登入', undefined, expect.any(Array)));
-    expect(onKeep).not.toHaveBeenCalled(); // 使用者看到訊息、按下確認後才離開
+    expect(usePendingDeletion.getState().pending).not.toBeNull(); // 使用者看到訊息、按下確認後才離開
     await act(async () => alert.mock.calls[0][2]?.[0].onPress?.());
-    expect(onKeep).toHaveBeenCalledTimes(1);
     expect(usePendingDeletion.getState().pending).toBeNull();
-    expect(onCancelled).not.toHaveBeenCalled();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', token: null });
     alert.mockRestore();
   });
 
@@ -82,16 +78,14 @@ describe('PendingDeletionNotice', () => {
     await fireEvent.press(screen.getByRole('button', { name: '取消刪除並登入' }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('無法連線，請檢查網路'));
-    expect(onKeep).not.toHaveBeenCalled();
     expect(usePendingDeletion.getState().pending).not.toBeNull();
   });
 
-  it('keeps the deletion: calls onKeep and forgets the cancel token', async () => {
+  it('keeps the deletion: forgets the cancel token', async () => {
     await renderNotice();
 
     await fireEvent.press(screen.getByRole('button', { name: '維持刪除' }));
 
-    expect(onKeep).toHaveBeenCalledTimes(1);
     expect(usePendingDeletion.getState().pending).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
