@@ -327,8 +327,8 @@ func TestPurgeStopsWhenContextIsCancelled(t *testing.T) {
 	setLog(t, out)
 
 	res, err := f.account.Purge(ctx, time.Now())
-	if res.Purged != 0 || !errors.Is(err, context.Canceled) {
-		t.Fatalf("Purge() = %+v, %v; want 0 and context.Canceled", res, err)
+	if res != (PurgeResult{Failed: 1}) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Purge() = %+v, %v; want 0 purged, 1 failed and context.Canceled", res, err)
 	}
 	if got := strings.Count(out.String(), "level=ERROR"); got != 1 {
 		t.Errorf("logged errors = %d, want 1", got)

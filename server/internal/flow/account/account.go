@@ -77,6 +77,7 @@ type PurgeResult struct {
 	// Purged 是刪除的帳號數，包含刪除後撤銷 session 失敗的帳號。
 	Purged int
 	// Failed 是到期但沒有刪成的帳號數。
+	// 只算有嘗試刪除但失敗的帳號；ctx 結束或取清單失敗而沒處理到的帳號不算。
 	Failed int
 }
 

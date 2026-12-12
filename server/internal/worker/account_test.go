@@ -92,6 +92,14 @@ func TestAccountPurgeLogsTheRun(t *testing.T) {
 		t.Fatalf("Work() error = %v", err)
 	}
 	assertContains(t, out.String(), `level=INFO msg="account purge finished" purged=1 failed=0 duration=`)
+	assertNoEmail(t, out.String())
+}
+
+func assertNoEmail(t *testing.T, output string) {
+	t.Helper()
+	if strings.Contains(output, "@example.com") {
+		t.Errorf("log = %q, want no email", output)
+	}
 }
 
 // 有帳號刪除失敗時用 Warn，失敗數和刪除數分開計。
@@ -119,6 +127,7 @@ func TestAccountPurgeLogsFailures(t *testing.T) {
 		t.Fatal("Work() error = nil, want an error")
 	}
 	assertContains(t, out.String(), `level=WARN msg="account purge finished" purged=1 failed=1 duration=`)
+	assertNoEmail(t, out.String())
 }
 
 func TestAccountPurgeTimeout(t *testing.T) {
