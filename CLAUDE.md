@@ -60,7 +60,10 @@
   | `handler` | `domain/*`、`flow/*`、`platform/*`、`api/gen`、`apperr` | `worker` |
   | `worker` | `domain/*`、`flow/*`、`platform/*`、`apperr` | `handler`、`api/gen` |
   | `platform/*` | 其他 `platform/*` | `domain/*`、`flow/*`、`handler`、`api/gen`、`worker` |
+  | `apperr`、`textutil` | 標準庫和外部套件 | 任何 `internal/` 下的 package |
   | `cmd/*` | 任何 package | — |
+
+  `apperr`、`textutil` 任何 package 都可以 import（上表各列省略不寫 `textutil`）。
 
   各領域可以 import 的領域（依依賴方向圖，直接或間接到達的都算）：
 
@@ -82,6 +85,7 @@
 - **跨領域流程 package**：放在 `server/internal/flow/<流程>/`，依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。
 - **刪除中帳號的隱藏**：顯示使用者內容的領域，在自己的表上存隱藏狀態（例如 `designers.hidden_at`），並提供 `HideUser(ctx, userID)`、`UnhideUser(ctx, userID)`。`account` 把它們放進傳給 `auth` 的函式，在 `auth` 開的同一個交易裡設定，和帳號狀態一起提交。查詢只看自己的欄位，不 JOIN `users`，也不先向 `auth` 取清單。
 - **`platform/`**（`db`、`redis`、`cloudflare`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
+- **和領域無關的工具**：其他領域也可能用到的工具，一開始就放在 `internal/` 下依內容命名的共用 package（例如 `textutil`：移除零寬字元、檢查控制字元的 `Normalize`），不放在領域 package 裡；不建立 `util`、`common` 這類說不出內容的 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作；第一次需要在交易裡排工作時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。

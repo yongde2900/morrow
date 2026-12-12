@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 驗證規則逐字照設計文件「驗證」：LINE ID `^@?[a-z0-9._-]{4,20}$`（先 trim、轉小寫）；電話移除空白和 `-` 後 `^\+?[0-9]{8,15}$`；預約連結 `https://`、有主機、≤ 500 字元；服務名稱 1–40 字；時間 5–600 或不填；價格 0–1,000,000；每人最多 30 個服務。
-- 文字正規化：移除 U+200B–U+200D、U+2060、U+FEFF，trim，含其他 Unicode Cc 為格式錯誤，長度以 rune 計。用在服務名稱、申請的姓名和店家名稱。
+- 文字正規化：移除 U+200B–U+200D、U+2060、U+FEFF，trim，含其他 Unicode Cc 為格式錯誤，長度以 rune 計。用在服務名稱、聯繫方式四個欄位、申請的姓名和店家名稱。實作在 `server/internal/textutil`（`Normalize(s string) (string, bool)`），不在 designer 領域。
 - 錯誤碼與狀態：`INVALID_LINE_ID`、`INVALID_INSTAGRAM`、`INVALID_PHONE`、`INVALID_BOOKING_URL`、`INVALID_SERVICE_NAME`、`INVALID_SERVICE_DURATION`、`INVALID_SERVICE_PRICE`、`INVALID_SERVICE_ORDER`（422）；`TOO_MANY_SERVICES`（409）；`NOT_DESIGNER`（403）；`SERVICE_NOT_FOUND`、`DESIGNER_NOT_FOUND`（404）。
 - 規格只新增，向下相容；所有新 API 都要登入。
 - 分層以 `CLAUDE.md` 為準；`designer_services.designer_id` FK `ON DELETE CASCADE`，索引 `(designer_id, position)`。
