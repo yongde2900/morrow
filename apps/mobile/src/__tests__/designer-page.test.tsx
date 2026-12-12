@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import ContactPage from '@/app/designer/contact';
 import DesignerPage from '@/app/designers/[id]';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn() };
@@ -22,10 +23,10 @@ const respond = (designer: () => Response, meId = 'u1') => {
   ) as unknown as typeof fetch;
 };
 
-const renderPage = () =>
+const renderPage = (page = <DesignerPage />) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retryDelay: 0 } } })}>
-      <DesignerPage />
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retryDelay: 0 }, mutations: { gcTime: Infinity } } })}>
+      {page}
     </QueryClientProvider>,
   );
 
@@ -75,5 +76,24 @@ describe('DesignerPage', () => {
 
     expect(screen.queryByRole('button', { name: '編輯' })).toBeNull();
     expect(screen.queryByRole('button', { name: '管理服務項目' })).toBeNull();
+  });
+});
+
+describe('ContactPage', () => {
+  it('prefills the current values and goes back after saving', async () => {
+    respond(() => json(200, { ...profile, lineId: 'amber.mori' }));
+    await renderPage(<ContactPage />);
+
+    expect((await screen.findByLabelText('LINE ID')).props.value).toBe('amber.mori');
+    await fireEvent.press(screen.getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+  });
+
+  it('says so when loading fails', async () => {
+    respond(() => json(500, { code: 'INTERNAL', title: 'x' }));
+    await renderPage(<ContactPage />);
+
+    expect(await screen.findByText('無法載入聯繫方式，請返回後再試一次')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '返回' })).toBeTruthy();
   });
 });

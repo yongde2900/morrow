@@ -7,6 +7,9 @@ const messages: Record<string, string> = {
   INVALID_SHOP_NAME: fieldMessages.shopName,
   INVALID_INSTAGRAM: fieldMessages.instagram,
   INVALID_SKILLS: fieldMessages.skills,
+  INVALID_LINE_ID: fieldMessages.lineId,
+  INVALID_PHONE: fieldMessages.phone,
+  INVALID_BOOKING_URL: fieldMessages.bookingUrl,
   APPLICATION_PENDING: '你已經有一筆申請在審核中',
   ALREADY_DESIGNER: '你已經是設計師了',
 };
