@@ -100,6 +100,21 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide
 	return s.newAuthResult(ctx, u)
 }
 
+// LockDeletionState 鎖住使用者那一列直到目前的交易結束，回傳帳號是不是刪除中。
+// 給其他領域在寫入前確認帳號狀態用。必須在 RunInTx 裡呼叫，否則鎖在查詢完就釋放。
+// 鎖的順序和刪除流程一致：要先呼叫它，才能取得呼叫方自己的鎖。
+// 使用者不存在時回傳 ErrUnauthenticated。
+func (s *Service) LockDeletionState(ctx context.Context, userID uuid.UUID) (pendingDeletion bool, err error) {
+	u, err := s.store.lockUserByID(ctx, userID)
+	if errors.Is(err, errUserNotFound) {
+		return false, ErrUnauthenticated
+	}
+	if err != nil {
+		return false, err
+	}
+	return u.DeletionScheduledAt != nil, nil
+}
+
 // UsersDueForDeletion 回傳預定刪除時間不晚於 now 的使用者 id，依 id 排序，最多 limit 筆。
 // 只回傳大於 after 的 id：第一批傳 uuid.Nil，之後傳上一批的最後一個。limit 需要大於 0。
 func (s *Service) UsersDueForDeletion(ctx context.Context, now time.Time, after uuid.UUID, limit int) ([]uuid.UUID, error) {

@@ -142,7 +142,8 @@ func TestAccessLogRecordsAbortedRequest(t *testing.T) {
 // 被請求驗證擋下的請求也要記到。
 func TestRouterLogsRejectedRequests(t *testing.T) {
 	d := dbtest.New(t)
-	authSvc, designerSvc := auth.NewService(d, redistest.New(t)), designer.NewService(d)
+	authSvc := auth.NewService(d, redistest.New(t))
+	designerSvc := designer.NewService(d, authSvc)
 	router, err := NewRouter(Config{}, authSvc, designerSvc, account.NewService(authSvc, designerSvc, 0))
 	if err != nil {
 		t.Fatal(err)

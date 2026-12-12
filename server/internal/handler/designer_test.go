@@ -225,6 +225,12 @@ func TestDesignerProfileNotFound(t *testing.T) {
 	}
 	got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
 	wantProblem(t, got, http.StatusNotFound, "DESIGNER_NOT_FOUND")
+	if err := designerSvc.UnhideUser(context.Background(), uuid.MustParse(userID)); err != nil {
+		t.Fatal(err)
+	}
+	if got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, ""); got.status != http.StatusOK {
+		t.Fatalf("profile after unhide: %d %v", got.status, got.body)
+	}
 }
 
 func TestDesignerServicesRequireLogin(t *testing.T) {
@@ -278,6 +284,26 @@ func TestDesignerServicesFlow(t *testing.T) {
 	}
 }
 
+func TestDesignerProfileOmitsNullDuration(t *testing.T) {
+	srv, designerSvc := newServer(t)
+	authorization, userID := registerDesigner(t, srv, designerSvc)
+	created := call(t, srv, http.MethodPost, "/v1/me/designer/services", authorization, `{"name":"染髮","price":2000,"priceIsStarting":false}`)
+	if created.status != http.StatusCreated {
+		t.Fatalf("create: %d %v", created.status, created.body)
+	}
+
+	profile := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
+
+	services, _ := profile.body["services"].([]any)
+	if len(services) != 1 {
+		t.Fatalf("profile: %d %v, want one service", profile.status, profile.body)
+	}
+	service, _ := services[0].(map[string]any)
+	if _, ok := service["durationMinutes"]; ok || service["name"] != "染髮" {
+		t.Fatalf("service = %v, want 染髮 without durationMinutes", service)
+	}
+}
+
 func TestDesignerServicesErrors(t *testing.T) {
 	srv, designerSvc := newServer(t)
 	authorization, _ := registerDesigner(t, srv, designerSvc)
@@ -303,5 +329,12 @@ func TestDesignerServicesErrors(t *testing.T) {
 
 	other := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"bob@example.com","password":"correct-horse"}`)
 	token, _ := other.body["token"].(string)
-	wantProblem(t, call(t, srv, http.MethodPost, path, "Bearer "+token, body), http.StatusForbidden, "NOT_DESIGNER")
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodPost, path, body},
+		{http.MethodPut, path + "/" + uuid.NewString(), body},
+		{http.MethodDelete, path + "/" + uuid.NewString(), ""},
+		{http.MethodPut, path + "/order", `{"serviceIds":[]}`},
+	} {
+		wantProblem(t, call(t, srv, c.method, c.path, "Bearer "+token, c.body), http.StatusForbidden, "NOT_DESIGNER")
+	}
 }

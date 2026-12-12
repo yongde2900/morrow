@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 )
@@ -18,10 +19,11 @@ import (
 func newTestService(t *testing.T) (*Service, *db.DB) {
 	t.Helper()
 	d := dbtest.New(t)
-	return NewService(d), d
+	// 這個領域只用到 auth 鎖使用者列，不需要 Redis。
+	return NewService(d, auth.NewService(d, nil)), d
 }
 
-// createUser 直接用 SQL 建使用者：designer 不能 import auth。
+// createUser 直接用 SQL 建使用者，省去註冊時雜湊密碼的時間。
 func createUser(t *testing.T, d *db.DB) uuid.UUID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
@@ -277,6 +279,15 @@ func TestApplyRemovesZeroWidthCharacters(t *testing.T) {
 	if got.ShopName != "店名" {
 		t.Fatalf("ShopName = %q, want %q", got.ShopName, "店名")
 	}
+	var stored string
+	err = d.Bun().QueryRowContext(context.Background(),
+		"SELECT shop_name FROM designer_applications WHERE id = ?", got.ID).Scan(&stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored != "店名" {
+		t.Fatalf("stored shop_name = %q, want %q", stored, "店名")
+	}
 }
 
 // hidden 回傳使用者的 designers 列有沒有 hidden_at。
@@ -371,6 +382,8 @@ func TestUpdateContactValidatesAndNormalizes(t *testing.T) {
 		{"phone only separators", ContactInput{Phone: "- -"}, none, ErrInvalidPhone},
 		{"booking url", ContactInput{BookingURL: " https://example.com/book "}, booking("https://example.com/book"), nil},
 		{"booking url http", ContactInput{BookingURL: "http://x.com"}, none, ErrInvalidBookingURL},
+		{"booking url userinfo host", ContactInput{BookingURL: "https://line.me@evil.example/"}, none, ErrInvalidBookingURL},
+		{"booking url user and password", ContactInput{BookingURL: "https://user:pass@example.com/"}, none, ErrInvalidBookingURL},
 		{"booking url without host", ContactInput{BookingURL: "https://"}, none, ErrInvalidBookingURL},
 		{"booking url port only", ContactInput{BookingURL: "https://:443/book"}, none, ErrInvalidBookingURL},
 		{"booking url unparsable", ContactInput{BookingURL: "https://exa mple.com"}, none, ErrInvalidBookingURL},

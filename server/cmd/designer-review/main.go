@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
@@ -48,7 +49,8 @@ func connectAndRun(ctx context.Context, args []string) error {
 	}
 	defer d.Close()
 
-	return run(ctx, args, designer.NewService(d), os.Stdout)
+	// 審核只用到 auth 鎖使用者列，不碰 Redis，所以不需要 Redis 連線。
+	return run(ctx, args, designer.NewService(d, auth.NewService(d, nil)), os.Stdout)
 }
 
 // run 解析指令並呼叫 svc，結果寫到 out。

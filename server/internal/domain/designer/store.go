@@ -156,11 +156,12 @@ func (s *store) deleteServiceItem(ctx context.Context, designerID, itemID uuid.U
 	return nil
 }
 
-func (s *store) setServiceItemPosition(ctx context.Context, itemID uuid.UUID, position int, now time.Time) error {
+func (s *store) setServiceItemPosition(ctx context.Context, designerID, itemID uuid.UUID, position int, now time.Time) error {
 	_, err := s.db.Conn(ctx).NewUpdate().Model((*ServiceItem)(nil)).
 		Set("position = ?", position).
 		Set("updated_at = ?", now).
 		Where("id = ?", itemID).
+		Where("designer_id = ?", designerID).
 		Exec(ctx)
 	return err
 }

@@ -105,11 +105,11 @@ func normalizeContact(in ContactInput) (*Designer, error) {
 	return d, nil
 }
 
-// validBookingURL 檢查是 https:// 開頭、有主機名稱、不超過長度上限的網址。
+// validBookingURL 檢查是 https:// 開頭、有主機名稱、不帶帳號密碼、不超過長度上限的網址。
 func validBookingURL(s string) bool {
 	if !strings.HasPrefix(s, "https://") || utf8.RuneCountInString(s) > maxBookingURLLength {
 		return false
 	}
 	u, err := url.Parse(s)
-	return err == nil && u.Hostname() != ""
+	return err == nil && u.User == nil && u.Hostname() != ""
 }

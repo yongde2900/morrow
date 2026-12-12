@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/textutil"
 )
@@ -28,12 +29,13 @@ var instagramPattern = regexp.MustCompile(`^[a-z0-9._]{1,30}$`)
 // Service 是 designer 領域對外的入口。
 type Service struct {
 	db    *db.DB
+	auth  *auth.Service
 	store *store
 }
 
 // NewService 建立 designer.Service。
-func NewService(d *db.DB) *Service {
-	return &Service{db: d, store: &store{db: d}}
+func NewService(d *db.DB, authSvc *auth.Service) *Service {
+	return &Service{db: d, auth: authSvc, store: &store{db: d}}
 }
 
 // Apply 送出一筆設計師申請。
@@ -92,12 +94,17 @@ func (s *Service) ListPending(ctx context.Context) ([]Application, error) {
 	return s.store.pendingApplications(ctx)
 }
 
-// Approve 核准申請並建立設計師身分。
+// Approve 核准申請並建立設計師身分。帳號刪除中時建立的是隱藏的設計師，取消刪除後才出現。
 // 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
 func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Application, error) {
 	var a *Application
 	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
 		found, err := s.store.findApplication(ctx, applicationID)
+		if err != nil {
+			return err
+		}
+		// 和帳號刪除、取消刪除依序執行；要在 lockUser 之前，鎖的順序才和刪除流程一致。
+		pendingDeletion, err := s.auth.LockDeletionState(ctx, found.UserID)
 		if err != nil {
 			return err
 		}
@@ -110,7 +117,12 @@ func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Applic
 		if err != nil {
 			return err
 		}
+		var hiddenAt *time.Time
+		if pendingDeletion {
+			hiddenAt = &now
+		}
 		return s.store.insertDesigner(ctx, &Designer{
+			HiddenAt:      hiddenAt,
 			UserID:        a.UserID,
 			ApplicationID: a.ID,
 			DisplayName:   a.DisplayName,
@@ -163,6 +175,7 @@ func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
 }
 
 // HideUser 在帳號刪除中隱藏使用者的設計師資料；不是設計師時什麼都不做。
+// 必須在 auth 鎖住使用者列的交易裡呼叫，才不會和 Approve 交錯而漏掉剛建立的設計師。
 func (s *Service) HideUser(ctx context.Context, userID uuid.UUID) error {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	return s.store.setHiddenAt(ctx, userID, &now)

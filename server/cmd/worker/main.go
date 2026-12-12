@@ -59,7 +59,8 @@ func run(ctx context.Context) error {
 	}
 	defer rdb.Close()
 
-	authSvc, designerSvc := auth.NewService(database, rdb), designer.NewService(database)
+	authSvc := auth.NewService(database, rdb)
+	designerSvc := designer.NewService(database, authSvc)
 	workers := upstream.NewWorkers()
 	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, purgePause)))
 	client, err := river.NewClient(database, workers, worker.PeriodicJobs())

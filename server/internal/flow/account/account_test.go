@@ -37,7 +37,8 @@ type fixture struct {
 func newFixture(t *testing.T, client *redis.Client) fixture {
 	t.Helper()
 	d := dbtest.New(t)
-	a, ds := auth.NewService(d, client), designer.NewService(d)
+	a := auth.NewService(d, client)
+	ds := designer.NewService(d, a)
 	return fixture{db: d, auth: a, designer: ds, account: NewService(a, ds, 0)}
 }
 
@@ -487,6 +488,37 @@ func TestDeletionHidesDesignerAndCancellingUnhides(t *testing.T) {
 	}
 	if n := f.count(t, hiddenRows, reg.User.ID); n != 0 {
 		t.Fatalf("hidden designers after CancelDeletion = %d, want 0", n)
+	}
+}
+
+// 申請中就申請刪除、之後才核准：設計師頁要隱藏，取消刪除後才出現。
+func TestApprovingDuringDeletionHidesDesignerUntilCancelled(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+	reg := f.register(t, testEmail)
+	a, err := f.designer.Apply(ctx, reg.User.ID, designer.ApplicationInput{
+		DisplayName: "Amy", ShopName: "Amy Hair", Instagram: "amy.hair", Skills: designer.AllSkills[:1],
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.account.RequestDeletion(auth.WithSession(ctx, reg.User.ID, reg.Token), testPassword); err != nil {
+		t.Fatalf("RequestDeletion() error = %v", err)
+	}
+
+	if _, err := f.designer.Approve(ctx, a.ID); err != nil {
+		t.Fatalf("Approve() error = %v", err)
+	}
+	if _, err := f.designer.Profile(ctx, reg.User.ID); !errors.Is(err, designer.ErrDesignerNotFound) {
+		t.Fatalf("Profile() during deletion error = %v, want ErrDesignerNotFound", err)
+	}
+
+	_, err = f.auth.Login(ctx, testEmail, testPassword)
+	if _, err := f.account.CancelDeletion(ctx, cancelTokenFrom(t, err)); err != nil {
+		t.Fatalf("CancelDeletion() error = %v", err)
+	}
+	if _, err := f.designer.Profile(ctx, reg.User.ID); err != nil {
+		t.Fatalf("Profile() after cancelling error = %v", err)
 	}
 }
 

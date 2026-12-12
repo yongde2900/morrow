@@ -15,12 +15,13 @@ func TestNormalize(t *testing.T) {
 		{"space inside zero width", "\u200b 剪髮 \u200b", "剪髮", true},
 		{"zero width inside", "剪\u200c髮", "剪髮", true},
 		{"newline inside", "剪\n髮", "", false},
+		{"trailing newline", "剪髮\n", "剪髮", true},
 		{"nul", "剪髮\x00", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, ok := Normalize(tt.in)
-			if ok != tt.ok || (ok && got != tt.want) {
+			if ok != tt.ok || got != tt.want {
 				t.Fatalf("Normalize(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
 			}
 		})
