@@ -1,0 +1,42 @@
+# auth 的 Redis 存取層與測試 log 擷取
+
+> 日期：2026-12-12
+> 狀態：設計確定
+
+行為不變的整理，只改 server 端。兩件事都是刪除帳號（PR #9）審查和討論後留下的。
+
+## 1. Redis 只放可以遺失的資料，存取集中到 `cache`
+
+**為什麼**：auth 的 Redis 操作（指令、key 格式、期限）散在 `service.go`、`service_session.go`、`service_deletion.go`，讀業務流程時要同時看懂儲存細節。`store.go` 只放 bun 查詢，Redis 沒有對應的地方。
+
+**規則（使用者決定）**：放在 Redis 的資料遺失了也能接受；遺失時要往安全的方向失敗（例如登出、要求重試），不能造成資料錯誤或權限錯誤。必須保留的資料放 Postgres。因此 Redis 的存取層叫 `cache`，部署不開持久化。
+
+auth 目前的三種資料都符合：session 遺失 → 登出；取消憑證遺失 → 重新登入取得新的；登入失敗計數遺失 → 次數歸零（15 分鐘的時間窗本來就會歸零）。
+
+**做法**
+
+- `server/internal/domain/auth/cache.go`：`type cache struct { redis *redis.Client }`，只給同 package 使用。key 格式（`login_fail:`、`user_sessions:`、`deletion_cancel:`）和期限（session 30 天、取消憑證 10 分鐘、失敗計數 15 分鐘）都搬進來。
+- 方法（名稱表達業務意義，不露出 Redis 指令）：
+  - `recordLoginFailure(ctx, email string) (int64, error)`、`clearLoginFailures(ctx, email string) error`
+  - `saveSession(ctx, userID uuid.UUID, field, createdAt string) error`、`touchSession(ctx, userID uuid.UUID, field string) (bool, error)`、`deleteSession(ctx, userID uuid.UUID, field string) error`、`deleteAllSessions(ctx, userID uuid.UUID) error`
+  - `saveCancelToken(ctx, hash string, userID uuid.UUID) error`、`takeCancelToken(ctx, hash string) (uuid.UUID, bool, error)`（不存在回 `false`）
+- 雜湊（`sha256` 成 hex）留在 service：service 拆 token、算雜湊，再交給 `cache`，「Redis 只存雜湊」這條規則留在 service 裡看得到。
+- `Service` 不再直接持有 `*redis.Client`，改持有 `*cache`；`NewService` 簽名不變。
+- 登入失敗計數的上限判斷（`maxLoginFailures`）留在 service，那是業務規則。Login 和申請刪除仍各自寫自己的順序（使用者決定：兩處重複先不抽）。
+
+**文件**
+
+- `CLAUDE.md`「後端分層」的領域 package：檔案加上 `cache.go`（Redis 操作，只給同 package 使用），並寫上上面的規則。
+- `docs/tech-stack.md` 第 4 節：Redis 的資料可能遺失，不開持久化。
+- `docs/tech-stack.md` 錯誤格式那一行：`type` 固定 `about:blank`，錯誤種類看 `code`，`title` 是給人看的中文說明（使用者決定：維持 `about:blank`，等開放第三方 API 再考慮每個 `code` 一個 `type` URI）。
+
+## 2. 測試的 log 擷取：`platform/logtest`
+
+**為什麼**：測試要檢查寫出的 log 時，要把 `slog.Default()` 換成寫進 buffer 的版本並在測完還原；`slog.SetDefault` 也會改掉 `log` package 的輸出，所以 `log` 的 writer 和 flags 也要還原。這段程式已經有四份（`handler/validate_test.go`、`platform/river/river_test.go`、`worker/account_test.go`、`flow/account/account_test.go` 的 `setLog`），超過使用者定的「第三次再抽」。
+
+**做法**：`server/internal/platform/logtest/logtest.go`，`func Capture(t *testing.T) *bytes.Buffer`，註解寫明會改動全域 logger、不能和 `t.Parallel()` 併用。四處都改用它。
+
+## 不做的事
+
+- 不把 `*slog.Logger` 改成建構式注入（要改所有 service、River、middleware，現在不值得）。
+- 不改任何 API、資料表或 Redis 的 key 格式；既有的 session 不受影響。
