@@ -239,12 +239,107 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /v1/me/designer/services:
+    post:
+      operationId: createMyDesignerService
+      tags: [designer]
+      summary: 新增服務項目
+      description: 加在清單最後；每位設計師最多 30 個。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignerServiceInput"
+      responses:
+        "201":
+          description: 新增的服務
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignerService"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/designer/services/order:
+    put:
+      operationId: reorderMyDesignerServices
+      tags: [designer]
+      summary: 排序服務項目
+      description: serviceIds 必須剛好是自己全部服務的 id，不多不少、不重複。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceOrder"
+      responses:
+        "200":
+          description: 排序後的服務
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignerServiceList"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/designer/services/{serviceId}:
+    put:
+      operationId: updateMyDesignerService
+      tags: [designer]
+      summary: 修改服務項目
+      description: 整筆取代；沒送 durationMinutes 代表清除。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignerServiceInput"
+      responses:
+        "200":
+          description: 修改後的服務
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignerService"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteMyDesignerService
+      tags: [designer]
+      summary: 刪除服務項目
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      responses:
+        "204":
+          description: 已刪除
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       description: 登入或註冊時取得的 token
+
+  parameters:
+    ServiceId:
+      name: serviceId
+      in: path
+      required: true
+      schema:
+        type: string
 
   responses:
     Problem:
@@ -429,6 +524,45 @@ components:
         priceIsStarting:
           type: boolean
           description: true 時價格顯示「起」
+
+    DesignerServiceInput:
+      type: object
+      required: [name, price, priceIsStarting]
+      properties:
+        name:
+          type: string
+          description: 服務名稱，1–40 個字
+          example: 剪髮
+        durationMinutes:
+          type: integer
+          description: 服務時間（分鐘），5–600；可以不填
+          example: 60
+        price:
+          type: integer
+          description: 新台幣整數，0–1,000,000
+          example: 800
+        priceIsStarting:
+          type: boolean
+          description: true 時價格顯示「起」
+
+    DesignerServiceList:
+      type: object
+      required: [services]
+      properties:
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignerService"
+
+    ServiceOrder:
+      type: object
+      required: [serviceIds]
+      properties:
+        serviceIds:
+          type: array
+          description: 依新順序排列的服務 id
+          items:
+            type: string
 
     DesignerContact:
       type: object

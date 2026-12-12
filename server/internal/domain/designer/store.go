@@ -117,6 +117,54 @@ func (s *store) serviceItems(ctx context.Context, designerID uuid.UUID) ([]Servi
 	return items, err
 }
 
+func (s *store) insertServiceItem(ctx context.Context, item *ServiceItem) error {
+	_, err := s.db.Conn(ctx).NewInsert().Model(item).Exec(ctx)
+	return err
+}
+
+// updateServiceItem 用 item 的內容欄位和 updated_at 更新 item.DesignerID 的 item.ID，並讀回整列；
+// 沒有這個服務時回傳 ErrServiceNotFound。
+func (s *store) updateServiceItem(ctx context.Context, item *ServiceItem) error {
+	err := s.db.Conn(ctx).NewUpdate().Model(item).
+		Column("name", "duration_minutes", "price", "price_is_starting", "updated_at").
+		WherePK().
+		Where("designer_id = ?", item.DesignerID).
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrServiceNotFound
+	}
+	return err
+}
+
+// deleteServiceItem 刪除設計師的一個服務；沒有這個服務時回傳 ErrServiceNotFound。
+func (s *store) deleteServiceItem(ctx context.Context, designerID, itemID uuid.UUID) error {
+	res, err := s.db.Conn(ctx).NewDelete().Model((*ServiceItem)(nil)).
+		Where("id = ?", itemID).
+		Where("designer_id = ?", designerID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrServiceNotFound
+	}
+	return nil
+}
+
+func (s *store) setServiceItemPosition(ctx context.Context, itemID uuid.UUID, position int, now time.Time) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*ServiceItem)(nil)).
+		Set("position = ?", position).
+		Set("updated_at = ?", now).
+		Where("id = ?", itemID).
+		Exec(ctx)
+	return err
+}
+
 // updateContact 用 d 的聯繫方式欄位和 updated_at 更新 d.UserID 那一列，並讀回整列；
 // 不是設計師時回傳 ErrNotDesigner。
 func (s *store) updateContact(ctx context.Context, d *Designer) error {

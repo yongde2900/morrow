@@ -226,3 +226,82 @@ func TestDesignerProfileNotFound(t *testing.T) {
 	got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
 	wantProblem(t, got, http.StatusNotFound, "DESIGNER_NOT_FOUND")
 }
+
+func TestDesignerServicesRequireLogin(t *testing.T) {
+	srv, _ := newServer(t)
+	path := "/v1/me/designer/services"
+	body := `{"name":"剪髮","price":800,"priceIsStarting":false}`
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodPost, path, body},
+		{http.MethodPut, path + "/" + uuid.NewString(), body},
+		{http.MethodDelete, path + "/" + uuid.NewString(), ""},
+		{http.MethodPut, path + "/order", `{"serviceIds":[]}`},
+	} {
+		wantProblem(t, call(t, srv, c.method, c.path, "", c.body), http.StatusUnauthorized, "UNAUTHENTICATED")
+	}
+}
+
+func TestDesignerServicesFlow(t *testing.T) {
+	srv, designerSvc := newServer(t)
+	authorization, userID := registerDesigner(t, srv, designerSvc)
+	path := "/v1/me/designer/services"
+
+	first := call(t, srv, http.MethodPost, path, authorization, `{"name":"剪髮","durationMinutes":60,"price":800,"priceIsStarting":true}`)
+	firstID, _ := first.body["id"].(string)
+	want := map[string]any{"id": firstID, "name": "剪髮", "durationMinutes": float64(60), "price": float64(800), "priceIsStarting": true}
+	if first.status != http.StatusCreated || firstID == "" || !reflect.DeepEqual(first.body, want) {
+		t.Fatalf("create: %d %v, want %v", first.status, first.body, want)
+	}
+	second := call(t, srv, http.MethodPost, path, authorization, `{"name":"染髮","price":2000,"priceIsStarting":false}`)
+	secondID, _ := second.body["id"].(string)
+
+	updated := call(t, srv, http.MethodPut, path+"/"+firstID, authorization, `{"name":"洗剪","price":900,"priceIsStarting":false}`)
+	want = map[string]any{"id": firstID, "name": "洗剪", "price": float64(900), "priceIsStarting": false}
+	if updated.status != http.StatusOK || !reflect.DeepEqual(updated.body, want) {
+		t.Fatalf("update: %d %v, want %v", updated.status, updated.body, want)
+	}
+
+	// "order" 不能被當成 serviceId。
+	ordered := call(t, srv, http.MethodPut, path+"/order", authorization, `{"serviceIds":["`+secondID+`","`+firstID+`"]}`)
+	wantList := map[string]any{"services": []any{second.body, updated.body}}
+	if ordered.status != http.StatusOK || !reflect.DeepEqual(ordered.body, wantList) {
+		t.Fatalf("reorder: %d %v, want %v", ordered.status, ordered.body, wantList)
+	}
+
+	deleted := call(t, srv, http.MethodDelete, path+"/"+secondID, authorization, "")
+	if deleted.status != http.StatusNoContent || deleted.body != nil {
+		t.Fatalf("delete: %d %v", deleted.status, deleted.body)
+	}
+	profile := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
+	if !reflect.DeepEqual(profile.body["services"], []any{updated.body}) {
+		t.Fatalf("profile services = %v", profile.body["services"])
+	}
+}
+
+func TestDesignerServicesErrors(t *testing.T) {
+	srv, designerSvc := newServer(t)
+	authorization, _ := registerDesigner(t, srv, designerSvc)
+	path := "/v1/me/designer/services"
+	body := `{"name":"剪髮","price":800,"priceIsStarting":false}`
+
+	invalid := call(t, srv, http.MethodPost, path, authorization, `{"name":"","price":800,"priceIsStarting":false}`)
+	wantProblem(t, invalid, http.StatusUnprocessableEntity, "INVALID_SERVICE_NAME")
+	for _, order := range []string{`["not-a-uuid"]`, `["` + uuid.NewString() + `"]`} {
+		got := call(t, srv, http.MethodPut, path+"/order", authorization, `{"serviceIds":`+order+`}`)
+		wantProblem(t, got, http.StatusUnprocessableEntity, "INVALID_SERVICE_ORDER")
+	}
+	for _, id := range []string{uuid.NewString(), "not-a-uuid"} {
+		wantProblem(t, call(t, srv, http.MethodPut, path+"/"+id, authorization, body), http.StatusNotFound, "SERVICE_NOT_FOUND")
+		wantProblem(t, call(t, srv, http.MethodDelete, path+"/"+id, authorization, ""), http.StatusNotFound, "SERVICE_NOT_FOUND")
+	}
+	for range 30 {
+		if got := call(t, srv, http.MethodPost, path, authorization, body); got.status != http.StatusCreated {
+			t.Fatalf("create: %d %v", got.status, got.body)
+		}
+	}
+	wantProblem(t, call(t, srv, http.MethodPost, path, authorization, body), http.StatusConflict, "TOO_MANY_SERVICES")
+
+	other := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"bob@example.com","password":"correct-horse"}`)
+	token, _ := other.body["token"].(string)
+	wantProblem(t, call(t, srv, http.MethodPost, path, "Bearer "+token, body), http.StatusForbidden, "NOT_DESIGNER")
+}

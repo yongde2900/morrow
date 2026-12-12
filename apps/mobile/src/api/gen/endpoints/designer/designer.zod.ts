@@ -91,3 +91,72 @@ export const UpdateMyDesignerContactResponse = zod.object({
   "bookingUrl": zod.string().optional().describe('外部預約連結，`https://` 開頭，最多 500 個字')
 })
 
+/**
+ * 加在清單最後；每位設計師最多 30 個。
+ * @summary 新增服務項目
+ */
+export const CreateMyDesignerServiceBody = zod.object({
+  "name": zod.string().describe('服務名稱，1–40 個字'),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘），5–600；可以不填'),
+  "price": zod.int().describe('新台幣整數，0–1,000,000'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+export const CreateMyDesignerServiceResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+/**
+ * serviceIds 必須剛好是自己全部服務的 id，不多不少、不重複。
+ * @summary 排序服務項目
+ */
+export const ReorderMyDesignerServicesBody = zod.object({
+  "serviceIds": zod.array(zod.string()).describe('依新順序排列的服務 id')
+})
+
+export const ReorderMyDesignerServicesResponse = zod.object({
+  "services": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+}))
+})
+
+/**
+ * 整筆取代；沒送 durationMinutes 代表清除。
+ * @summary 修改服務項目
+ */
+export const UpdateMyDesignerServiceParams = zod.object({
+  "serviceId": zod.string()
+})
+
+export const UpdateMyDesignerServiceBody = zod.object({
+  "name": zod.string().describe('服務名稱，1–40 個字'),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘），5–600；可以不填'),
+  "price": zod.int().describe('新台幣整數，0–1,000,000'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+export const UpdateMyDesignerServiceResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現'),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」')
+})
+
+/**
+ * @summary 刪除服務項目
+ */
+export const DeleteMyDesignerServiceParams = zod.object({
+  "serviceId": zod.string()
+})
+
+export const DeleteMyDesignerServiceResponse = zod.void()
+

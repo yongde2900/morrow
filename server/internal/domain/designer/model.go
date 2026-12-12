@@ -28,6 +28,13 @@ var (
 	ErrInvalidBookingURL = apperr.New("INVALID_BOOKING_URL", http.StatusUnprocessableEntity, "請輸入 https:// 開頭的網址")
 	ErrNotDesigner       = apperr.New("NOT_DESIGNER", http.StatusForbidden, "你還不是設計師")
 	ErrDesignerNotFound  = apperr.New("DESIGNER_NOT_FOUND", http.StatusNotFound, "找不到這位設計師")
+
+	ErrInvalidServiceName     = apperr.New("INVALID_SERVICE_NAME", http.StatusUnprocessableEntity, "服務名稱需要 1 到 40 個字")
+	ErrInvalidServiceDuration = apperr.New("INVALID_SERVICE_DURATION", http.StatusUnprocessableEntity, "時間需要 5 到 600 分鐘")
+	ErrInvalidServicePrice    = apperr.New("INVALID_SERVICE_PRICE", http.StatusUnprocessableEntity, "價格需要 0 到 1,000,000")
+	ErrInvalidServiceOrder    = apperr.New("INVALID_SERVICE_ORDER", http.StatusUnprocessableEntity, "排序需要包含全部的服務項目")
+	ErrTooManyServices        = apperr.New("TOO_MANY_SERVICES", http.StatusConflict, "最多 30 個服務項目")
+	ErrServiceNotFound        = apperr.New("SERVICE_NOT_FOUND", http.StatusNotFound, "找不到這個服務項目")
 )
 
 // Skill 是設計師的擅長項目。
@@ -111,6 +118,14 @@ type ServiceItem struct {
 	Position        int       `bun:"position,notnull"`
 	CreatedAt       time.Time `bun:"created_at,notnull"`
 	UpdatedAt       time.Time `bun:"updated_at,notnull"`
+}
+
+// ServiceItemInput 是設計師填寫的服務項目。
+type ServiceItemInput struct {
+	Name            string
+	DurationMinutes *int
+	Price           int
+	PriceIsStarting bool
 }
 
 // Profile 是設計師頁的內容；Services 依設計師排定的順序。

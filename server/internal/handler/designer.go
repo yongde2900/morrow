@@ -84,6 +84,78 @@ func (h *Handler) UpdateMyDesignerContact(ctx context.Context, req gen.UpdateMyD
 	}, nil
 }
 
+func (h *Handler) CreateMyDesignerService(ctx context.Context, req gen.CreateMyDesignerServiceRequestObject) (gen.CreateMyDesignerServiceResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	item, err := h.designer.AddServiceItem(ctx, userID, toServiceItemInput(req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateMyDesignerService201JSONResponse(toDesignerService(*item)), nil
+}
+
+func (h *Handler) UpdateMyDesignerService(ctx context.Context, req gen.UpdateMyDesignerServiceRequestObject) (gen.UpdateMyDesignerServiceResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	itemID, err := uuid.Parse(req.ServiceId)
+	if err != nil {
+		return nil, designer.ErrServiceNotFound
+	}
+	item, err := h.designer.UpdateServiceItem(ctx, userID, itemID, toServiceItemInput(req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateMyDesignerService200JSONResponse(toDesignerService(*item)), nil
+}
+
+func (h *Handler) DeleteMyDesignerService(ctx context.Context, req gen.DeleteMyDesignerServiceRequestObject) (gen.DeleteMyDesignerServiceResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	itemID, err := uuid.Parse(req.ServiceId)
+	if err != nil {
+		return nil, designer.ErrServiceNotFound
+	}
+	if err := h.designer.DeleteServiceItem(ctx, userID, itemID); err != nil {
+		return nil, err
+	}
+	return gen.DeleteMyDesignerService204Response{}, nil
+}
+
+func (h *Handler) ReorderMyDesignerServices(ctx context.Context, req gen.ReorderMyDesignerServicesRequestObject) (gen.ReorderMyDesignerServicesResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	ids := make([]uuid.UUID, len(req.Body.ServiceIds))
+	for i, raw := range req.Body.ServiceIds {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, designer.ErrInvalidServiceOrder
+		}
+		ids[i] = id
+	}
+	items, err := h.designer.ReorderServiceItems(ctx, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ReorderMyDesignerServices200JSONResponse{Services: toDesignerServices(items)}, nil
+}
+
+func toServiceItemInput(body *gen.DesignerServiceInput) designer.ServiceItemInput {
+	return designer.ServiceItemInput{
+		Name:            body.Name,
+		DurationMinutes: body.DurationMinutes,
+		Price:           body.Price,
+		PriceIsStarting: body.PriceIsStarting,
+	}
+}
+
 // stringValue 回傳 s 指到的字串；沒送的欄位（nil）當成空字串。
 func stringValue(s *string) string {
 	if s == nil {
@@ -94,10 +166,6 @@ func stringValue(s *string) string {
 
 func toDesignerProfile(p *designer.Profile) gen.DesignerProfile {
 	d := p.Designer
-	services := make([]gen.DesignerService, len(p.Services))
-	for i, item := range p.Services {
-		services[i] = toDesignerService(item)
-	}
 	return gen.DesignerProfile{
 		UserId:      d.UserID.String(),
 		DisplayName: d.DisplayName,
@@ -106,8 +174,16 @@ func toDesignerProfile(p *designer.Profile) gen.DesignerProfile {
 		LineId:      d.LineID,
 		Phone:       d.Phone,
 		BookingUrl:  d.BookingURL,
-		Services:    services,
+		Services:    toDesignerServices(p.Services),
 	}
+}
+
+func toDesignerServices(items []designer.ServiceItem) []gen.DesignerService {
+	out := make([]gen.DesignerService, len(items))
+	for i, item := range items {
+		out[i] = toDesignerService(item)
+	}
+	return out
 }
 
 func toDesignerService(item designer.ServiceItem) gen.DesignerService {
