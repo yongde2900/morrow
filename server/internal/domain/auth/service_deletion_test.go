@@ -66,11 +66,23 @@ func setPending(t *testing.T, s *Service, id uuid.UUID, scheduled time.Time) {
 func cancelTokenFromLogin(t *testing.T, s *Service, email string) string {
 	t.Helper()
 	_, err := s.Login(context.Background(), email, testPassword)
-	var pending *PendingDeletionError
-	if !errors.As(err, &pending) {
-		t.Fatalf("Login() error = %v, want *PendingDeletionError", err)
+	_, token := pendingDeletion(t, err)
+	return token
+}
+
+// pendingDeletion 確認 err 是 ErrAccountPendingDeletion，回傳它帶的刪除時間和取消憑證。
+func pendingDeletion(t *testing.T, err error) (time.Time, string) {
+	t.Helper()
+	var appErr *apperr.Error
+	if !errors.Is(err, ErrAccountPendingDeletion) || !errors.As(err, &appErr) {
+		t.Fatalf("error = %v, want ErrAccountPendingDeletion", err)
 	}
-	return pending.CancelToken
+	scheduled, ok := appErr.Extensions["deletionScheduledAt"].(time.Time)
+	token, _ := appErr.Extensions["deletionCancelToken"].(string)
+	if !ok || scheduled.Location() != time.UTC || token == "" {
+		t.Fatalf("Extensions = %v, want a UTC deletionScheduledAt and a deletionCancelToken", appErr.Extensions)
+	}
+	return scheduled, token
 }
 
 // assertRowLocked 確認另一條連線拿不到這個使用者的列鎖。
@@ -261,15 +273,15 @@ func TestLoginToPendingDeletionAccount(t *testing.T) {
 	_, _ = s.Login(ctx, testEmail, "wrong-horse")
 
 	res, err := s.Login(ctx, testEmail, testPassword)
-	var pending *PendingDeletionError
-	if res != nil || !errors.As(err, &pending) {
-		t.Fatalf("Login() = %+v, %v; want *PendingDeletionError", res, err)
+	if res != nil {
+		t.Fatalf("Login() = %+v, %v; want no result", res, err)
 	}
-	if !pending.ScheduledAt.Equal(scheduled) || pending.CancelToken == "" {
-		t.Fatalf("pending = %+v, want ScheduledAt %v and a cancel token", pending, scheduled)
+	gotScheduled, token := pendingDeletion(t, err)
+	if !gotScheduled.Equal(scheduled) {
+		t.Fatalf("deletionScheduledAt = %v, want %v", gotScheduled, scheduled)
 	}
-	if !strings.HasPrefix(pending.Error(), CodeAccountPendingDeletion) || strings.Contains(pending.Error(), pending.CancelToken) {
-		t.Fatalf("Error() = %q, want code and no token", pending.Error())
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("Error() = %q, want no token", err.Error())
 	}
 	assertNoSessions(t, dump, reg.User.ID)
 	if _, err := s.redis.Get(ctx, loginFailKey(testEmail)); !errors.Is(err, redis.ErrNil) {

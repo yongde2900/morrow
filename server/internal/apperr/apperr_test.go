@@ -29,3 +29,32 @@ func TestErrorMessageIncludesCode(t *testing.T) {
 		t.Fatalf("Error() = %q, want %q", got, "X: 標題")
 	}
 }
+
+func TestWithExtensionsReturnsCopy(t *testing.T) {
+	base := apperr.New("PENDING", 403, "刪除中")
+
+	got := base.WithExtensions(map[string]any{"token": "abc"})
+
+	if got == base || base.Extensions != nil {
+		t.Fatalf("base = %+v, want unchanged", base)
+	}
+	if got.Code != "PENDING" || got.Status != 403 || got.Title != "刪除中" || got.Extensions["token"] != "abc" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestIsMatchesByCode(t *testing.T) {
+	base := apperr.New("PENDING", 403, "刪除中")
+	err := fmt.Errorf("login: %w", base.WithExtensions(map[string]any{"token": "abc"}))
+
+	if !errors.Is(err, base) {
+		t.Fatal("errors.Is(copy, base) = false, want true")
+	}
+	if errors.Is(err, apperr.New("OTHER", 403, "刪除中")) {
+		t.Fatal("errors.Is() with another code = true, want false")
+	}
+	var got *apperr.Error
+	if !errors.As(err, &got) || got.Extensions["token"] != "abc" {
+		t.Fatalf("errors.As() = %+v, want Extensions", got)
+	}
+}

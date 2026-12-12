@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/yongde2900/morrow/server/internal/apperr"
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
@@ -176,11 +177,8 @@ func TestPurgeKeepsNotDueAndCancelledUsers(t *testing.T) {
 	f.becomeDesigner(t, cancelled.User.ID)
 	f.setPending(t, cancelled.User.ID, time.Now().Add(-time.Hour))
 	_, err := f.auth.Login(ctx, testEmail, testPassword)
-	var pending *auth.PendingDeletionError
-	if !errors.As(err, &pending) {
-		t.Fatalf("Login() error = %v, want *PendingDeletionError", err)
-	}
-	if _, err := f.account.CancelDeletion(ctx, pending.CancelToken); err != nil {
+	cancelToken := cancelTokenFrom(t, err)
+	if _, err := f.account.CancelDeletion(ctx, cancelToken); err != nil {
 		t.Fatal(err)
 	}
 
@@ -439,12 +437,9 @@ func TestRequestAndCancelDeletion(t *testing.T) {
 		t.Fatalf("RequestDeletion() = %v, %v; want about 14 days later", scheduled, err)
 	}
 	_, err = f.auth.Login(ctx, testEmail, testPassword)
-	var pending *auth.PendingDeletionError
-	if !errors.As(err, &pending) {
-		t.Fatalf("Login() error = %v, want *PendingDeletionError", err)
-	}
+	cancelToken := cancelTokenFrom(t, err)
 
-	res, err := f.account.CancelDeletion(ctx, pending.CancelToken)
+	res, err := f.account.CancelDeletion(ctx, cancelToken)
 	if err != nil {
 		t.Fatalf("CancelDeletion() error = %v", err)
 	}
@@ -468,4 +463,15 @@ func TestPurgeArgsLimitsAttempts(t *testing.T) {
 	if got := (PurgeArgs{}).InsertOpts().MaxAttempts; got != 3 {
 		t.Fatalf("InsertOpts().MaxAttempts = %d, want 3", got)
 	}
+}
+
+// cancelTokenFrom 從登入刪除中帳號的錯誤取出取消憑證。
+func cancelTokenFrom(t *testing.T, err error) string {
+	t.Helper()
+	var appErr *apperr.Error
+	if !errors.Is(err, auth.ErrAccountPendingDeletion) || !errors.As(err, &appErr) {
+		t.Fatalf("Login() error = %v, want ErrAccountPendingDeletion", err)
+	}
+	token, _ := appErr.Extensions["deletionCancelToken"].(string)
+	return token
 }
