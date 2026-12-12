@@ -7,7 +7,9 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+
+import { colors } from '@/ui/theme';
 
 import { useAuthStore } from '../store';
 import { DeleteAccountForm } from './DeleteAccountForm';
@@ -89,6 +91,30 @@ describe('DeleteAccountForm', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('密碼不正確'));
     expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('shows the login lockout message after too many attempts', async () => {
+    fetchMock.mockResolvedValue(json(429, { code: 'TOO_MANY_ATTEMPTS', title: 'x', status: 429 }));
+    await renderForm();
+
+    await submit('wrong');
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('登入失敗太多次，請 15 分鐘後再試'));
+  });
+
+  it('clears the error and the red border once the password is edited', async () => {
+    fetchMock.mockResolvedValue(json(422, { code: 'INVALID_PASSWORD', title: 'x', status: 422 }));
+    await renderForm();
+    const borderColor = () => StyleSheet.flatten(screen.getByLabelText('輸入密碼確認').props.style).borderColor;
+
+    await submit('wrong');
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(borderColor()).toBe(colors.error);
+
+    await fireEvent.changeText(screen.getByLabelText('輸入密碼確認'), 'wrong2');
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(borderColor()).toBe(colors.border);
   });
 
   it('calls onCancel', async () => {

@@ -91,6 +91,19 @@ describe('auth actions', () => {
     expect(SecureStore.setItemAsync).not.toHaveBeenCalledWith(expect.anything(), 'cancel-1');
   });
 
+  it.each([
+    ['the scheduled time', { deletionCancelToken: 'cancel-1' }],
+    ['the cancel token', { deletionScheduledAt: '2026-12-25T03:00:00Z' }],
+  ])('useSignIn ignores a pending deletion problem without %s', async (_, fields) => {
+    global.fetch = jest.fn().mockResolvedValue(json(403, { code: 'ACCOUNT_PENDING_DELETION', title: 'x', status: 403, ...fields }));
+    const { result } = await renderHook(() => useSignIn(), { wrapper });
+
+    await act(async () => result.current.mutate({ data: { email: 'amy@example.com', password: 'correct-horse' } }));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(usePendingDeletion.getState().pending).toBeNull();
+  });
+
   it('useRequestAccountDeletion signs out on success', async () => {
     useAuthStore.setState({ status: 'signedIn', token: 'tok-1' });
     global.fetch = jest.fn().mockResolvedValue(json(200, { scheduledAt: '2026-12-25T03:00:00Z' }));

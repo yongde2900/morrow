@@ -28,7 +28,15 @@ export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
   const [password, setPassword] = useState('');
   const insets = useSafeAreaInsets();
   const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
-  const { mutateAsync, isPending, error } = useRequestAccountDeletion();
+  const { mutateAsync, isPending, error, reset } = useRequestAccountDeletion();
+
+  // 改了密碼，上一次的錯誤就不再適用。
+  const changePassword = (value: string) => {
+    setPassword(value);
+    if (error) {
+      reset();
+    }
+  };
 
   const submit = () => {
     if (isPending || password === '') {
@@ -75,7 +83,7 @@ export function DeleteAccountForm({ header, onDeleted, onCancel }: Props) {
               textContentType="password"
               returnKeyType="go"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={changePassword}
               onSubmitEditing={submit}
             />
             {error ? (
