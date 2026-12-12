@@ -3,6 +3,7 @@ package logctx
 
 import (
 	"context"
+	"io"
 	"log/slog"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -14,6 +15,11 @@ type handler struct{ next slog.Handler }
 // WithGroup 之後的紀錄，request_id 會和其他屬性一樣帶群組前綴。
 func NewHandler(next slog.Handler) slog.Handler {
 	return handler{next: next}
+}
+
+// New 回傳正式執行用的 logger：每筆紀錄一行 JSON 寫到 w，並加上 request_id。
+func New(w io.Writer) *slog.Logger {
+	return slog.New(NewHandler(slog.NewJSONHandler(w, nil)))
 }
 
 func (h handler) Enabled(ctx context.Context, level slog.Level) bool {

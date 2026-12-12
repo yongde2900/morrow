@@ -34,7 +34,7 @@ const (
 )
 
 func main() {
-	slog.SetDefault(slog.New(logctx.NewHandler(slog.NewTextHandler(os.Stderr, nil))))
+	slog.SetDefault(logctx.New(os.Stderr))
 	if err := run(context.Background()); err != nil {
 		slog.Error("worker stopped", "err", err)
 		os.Exit(1)

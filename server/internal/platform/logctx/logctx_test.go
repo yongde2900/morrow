@@ -3,6 +3,7 @@ package logctx_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -56,5 +57,22 @@ func TestHandlerOmitsMissingRequestID(t *testing.T) {
 
 	if strings.Contains(buf.String(), "request_id") {
 		t.Errorf("log = %q, want no request_id", buf.String())
+	}
+}
+
+func TestNewWritesJSON(t *testing.T) {
+	ctx, id := requestContext(t)
+	var buf bytes.Buffer
+
+	logctx.New(&buf).InfoContext(ctx, "hello", "k", 1)
+
+	var record map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("log = %q, want one JSON record: %v", buf.String(), err)
+	}
+	for key, want := range map[string]any{"msg": "hello", "k": float64(1), "request_id": id, "level": "INFO"} {
+		if record[key] != want {
+			t.Errorf("%s = %v, want %v", key, record[key], want)
+		}
 	}
 }
