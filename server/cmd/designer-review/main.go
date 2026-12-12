@@ -16,6 +16,7 @@ import (
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/redis"
 )
 
 const usage = "用法：designer-review list | approve <id> | reject <id> <原因>"
@@ -37,20 +38,26 @@ func main() {
 	}
 }
 
-// connectAndRun 連上資料庫、組裝 designer.Service，再執行指令。
+// connectAndRun 連上資料庫和 Redis、組裝 designer.Service，再執行指令。
 func connectAndRun(ctx context.Context, args []string) error {
-	url := os.Getenv("DATABASE_URL")
-	if url == "" {
-		return errors.New("DATABASE_URL 未設定")
+	dbURL, redisURL := os.Getenv("DATABASE_URL"), os.Getenv("REDIS_URL")
+	if dbURL == "" || redisURL == "" {
+		return errors.New("DATABASE_URL 和 REDIS_URL 都要設定（用 make designer-applications 等指令執行會自動帶入）")
 	}
-	d, err := db.Open(ctx, url)
+
+	d, err := db.Open(ctx, dbURL)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
 
-	// 審核只用到 auth 鎖使用者列，不碰 Redis，所以不需要 Redis 連線。
-	return run(ctx, args, designer.NewService(d, auth.NewService(d, nil)), os.Stdout)
+	rdb, err := redis.Open(ctx, redisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+
+	return run(ctx, args, designer.NewService(d, auth.NewService(d, rdb)), os.Stdout)
 }
 
 // run 解析指令並呼叫 svc，結果寫到 out。

@@ -145,3 +145,14 @@ func TestRunReportsAppErrorCode(t *testing.T) {
 		t.Fatalf("output = %q, want empty", out.String())
 	}
 }
+
+func TestConnectAndRunRequiresRedisURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://morrow:morrow@localhost:1/morrow")
+	t.Setenv("REDIS_URL", "")
+
+	err := connectAndRun(context.Background(), []string{"list"})
+
+	if err == nil || !strings.Contains(err.Error(), "REDIS_URL 都要設定") {
+		t.Fatalf("connectAndRun() error = %v, want missing REDIS_URL", err)
+	}
+}
