@@ -18,6 +18,7 @@ import (
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/logctx"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
 	"github.com/yongde2900/morrow/server/internal/platform/river"
 	"github.com/yongde2900/morrow/server/internal/worker"
@@ -33,6 +34,7 @@ const (
 )
 
 func main() {
+	slog.SetDefault(slog.New(logctx.NewHandler(slog.NewTextHandler(os.Stderr, nil))))
 	if err := run(context.Background()); err != nil {
 		slog.Error("worker stopped", "err", err)
 		os.Exit(1)

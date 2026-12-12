@@ -7,6 +7,8 @@ import (
 	"log"
 	"log/slog"
 	"testing"
+
+	"github.com/yongde2900/morrow/server/internal/platform/logctx"
 )
 
 // Capture 把 slog 和 log 的輸出收進回傳的 buffer，測試結束時還原。
@@ -28,5 +30,5 @@ func CaptureTo(t *testing.T, w io.Writer) {
 		log.SetOutput(writer)
 		log.SetFlags(flags)
 	})
-	slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
+	slog.SetDefault(slog.New(logctx.NewHandler(slog.NewTextHandler(w, nil))))
 }

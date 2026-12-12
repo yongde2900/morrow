@@ -17,19 +17,36 @@ import (
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 )
 
-// accessLine 回傳 log 裡唯一的一筆 access log。
-func accessLine(t *testing.T, logged string) string {
+// logLine 回傳 log 裡唯一一筆 msg 相符的紀錄；msg 要照 TextHandler 寫出的樣子（有空白時含引號）。
+func logLine(t *testing.T, logged, msg string) string {
 	t.Helper()
 	var lines []string
 	for line := range strings.Lines(logged) {
-		if strings.Contains(line, " msg=request ") {
-			lines = append(lines, line)
+		if strings.Contains(line, " msg="+msg+" ") {
+			lines = append(lines, strings.TrimSuffix(line, "\n")+" ")
 		}
 	}
 	if len(lines) != 1 {
-		t.Fatalf("got %d access log lines, want 1: %q", len(lines), logged)
+		t.Fatalf("got %d %s log lines, want 1: %q", len(lines), msg, logged)
 	}
 	return lines[0]
+}
+
+// accessLine 回傳 log 裡唯一的一筆 access log。
+func accessLine(t *testing.T, logged string) string {
+	t.Helper()
+	return logLine(t, logged, "request")
+}
+
+// requestID 取出紀錄裡的 request_id；沒有、空白或重複都算失敗。
+func requestID(t *testing.T, line string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(line, " request_id=")
+	id, _, _ := strings.Cut(rest, " ")
+	if !ok || id == "" || id == `""` || strings.Contains(rest, "request_id=") {
+		t.Fatalf("log = %q, want exactly one non-empty request_id", line)
+	}
+	return id
 }
 
 func wantFields(t *testing.T, line string, fields ...string) {
@@ -54,10 +71,8 @@ func TestAccessLogRecordsRequest(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
 	line := accessLine(t, logged.String())
-	wantFields(t, line, "method=POST ", "path=/v1/x ", "status=201 ", "bytes=2 ", "duration=", "request_id=")
-	if strings.Contains(line, `request_id=""`) {
-		t.Errorf("access log = %q, want a non-empty request_id", line)
-	}
+	wantFields(t, line, "method=POST ", "path=/v1/x ", "status=201 ", "bytes=2 ", "duration=")
+	requestID(t, line)
 	if strings.Contains(logged.String(), "secret") {
 		t.Errorf("log contains a secret from the query, header or body: %q", logged)
 	}
@@ -74,7 +89,7 @@ func TestAccessLogDefaultsToStatusOK(t *testing.T) {
 
 func TestAccessLogRecordsPanicAsInternalError(t *testing.T) {
 	logged := logtest.Capture(t)
-	h := middleware.RequestID(accessLog(middleware.Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := middleware.RequestID(accessLog(recoverPanic(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	}))))
 
@@ -83,10 +98,10 @@ func TestAccessLogRecordsPanicAsInternalError(t *testing.T) {
 	wantFields(t, accessLine(t, logged.String()), "status=500 ")
 }
 
-// Recoverer 會把 http.ErrAbortHandler 重新丟出，中斷的請求也要記到。
+// recoverPanic 會把 http.ErrAbortHandler 重新丟出，中斷的請求也要記到。
 func TestAccessLogRecordsAbortedRequest(t *testing.T) {
 	logged := logtest.Capture(t)
-	h := middleware.RequestID(accessLog(middleware.Recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := middleware.RequestID(accessLog(recoverPanic(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic(http.ErrAbortHandler)
 	}))))
 
@@ -116,5 +131,9 @@ func TestRouterLogsRejectedRequests(t *testing.T) {
 
 	router.ServeHTTP(httptest.NewRecorder(), req)
 
-	wantFields(t, accessLine(t, logged.String()), "path=/v1/auth/login ", "status=400 ")
+	line := accessLine(t, logged.String())
+	wantFields(t, line, "path=/v1/auth/login ", "status=400 ")
+	if got, want := requestID(t, logLine(t, logged.String(), `"bad request"`)), requestID(t, line); got != want {
+		t.Errorf("bad request request_id = %q, want %q", got, want)
+	}
 }
