@@ -28,7 +28,9 @@
 
 1. 共用一份設計文件；計畫分成「server」和「App」兩部分。兩端共用的設計文件和計畫 commit 在第一個 PR（server PR）；App PR 可以更新計畫中 App 部分的內容（例如勾選步驟、修訂 App 的任務）。
 2. 先執行 server 部分：實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
-3. server PR 合併之後，才開始 App 部分：從更新後的 main 開 worktree，分支命名 `feat/<主題>-app`，再走一次實作 → 驗證 → 開 PR → CI 通過 → 等使用者 approve → 合併。
+3. server PR 開出、CI 通過之後，就可以開始 App 部分，不必等 server PR 合併：從 server 分支開 worktree，分支命名 `feat/<主題>-app`（這樣才有 `make gen` 產生的程式碼），再走一次實作 → 驗證 → 開 PR。App 分支只 commit App 端的變更。
+4. server PR 還沒合併時，App PR 的 base 設成 server 分支，PR 的 diff 才只有 App 的變更。server PR 的 review 改到 API 時，App 分支 rebase 到更新後的 server 分支跟上。
+5. server PR 合併之後，App 分支 rebase 到 main（`git rebase --onto origin/main <server 分支的最後一個 commit>`），推上去（force-push 前先問使用者），PR 的 base 改成 main；CI 通過 → 等使用者 approve → 合併。App PR 不能比 server PR 先合併。
 
 只需要一端的子功能，照原本的流程做一個 PR。
 
