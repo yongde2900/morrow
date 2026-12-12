@@ -14,10 +14,12 @@ import (
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/handler"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
+	"github.com/yongde2900/morrow/server/internal/platform/logctx"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
 )
 
 func main() {
+	slog.SetDefault(logctx.New(os.Stderr))
 	if err := run(context.Background()); err != nil {
 		slog.Error("apisrv stopped", "err", err)
 		os.Exit(1)

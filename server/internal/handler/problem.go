@@ -52,5 +52,10 @@ func responseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	slog.ErrorContext(r.Context(), "internal error", "path", r.URL.Path, "err", err)
+	writeInternalError(w)
+}
+
+// writeInternalError 是所有非預期錯誤的回應，不透露內容。
+func writeInternalError(w http.ResponseWriter) {
 	writeProblem(w, http.StatusInternalServerError, "INTERNAL", "伺服器發生錯誤")
 }

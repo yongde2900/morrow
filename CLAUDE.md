@@ -36,7 +36,8 @@
 
 本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
 
-- **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
+- **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`cache.go`（Redis 操作，只給同 package 使用；用到 Redis 的領域才有；service 只透過 cache 存取 Redis，不直接持有 Redis client）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
+- **Redis 只放可以遺失的資料**：遺失了也能接受，而且要往安全的方向失敗（例如登出、要求重試），不能造成資料錯誤或權限錯誤。必須保留的資料放 Postgres。因此 Redis 的存取層叫 `cache`，部署不開持久化。
 - **handler**：實作 oapi-codegen 產生的 `StrictServerInterface`，每個領域一個檔案。`handler` 是唯一 import `api/gen` 的 package，負責 API 型別和領域型別的轉換；領域 package 不 import `api/gen` 或 `handler`。
 - **跨領域呼叫**：service 使用自己的 store；需要其他領域的資料時，呼叫對方公開的 `Service`，不使用對方的 store，也不直接查詢對方的資料表。
 - **領域依賴方向**（箭頭指向被依賴的一方）：
@@ -80,11 +81,12 @@
   - 執行工作的程式（`Worker` 實作）放在 `worker`，import 參數型別，呼叫對應的 `Service`。
 - **跨領域流程 package**：放在 `server/internal/flow/<流程>/`，依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。
 - **刪除中帳號的隱藏**：顯示使用者內容的領域，在自己的表上存隱藏狀態（例如 `designers.hidden_at`），並提供 `HideUser(ctx, userID)`、`UnhideUser(ctx, userID)`。`account` 把它們放進傳給 `auth` 的函式，在 `auth` 開的同一個交易裡設定，和帳號狀態一起提交。查詢只看自己的欄位，不 JOIN `users`，也不先向 `auth` 取清單。
-- **`platform/`**（`db`、`redis`、`cloudflare`、`river`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
+- **`platform/`**（`db`、`redis`、`cloudflare`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作；第一次需要在交易裡排工作時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
-- **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；handler 用 `httptest`。
+- **log**：正式執行的 log 是 JSON（`logctx.New`）。請求內的 log 一律用 `slog.*Context` 傳入請求的 context，`request_id` 由 `platform/logctx` 自動加上；每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時），不記 query、header、body；panic 由 `handler` 的 `recoverPanic` 記錄。耗時一律記毫秒，欄位名 duration_ms。
+- **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；cache 的測試用 `redistest`；handler 用 `httptest`。
 - 領域和流程 package 在開發該功能時才建立。
 
 ## App 分層（`apps/mobile/src/`）

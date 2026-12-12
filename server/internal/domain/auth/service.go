@@ -16,19 +16,18 @@ import (
 const (
 	maxLoginFailures = 5
 	maxEmailLength   = 254
-	loginFailWindow  = 15 * time.Minute
 )
 
 // Service 是 auth 領域對外的入口。
 type Service struct {
 	db    *db.DB
-	redis *redis.Client
+	cache *cache
 	store *store
 }
 
 // NewService 建立 auth.Service。
 func NewService(d *db.DB, r *redis.Client) *Service {
-	return &Service{db: d, redis: r, store: &store{db: d}}
+	return &Service{db: d, cache: &cache{redis: r}, store: &store{db: d}}
 }
 
 // Register 用 email 和密碼建立帳號，成功後直接登入。
@@ -64,9 +63,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 	if len(email) > maxEmailLength {
 		return nil, ErrInvalidCredentials
 	}
-	key := loginFailKey(email)
-
-	attempts, err := s.redis.IncrWithTTL(ctx, key, loginFailWindow)
+	attempts, err := s.cache.recordLoginFailure(ctx, email)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +86,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 	if !ok {
 		return nil, ErrInvalidCredentials
 	}
-	if err := s.redis.Del(ctx, key); err != nil {
+	if err := s.cache.clearLoginFailures(ctx, email); err != nil {
 		return nil, err
 	}
 	if u.DeletionScheduledAt != nil {
@@ -124,8 +121,4 @@ func (s *Service) newAuthResult(ctx context.Context, u *User) (*AuthResult, erro
 		return nil, err
 	}
 	return &AuthResult{Token: token, User: u}, nil
-}
-
-func loginFailKey(email string) string {
-	return "login_fail:" + email
 }

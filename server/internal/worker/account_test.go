@@ -1,10 +1,7 @@
 package worker_test
 
 import (
-	"bytes"
 	"context"
-	"log"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +14,7 @@ import (
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/logtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 	platformriver "github.com/yongde2900/morrow/server/internal/platform/river"
 	"github.com/yongde2900/morrow/server/internal/worker"
@@ -60,21 +58,6 @@ func TestAccountPurgeDeletesDueUser(t *testing.T) {
 	}
 }
 
-// captureLog 把 slog 的輸出收進 buffer，測試結束時還原。
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	// slog.SetDefault 也會接管 log package，只換回 slog 的預設值不會復原它。
-	logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
-	t.Cleanup(func() {
-		slog.SetDefault(logger)
-		log.SetOutput(writer)
-		log.SetFlags(flags)
-	})
-	var buf bytes.Buffer
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	return &buf
-}
-
 func assertContains(t *testing.T, output string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
@@ -86,12 +69,12 @@ func assertContains(t *testing.T, output string, wants ...string) {
 
 func TestAccountPurgeLogsTheRun(t *testing.T) {
 	_, accountSvc, _ := newDueUser(t)
-	out := captureLog(t)
+	out := logtest.Capture(t)
 
 	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err != nil {
 		t.Fatalf("Work() error = %v", err)
 	}
-	assertContains(t, out.String(), `level=INFO msg="account purge finished" purged=1 failed=0 duration=`)
+	assertContains(t, out.String(), `level=INFO msg="account purge finished" purged=1 failed=0 duration_ms=`)
 	assertNoEmail(t, out.String())
 }
 
@@ -121,12 +104,12 @@ func TestAccountPurgeLogsFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out := captureLog(t)
+	out := logtest.Capture(t)
 
 	if err := worker.NewAccountPurge(accountSvc).Work(context.Background(), &river.Job[account.PurgeArgs]{}); err == nil {
 		t.Fatal("Work() error = nil, want an error")
 	}
-	assertContains(t, out.String(), `level=WARN msg="account purge finished" purged=1 failed=1 duration=`)
+	assertContains(t, out.String(), `level=WARN msg="account purge finished" purged=1 failed=1 duration_ms=`)
 	assertNoEmail(t, out.String())
 }
 

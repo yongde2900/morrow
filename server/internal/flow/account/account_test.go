@@ -7,9 +7,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
-	"log"
-	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -23,6 +20,7 @@ import (
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/logtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 )
@@ -128,27 +126,6 @@ func (f fixture) assertKept(t *testing.T, id uuid.UUID) {
 	}
 }
 
-// captureLog 把 slog 的輸出收進 buffer，測試結束時還原。
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var buf bytes.Buffer
-	setLog(t, &buf)
-	return &buf
-}
-
-// setLog 把 slog 的預設輸出換成 w。
-func setLog(t *testing.T, w io.Writer) {
-	t.Helper()
-	// slog.SetDefault 也會接管 log package，只換回 slog 的預設值不會復原它。
-	logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
-	t.Cleanup(func() {
-		slog.SetDefault(logger)
-		log.SetOutput(writer)
-		log.SetFlags(flags)
-	})
-	slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
-}
-
 // assertPurgedLog 檢查 id 有一筆刪除成功的 log，而且 log 裡沒有 email。
 func assertPurgedLog(t *testing.T, output, id string) {
 	t.Helper()
@@ -174,7 +151,7 @@ func (f fixture) purge(t *testing.T) (PurgeResult, error) {
 
 func TestPurgeDeletesDueUser(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
-	log := captureLog(t)
+	log := logtest.Capture(t)
 	ctx := context.Background()
 	reg := f.register(t, testEmail)
 	f.becomeDesigner(t, reg.User.ID)
@@ -229,7 +206,7 @@ func TestPurgeDeletesMoreThanOneBatch(t *testing.T) {
 
 func TestPurgeContinuesAfterOneUserFails(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
-	log := captureLog(t)
+	log := logtest.Capture(t)
 	var ids []uuid.UUID
 	// 依 id 排序，先註冊的 ids[0] 最先處理；它失敗後仍要繼續刪後面兩個。
 	for i := range 3 {
@@ -254,7 +231,7 @@ func TestPurgeContinuesAfterOneUserFails(t *testing.T) {
 
 func TestPurgeStopsWhenTheOnlyDueUserKeepsFailing(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
-	captureLog(t)
+	logtest.Capture(t)
 	reg := f.register(t, testEmail)
 	f.becomeDesigner(t, reg.User.ID)
 	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
@@ -269,7 +246,7 @@ func TestPurgeStopsWhenTheOnlyDueUserKeepsFailing(t *testing.T) {
 // 持續失敗的使用者超過一批時，排在後面的帳號仍要刪得到。
 func TestPurgeIsNotBlockedByMoreThanABatchOfFailingUsers(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
-	log := captureLog(t)
+	log := logtest.Capture(t)
 	due := time.Now().Add(-time.Hour)
 	failing := f.insertUsers(t, 101, due)
 	for _, id := range failing {
@@ -324,7 +301,7 @@ func TestPurgeStopsWhenContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	out := &cancelOnLog{cancel: cancel}
-	setLog(t, out)
+	logtest.CaptureTo(t, out)
 
 	res, err := f.account.Purge(ctx, time.Now())
 	if res != (PurgeResult{Failed: 1}) || !errors.Is(err, context.Canceled) {
@@ -347,7 +324,7 @@ func TestPurgeCountsUserWhenRevokingSessionsFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixture(t, client)
-	log := captureLog(t)
+	log := logtest.Capture(t)
 	id := f.insertUsers(t, 1, time.Now().Add(-time.Hour))[0]
 
 	res, err := f.purge(t)
@@ -375,7 +352,7 @@ func (f fixture) recordPauses(pause time.Duration) *[]time.Duration {
 // 失敗的帳號之後也要停頓，最後一個帳號之後不停。
 func TestPurgePausesBetweenAccounts(t *testing.T) {
 	f := newFixture(t, redistest.New(t))
-	captureLog(t)
+	logtest.Capture(t)
 	ids := f.insertUsers(t, 2, time.Now().Add(-time.Hour))
 	reg := f.register(t, testEmail)
 	f.becomeDesigner(t, reg.User.ID)
