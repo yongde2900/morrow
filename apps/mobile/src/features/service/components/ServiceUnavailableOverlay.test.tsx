@@ -1,11 +1,11 @@
-jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
-
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, Keyboard } from 'react-native';
 
 import { useServiceStatus } from '../store';
 import { ServiceUnavailableOverlay } from './ServiceUnavailableOverlay';
+
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 const title = '暫時無法連線到 Morrow';
 

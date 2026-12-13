@@ -143,4 +143,4 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
 ## 完成前
 
-宣告完成之前，先 `make db-up`，再實際執行 `make check-gen` 和 `make test` 並確認通過。Node 版本以 `.nvmrc` 為準。
+宣告完成之前，先 `make db-up`，再實際執行 `make check-gen` 和 `make test` 並確認通過。改到 App 時，也要執行 `pnpm --filter mobile lint`。Node 版本以 `.nvmrc` 為準。

@@ -1,3 +1,9 @@
+import * as SecureStore from 'expo-secure-store';
+
+import { fetcher } from '@/api/fetcher';
+
+import { initAuth, useAuthStore } from './store';
+
 const mockSecureStore = new Map<string, string>();
 
 jest.mock('expo-secure-store', () => ({
@@ -9,12 +15,6 @@ jest.mock('expo-secure-store', () => ({
     mockSecureStore.delete(key);
   }),
 }));
-
-import * as SecureStore from 'expo-secure-store';
-
-import { fetcher } from '@/api/fetcher';
-
-import { initAuth, useAuthStore } from './store';
 
 describe('auth store', () => {
   beforeEach(() => {

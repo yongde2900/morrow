@@ -1,3 +1,7 @@
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+
+import { useAuthStore } from '@/features/auth/store';
+
 const mockStorage = new Map<string, string>();
 
 jest.mock('expo-secure-store', () => ({
@@ -6,10 +10,6 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async (key: string) => void mockStorage.delete(key)),
 }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
-
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-
-import { useAuthStore } from '@/features/auth/store';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
