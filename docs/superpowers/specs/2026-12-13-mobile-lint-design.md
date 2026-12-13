@@ -11,7 +11,7 @@
 - 產生設定之後，main 上有 24 個 error、56 個 warning，所以 lint 沒辦法當作檢查。
 - CI 沒有跑 lint。
 
-設計師頁那一輪（PR #15）的審查也提到 `jest --detectOpenHandles` 不會結束。在 main 上實測，一般跑和 `--runInBand` 跑都會正常結束（26 秒內），所以問題不在 main，而是 PR #15 的新測試。這要在 PR #15 修，不在這個 PR。
+設計師頁那一輪（PR #15）的審查也提到 `jest --detectOpenHandles` 不會結束。在 main 和 PR #15 的分支上實測，一般跑和 `--runInBand` 跑都會在 40 秒內結束；這個參數會讓測試變慢，偶爾有一個測試超過 5 秒逾時，屬於使用者決定不處理的偶發逾時。所以 Jest 不在這個 PR 的範圍。
 
 ## 現況
 
