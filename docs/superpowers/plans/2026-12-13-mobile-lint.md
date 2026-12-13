@@ -32,9 +32,9 @@
 - Create: `apps/mobile/eslint.config.js`
 - Modify: `apps/mobile/package.json`（`lint` script）、有 warning 的測試檔、`.github/workflows/` 裡跑 App 檢查的 workflow、`CLAUDE.md`（「完成前」）
 
-- [ ] **Step 1:** `pnpm --filter mobile lint` 確認目前失敗（記下 error/warning 數）。
-- [ ] **Step 2:** 加 `eslint.config.js`（expo flat config + ignores + 測試檔的規則覆寫），`lint` 改成 `expo lint --max-warnings 0`。
-- [ ] **Step 3:** 把測試檔的 import 移到最上面，修掉剩下的 warning。
-- [ ] **Step 4:** 驗證：`pnpm --filter mobile lint` exit 0；`pnpm --filter mobile typecheck`；`pnpm --filter mobile test` 通過且測試數和修改前相同；在一個非測試檔暫時加 `require('x')` 確認 lint 會失敗，再移除。
-- [ ] **Step 5:** CI 的 App job 在 typecheck 後加 `pnpm --filter mobile lint`；`CLAUDE.md`「完成前」加一句「改到 App 時，也要執行 `pnpm --filter mobile lint`」。
-- [ ] **Step 6:** Commit：`Make the App lint runnable and check it in CI`
+- [x] **Step 1:** `pnpm --filter mobile lint` 確認目前失敗（記下 error/warning 數）。
+- [x] **Step 2:** 加 `eslint.config.js`（expo flat config + ignores + 測試檔的規則覆寫），`lint` 改成 `expo lint --max-warnings 0`。
+- [x] **Step 3:** 把測試檔的 import 移到最上面，修掉剩下的 warning。
+- [x] **Step 4:** 驗證：`pnpm --filter mobile lint` exit 0；`pnpm --filter mobile typecheck`；`pnpm --filter mobile test` 通過且測試數和修改前相同；在一個非測試檔暫時加 `require('x')` 確認 lint 會失敗，再移除。
+- [x] **Step 5:** CI 的 App job 在 typecheck 後加 `pnpm --filter mobile lint`；`CLAUDE.md`「完成前」加一句「改到 App 時，也要執行 `pnpm --filter mobile lint`」。
+- [x] **Step 6:** Commit：`Make the App lint runnable and check it in CI`
