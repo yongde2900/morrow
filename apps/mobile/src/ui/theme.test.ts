@@ -47,6 +47,7 @@ describe('design tokens', () => {
       border: '#EBD5DD',
       divider: '#F0E1E6',
       chip: '#FFF0F4',
+      avatar: '#F6D6DF',
       error: '#B4234F',
     });
   });

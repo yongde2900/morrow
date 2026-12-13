@@ -129,11 +129,11 @@
   - `DesignerProfile` props：`{ profile: DesignerProfile; isOwner: boolean; onEditContact: () => void; onManageServices: () => void }`
   - `DesignerEntry` 新增 prop `onOpenProfile: () => void`
 
-- [ ] **Step 1:** 測試：`format.test.ts`（上面的例子，含 `formatPrice(1000000, false) === 'NT$ 1,000,000'`）；`ContactBar`：只渲染有填的按鈕、順序 LINE、IG、電話、連結，按下呼叫 `Linking.openURL`（LINE、IG、tel）或 `WebBrowser.openBrowserAsync`（連結）並帶正確網址；全部沒填時顧客不渲染、自己顯示「還沒有聯繫方式」和「編輯」。`DesignerProfile`：名字第一個字的頭像、擅長項目用「 · 」分隔（美髮 · 美甲）、預設作品分頁顯示「還沒有作品」、切到服務價目顯示卡片、沒有服務顯示「還沒有服務項目」、`isOwner` 時有「管理服務項目」和聯繫列的「編輯」，顧客沒有。`DesignerEntry`：設計師顯示「我的設計師頁」按鈕並呼叫 `onOpenProfile`。路由頁 404 顯示「找不到這位設計師」。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，照畫布 M3（設計文件「M3 設計師頁」列的差異）。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
-- [ ] **Step 5:** Commit：`Add the designer page`
+- [x] **Step 1:** 測試：`format.test.ts`（上面的例子，含 `formatPrice(1000000, false) === 'NT$ 1,000,000'`）；`ContactBar`：只渲染有填的按鈕、順序 LINE、IG、電話、連結，按下呼叫 `Linking.openURL`（LINE、IG、tel）或 `WebBrowser.openBrowserAsync`（連結）並帶正確網址；全部沒填時顧客不渲染、自己顯示「還沒有聯繫方式」和「編輯」。`DesignerProfile`：名字第一個字的頭像、擅長項目用「 · 」分隔（美髮 · 美甲）、預設作品分頁顯示「還沒有作品」、切到服務價目顯示卡片、沒有服務顯示「還沒有服務項目」、`isOwner` 時有「管理服務項目」和聯繫列的「編輯」，顧客沒有。`DesignerEntry`：設計師顯示「我的設計師頁」按鈕並呼叫 `onOpenProfile`。路由頁 404 顯示「找不到這位設計師」。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，照畫布 M3（設計文件「M3 設計師頁」列的差異）。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
+- [x] **Step 5:** Commit：`Add the designer page`
 
 ### Task 5: M9 編輯聯繫方式
 
@@ -145,11 +145,11 @@
 - Consumes: `useUpdateMyDesignerContact`（orval）、Task 4 的 `useDesignerProfile`
 - Produces: `ContactForm` props `{ initial: DesignerContact; onSaved: () => void }`
 
-- [ ] **Step 1:** 測試：帶入目前值；App 端檢查（LINE `abc` → 「LINE ID 格式不正確」、電話 `1234567` → 「電話格式不正確」、`http://x.com` → 「請輸入 https:// 開頭的網址」）不送出；後端 422 `INVALID_PHONE` 顯示在電話欄下；成功呼叫 `onSaved` 並讓設計師頁查詢失效；`ServiceUnavailableError` 顯示「連線中斷，請再試一次」。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，照畫布 M9，鍵盤用 `ui/useKeyboardAwareScroll`。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
-- [ ] **Step 5:** Commit：`Add editing designer contact details`
+- [x] **Step 1:** 測試：帶入目前值；App 端檢查（LINE `abc` → 「LINE ID 格式不正確」、電話 `1234567` → 「電話格式不正確」、`http://x.com` → 「請輸入 https:// 開頭的網址」）不送出；後端 422 `INVALID_PHONE` 顯示在電話欄下；成功呼叫 `onSaved` 並讓設計師頁查詢失效；`ServiceUnavailableError` 顯示「連線中斷，請再試一次」。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，照畫布 M9，鍵盤用 `ui/useKeyboardAwareScroll`。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
+- [x] **Step 5:** Commit：`Add editing designer contact details`
 
 ### Task 6: M10 服務項目、M11 編輯服務，整合測試與模擬器
 
@@ -161,12 +161,12 @@
 - Consumes: orval 的 create／update／delete／reorder hooks、Task 4 `formatServiceMeta`
 - Produces: `ServiceList` props `{ services: DesignerService[] }`；`ServiceSheet` props `{ service?: DesignerService; onClose: () => void }`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `ServiceSheet`：新增送出正確本文（時間空白 → 不帶 `durationMinutes`）；編輯帶入值；編輯時有「刪除這個服務」，按下先出現「要刪除這個服務嗎？」確認；新增時沒有刪除；四個錯誤碼的文案。
   - `ServiceList`：卡片顯示 `formatServiceMeta`；30 個時「新增服務」停用並顯示「最多 30 個服務項目」；無障礙動作「下移」送出新順序；排序 API 失敗 → 回到原順序並顯示錯誤。
   - 整合（真的路由）：首頁「我的設計師頁」→ M3 → 「編輯」→ M9 存 LINE → 回 M3 聯繫列出現 LINE；「管理服務項目」→ M10 新增服務 → 回 M3 服務價目出現它。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，照畫布 M10、M11；拖曳用 Reanimated + Gesture Handler（需要套件時必須支援 Reanimated 4）；M11 是畫面內從底部滑出的面板。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
-- [ ] **Step 5:** 模擬器（iPhone 17 Pro；API、Metro 用不衝突的 port，不動 8080、8081）：截圖 M3（自己，有聯繫方式和服務）、服務價目分頁、M9、M10、M11、拖曳排序後、按 LINE 或連結開啟的畫面。結束後停掉自己啟動的程式。
-- [ ] **Step 6:** Commit：`Add managing designer services`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，照畫布 M10、M11；拖曳用 Reanimated + Gesture Handler（需要套件時必須支援 Reanimated 4）；M11 是畫面內從底部滑出的面板。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test` 通過。
+- [x] **Step 5:** 模擬器（iPhone 17 Pro；API、Metro 用不衝突的 port，不動 8080、8081）：截圖 M3（自己，有聯繫方式和服務）、服務價目分頁、M9、M10、M11、拖曳排序後、按 LINE 或連結開啟的畫面。結束後停掉自己啟動的程式。
+- [x] **Step 6:** Commit：`Add managing designer services`

@@ -37,7 +37,7 @@ jest.mock('@/api/gen/endpoints/designer/designer', () => {
 jest.mock('@/api/gen/endpoints/auth/auth', () => ({
   getGetMeQueryKey: () => ['/v1/me'],
   useGetMe: () => ({
-    data: { status: 200, data: { email: 'amy@example.com', isDesigner: mockIsDesigner } },
+    data: { status: 200, data: { id: 'u1', email: 'amy@example.com', isDesigner: mockIsDesigner } },
     isLoading: false,
     refetch: mockRefetchMe,
   }),
@@ -220,10 +220,12 @@ describe('HomeScreen designer entry', () => {
     expect(mockRefetchApplication).toHaveBeenCalledTimes(1);
   });
 
-  it('tells a designer they already are one', async () => {
+  it('opens a designer’s own page', async () => {
     mockIsDesigner = true;
     await renderPage(<HomeScreen />);
 
-    expect(screen.getByText('你已經是設計師')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+
+    expect(mockRouter.push).toHaveBeenCalledWith('/designers/u1');
   });
 });
