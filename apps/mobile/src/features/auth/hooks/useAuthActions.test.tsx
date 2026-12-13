@@ -1,9 +1,3 @@
-jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(async () => null),
-  setItemAsync: jest.fn(async () => undefined),
-  deleteItemAsync: jest.fn(async () => undefined),
-}));
-
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -13,6 +7,12 @@ import { usePendingDeletion } from '../pendingDeletion';
 import { useAuthStore } from '../store';
 import { useCancelAccountDeletion, useRequestAccountDeletion, useSignIn, useSignOut } from './useAuthActions';
 import { useClearQueryCacheOnSignOut } from './useClearQueryCacheOnSignOut';
+
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+  deleteItemAsync: jest.fn(async () => undefined),
+}));
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
