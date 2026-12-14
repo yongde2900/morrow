@@ -21,6 +21,8 @@ var (
 	ErrWorkNotFound       = apperr.New("WORK_NOT_FOUND", http.StatusNotFound, "找不到這個作品")
 	ErrWorkNotCancellable = apperr.New("WORK_NOT_CANCELLABLE", http.StatusConflict, "只有處理中的作品可以取消上傳")
 	ErrWorkStatusConflict = apperr.New("WORK_STATUS_CONFLICT", http.StatusConflict, "作品目前的狀態不能做這個操作")
+
+	ErrInvalidHiddenReason = apperr.New("INVALID_HIDDEN_REASON", http.StatusUnprocessableEntity, "下架原因需要 1 到 200 個字")
 )
 
 // Status 是作品的狀態。

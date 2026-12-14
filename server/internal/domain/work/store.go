@@ -261,3 +261,26 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 	}
 	return out, nil
 }
+
+// lockWork 鎖住作品並回傳；不存在時回傳 ErrWorkNotFound。必須在 RunInTx 裡呼叫。
+func (s *store) lockWork(ctx context.Context, id uuid.UUID) (*Work, error) {
+	w := new(Work)
+	err := s.db.Conn(ctx).NewSelect().Model(w).Where("id = ?", id).For("UPDATE").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrWorkNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// setStatus 改作品的狀態和下架原因（reason 為 nil 時清掉）。
+func (s *store) setStatus(ctx context.Context, id uuid.UUID, status Status, reason *string) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+		Set("status = ?", status).
+		Set("hidden_reason = ?", reason).
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}

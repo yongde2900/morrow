@@ -11,7 +11,7 @@ TEST_REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL MORROW_REDIS_PORT REDIS_URL TEST_REDIS_URL
 export VIDEO_HOST LOCAL_VIDEO_DIR LOCAL_VIDEO_BASE_URL CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_STREAM_TOKEN CLOUDFLARE_STREAM_CUSTOMER_CODE CLOUDFLARE_STREAM_WEBHOOK_SECRET
 
-.PHONY: api worker gen check-gen breaking test db-up db-down migrate migrate-create designer-applications designer-approve designer-reject stream-webhook
+.PHONY: api worker gen check-gen breaking test db-up db-down migrate migrate-create designer-applications designer-approve designer-reject work-hide work-unhide stream-webhook
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -60,6 +60,14 @@ designer-approve:
 ## 駁回設計師申請：make designer-reject id=<id> reason="<原因>"（管理後台完成前的暫時做法）
 designer-reject:
 	cd server && go run ./cmd/designer-review reject $(id) "$(reason)"
+
+## 下架作品：make work-hide id=<id> reason="<原因>"（管理後台完成前的暫時做法）
+work-hide:
+	cd server && go run ./cmd/work-review hide $(id) "$(reason)"
+
+## 恢復被下架的作品：make work-unhide id=<id>（管理後台完成前的暫時做法）
+work-unhide:
+	cd server && go run ./cmd/work-review unhide $(id)
 
 ## 啟動 API 伺服器（先 make db-up、make migrate）
 api:
