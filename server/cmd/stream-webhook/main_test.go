@@ -118,3 +118,27 @@ func TestRunUsageErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestRunKeepsFileModeAndLeavesNoTempFile(t *testing.T) {
+	path := writeEnv(t, "A=1\n")
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), []string{"https://x.example"}, &fakeSetter{secret: "s"}, path, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o640 {
+		t.Errorf("mode = %v, want 0640", info.Mode().Perm())
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("dir has %d entries, want only .env", len(entries))
+	}
+}

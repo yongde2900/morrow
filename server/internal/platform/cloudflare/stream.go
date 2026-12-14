@@ -123,13 +123,14 @@ func (s *Stream) streamPath(videoID string) string {
 }
 
 // CreateUpload 建立一次性的 tus 上傳網址，影片一開始需要簽章才能播放。
-// Upload-Metadata 的欄位和 expiry 的 RFC 3339 格式依
-// https://developers.cloudflare.com/stream/uploading-videos/direct-creator-uploads/ 。
+// Upload-Metadata 的鍵名（maxDurationSeconds、requiresignedurls、expiry）和 expiry 的 RFC 3339 格式依
+// https://developers.cloudflare.com/stream/uploading-videos/direct-creator-uploads/
+// 的 Upload-Metadata header syntax 範例：maxDurationSeconds NjAw,requiresignedurls,expiry ...
 // 文件沒有寫 expiry 的上限，6 小時是否被接受要在實際帳號上驗證。
 func (s *Stream) CreateUpload(ctx context.Context, sizeBytes int64, maxDuration time.Duration) (videoID, uploadURL string, err error) {
 	b64 := func(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) }
 	metadata := strings.Join([]string{
-		"maxdurationseconds " + b64(strconv.Itoa(int(maxDuration/time.Second))),
+		"maxDurationSeconds " + b64(strconv.Itoa(int(maxDuration/time.Second))),
 		"requiresignedurls",
 		"expiry " + b64(time.Now().Add(uploadExpiry).UTC().Format(time.RFC3339)),
 	}, ",")

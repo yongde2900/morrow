@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -93,5 +94,26 @@ func writeSecret(path, secret string) error {
 		}
 		content += line + "\n"
 	}
-	return os.WriteFile(path, []byte(content), mode)
+	return replaceFile(path, []byte(content), mode)
+}
+
+// replaceFile 先寫同目錄的暫存檔再 rename，寫到一半失敗時原檔不會被截斷。
+func replaceFile(path string, content []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

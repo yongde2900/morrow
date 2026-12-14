@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -39,12 +38,7 @@ type videoObject struct {
 		Height int `json:"height"`
 	} `json:"input"`
 	Status struct {
-		State           string `json:"state"`
-		ErrorReasonCode string `json:"errorReasonCode"`
-		ErrorReasonText string `json:"errorReasonText"`
-		// 文件的失敗範例用 errReasonCode、errReasonText，兩種拼法都收。
-		ErrReasonCode string `json:"errReasonCode"`
-		ErrReasonText string `json:"errReasonText"`
+		State string `json:"state"`
 	} `json:"status"`
 }
 
@@ -57,20 +51,7 @@ func (v videoObject) event() Event {
 		Width:    v.Input.Width,
 		Height:   v.Input.Height,
 	}
-	if e.Failed {
-		slog.Warn("cloudflare video failed",
-			"video_id", v.UID,
-			"reason_code", firstNonEmpty(v.Status.ErrorReasonCode, v.Status.ErrReasonCode),
-			"reason_text", firstNonEmpty(v.Status.ErrorReasonText, v.Status.ErrReasonText))
-	}
 	return e
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func sign(secret string, unix int64, body []byte) []byte {

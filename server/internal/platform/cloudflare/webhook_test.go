@@ -26,7 +26,7 @@ func TestParseWebhook(t *testing.T) {
 }
 
 func TestParseWebhookFailedVideo(t *testing.T) {
-	body := `{"uid":"v2","readyToStream":false,"status":{"state":"error","errReasonCode":"ERR_MALFORMED_VIDEO","errReasonText":"bad"}}`
+	body := `{"uid":"v2","readyToStream":false,"status":{"state":"error","errorReasonCode":"ERR_MALFORMED_VIDEO","errorReasonText":"bad"}}`
 	got, err := ParseWebhook([]byte(SignWebhook([]byte(body), testSecret, testNow)), []byte(body), testSecret, testNow)
 	if err != nil {
 		t.Fatal(err)

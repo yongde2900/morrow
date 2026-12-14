@@ -42,8 +42,8 @@ func TestCreateUpload(t *testing.T) {
 			}
 			meta[k] = string(dec)
 		}
-		if meta["maxdurationseconds"] != "120" {
-			t.Errorf("maxdurationseconds = %q", meta["maxdurationseconds"])
+		if meta["maxDurationSeconds"] != "120" {
+			t.Errorf("maxDurationSeconds = %q", meta["maxDurationSeconds"])
 		}
 		if _, ok := meta["requiresignedurls"]; !ok {
 			t.Error("requiresignedurls missing")
@@ -140,7 +140,7 @@ func TestStatus(t *testing.T) {
 		{
 			name:   "error",
 			status: 200,
-			body:   `{"success":true,"result":{"uid":"v1","readyToStream":false,"status":{"state":"error","errReasonCode":"ERR_MALFORMED_VIDEO"}}}`,
+			body:   `{"success":true,"result":{"uid":"v1","readyToStream":false,"status":{"state":"error","errorReasonCode":"ERR_MALFORMED_VIDEO"}}}`,
 			want:   Event{VideoID: "v1", Failed: true},
 		},
 		{
