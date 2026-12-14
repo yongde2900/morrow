@@ -9,8 +9,9 @@ REDIS_PORT := $(or $(MORROW_REDIS_PORT),6379)
 REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 TEST_REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 export MORROW_DB_PORT DATABASE_URL TEST_DATABASE_URL MORROW_REDIS_PORT REDIS_URL TEST_REDIS_URL
+export VIDEO_HOST LOCAL_VIDEO_DIR LOCAL_VIDEO_BASE_URL CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_STREAM_TOKEN CLOUDFLARE_STREAM_CUSTOMER_CODE CLOUDFLARE_STREAM_WEBHOOK_SECRET
 
-.PHONY: api worker gen check-gen breaking test db-up db-down migrate migrate-create designer-applications designer-approve designer-reject
+.PHONY: api worker gen check-gen breaking test db-up db-down migrate migrate-create designer-applications designer-approve designer-reject stream-webhook
 
 ## 從 api/openapi.yaml 重新產生 Go 和 TS 程式碼
 gen:
@@ -67,3 +68,7 @@ api:
 ## 啟動背景工作（先 make db-up、make migrate）
 worker:
 	cd server && go run ./cmd/worker
+
+## 把 Cloudflare Stream 的 webhook 指向 url，並把新的 secret 寫進 .env：make stream-webhook url=https://xxx.trycloudflare.com（開發用）
+stream-webhook:
+	cd server && go run ./cmd/stream-webhook $(url)
