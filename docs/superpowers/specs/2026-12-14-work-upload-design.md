@@ -9,7 +9,7 @@
 
 Morrow 是短影音平台，設計師頁的作品分頁、影片流、店家頁、按讚和留言，都要先有作品。現在設計師只能填資料，沒辦法上傳影片。
 
-目前沒有 Cloudflare 帳號，所以影片服務做成 interface：真的 Cloudflare Stream 實作照文件寫好，等有帳號再驗證；開發用本機實作，讓整條流程能在模擬器上跑完。
+影片服務做成 interface，有兩個實作：Cloudflare Stream，以及本機的假服務。本機實作讓 `make test`、CI 和離線開發不需要 Cloudflare，整條流程也能在模擬器上跑完。Cloudflare 實作在開發時用 tunnel 接收 webhook，實際跑一次驗證（見「驗證」）。
 
 ## 範圍
 
@@ -23,12 +23,13 @@ Morrow 是短影音平台，設計師頁的作品分頁、影片流、店家頁�
 | 風格標籤：設計師自由輸入，有自動建議 | 合併重複標籤的指令（真的困擾再做） |
 | 管理員用指令下架、恢復作品（`flow/enforcement`，`moderation` 留下紀錄） | 推播通知 |
 | 本機假的影片服務（tus、ffprobe、ffmpeg、模擬 webhook） | |
+| 定期向影片服務查詢處理中作品的狀態，補上漏掉的 webhook | |
 | 在交易裡排 River 工作的 insert client、請求大小上限（2.3 前的待辦） | |
 | 刪除中帳號隱藏作品；刪除帳號時刪除作品和影片 | |
 
 ## 做法的選擇
 
-**沒有 Cloudflare 帳號時怎麼開發**（使用者選 A）：
+**本機開發用什麼影片服務**（使用者選 A；當時還沒有 Cloudflare 帳號，現在有了，A 仍然保留給 `make test`、CI 和離線開發）：
 
 | 做法 | 取捨 |
 |---|---|
@@ -58,27 +59,32 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 
 ### 影片服務
 
-`work` 定義只含所需方法的 interface `VideoHost`（方法只用標準型別），兩個實作，`cmd/apisrv` 和 `cmd/worker` 依 `VIDEO_HOST`（`local` 或 `cloudflare`，沒設定時啟動失敗）組裝：
+`work` 定義只含所需方法的 interface `VideoHost`（方法只用標準型別和 `platform/cloudflare` 的 `Event`），兩個實作，`cmd/apisrv` 和 `cmd/worker` 依 `VIDEO_HOST`（`local` 或 `cloudflare`，沒設定時啟動失敗）組裝：
 
 | 方法 | 說明 |
 |---|---|
 | `CreateUpload(ctx, sizeBytes int64, maxDuration time.Duration) (videoID, uploadURL string, err error)` | 建立一次性 tus 上傳網址；影片一開始需要簽章才能播放 |
 | `SetPublic(ctx, videoID string, public bool) error` | 發布時設為公開；下架時改回需要簽章 |
 | `Delete(ctx, videoID string) error` | 刪除影片；影片已經不存在時不算錯誤 |
+| `Status(ctx, videoID string) (cloudflare.Event, error)` | 查詢影片目前的狀態，給對帳工作用；還在上傳或轉檔時 `Ready`、`Failed` 都是 false；影片不存在時回傳 `cloudflare.ErrVideoNotFound` |
 | `PlaybackURL(videoID string) string`、`ThumbnailURL(videoID string, at time.Duration) string` | 組網址，不呼叫 API |
 
 **`platform/cloudflare`**（等有帳號才驗證）：
 - `CreateUpload`：`POST /accounts/{account_id}/stream?direct_user=true`，帶 `Tus-Resumable: 1.0.0`、`Upload-Length`、`Upload-Metadata`（`maxdurationseconds` 120、`requiresignedurls`、`expiry` 6 小時後）。回應的 `Location` 是上傳網址，`stream-media-id` 是影片 id。
 - `SetPublic`：`POST /accounts/{account_id}/stream/{uid}`，本文 `{"requireSignedURLs": <!public>}`。
 - `Delete`：`DELETE /accounts/{account_id}/stream/{uid}`，404 視為成功。
+- `Status`：`GET /accounts/{account_id}/stream/{uid}`，回應的 `result` 和 webhook 本文是同一種影片物件，用同一段解析轉成 `Event`；404 回傳 `ErrVideoNotFound`。
 - 播放網址 `https://customer-<code>.cloudflarestream.com/<uid>/manifest/video.m3u8`；縮圖 `…/<uid>/thumbnails/thumbnail.jpg?time=<秒>s`。
 - webhook 驗證：`Webhook-Signature: time=<unix>,sig1=<hex>`，`sig1` 是用 webhook secret 對 `<time>.<body>` 算的 HMAC-SHA256；時間差超過 5 分鐘拒絕。驗證和解析放在這個 package（`ParseWebhook(header, body []byte, secret string, now time.Time) (Event, error)`），`Event` 只有 `VideoID`、`Ready bool`、`Failed bool`、`Duration`、`Width`、`Height`。
-- 設定：`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STREAM_TOKEN`、`CLOUDFLARE_STREAM_CUSTOMER_CODE`、`CLOUDFLARE_STREAM_WEBHOOK_SECRET`。
-- 測試用 `httptest` 假的 Cloudflare API，驗證送出的請求和解析回應；`ParseWebhook` 用固定的 secret 和本文測簽章、過期、格式錯誤。
+- 影片物件的欄位（webhook 本文和 `Status` 的回應相同）：`uid` → `VideoID`；`readyToStream` 為 true 且 `status.state` 是 `ready` → `Ready`；`status.state` 是 `error` → `Failed`（`status.errorReasonCode`、`errorReasonText` 寫進 log）；`duration`（秒，浮點數）→ `Duration`；`input.width`、`input.height` → `Width`、`Height`。
+- webhook 訂閱：**一個 Cloudflare 帳號只能有一個 webhook**，而且 Cloudflare 不會送到 `localhost` 或內網 IP。用 `PUT /accounts/{account_id}/stream/webhook`（本文 `{"notificationUrl": "<公開網址>/webhooks/video"}`）設定，回應的 `secret` 就是 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`。開發和正式環境各用一個 Cloudflare 帳號，避免互相蓋掉 webhook。開發時用 Quick Tunnel（`cloudflared tunnel --url http://localhost:8080`）取得公開網址；網址每次啟動都會變，要重新設定 webhook。步驟寫在 `docs/cloudflare-stream.md`。
+- 設定：`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STREAM_TOKEN`（需要 Stream Write 權限）、`CLOUDFLARE_STREAM_CUSTOMER_CODE`、`CLOUDFLARE_STREAM_WEBHOOK_SECRET`。
+- 測試用 `httptest` 假的 Cloudflare API，驗證送出的請求和解析回應（包括 `Status` 的處理中、完成、失敗、404）；`ParseWebhook` 用固定的 secret 和本文測簽章、過期、格式錯誤。
 
 **`platform/localvideo`**（開發用）：
 - 用 `github.com/tus/tusd/v2` 的 handler 接收上傳，掛在 `apisrv` 的 `/dev/video/uploads/`，檔案存在 `LOCAL_VIDEO_DIR`（預設 `server/.localvideo/`，加進 `.gitignore`）。`CreateUpload` 在本機建立 tus 上傳（大小即 `sizeBytes`），回傳完整網址。
 - 上傳完成時：用 `ffprobe` 讀長度、寬高，用和 Cloudflare 相同的格式和簽章，對 `apisrv` 自己的 webhook 網址發出事件（`ffprobe` 失敗時發失敗事件）。長度超過上限也發失敗事件，模擬 Cloudflare 的 `maxdurationseconds`。
+- `Status`：回傳上傳完成時 `ffprobe` 得到的結果（和發出的 webhook 相同）；還沒上傳完成時 `Ready`、`Failed` 都是 false；找不到上傳時回傳 `cloudflare.ErrVideoNotFound`。
 - 播放：`/dev/video/<id>.mp4` 直接提供原檔；縮圖：`/dev/video/<id>/thumbnail.jpg?time=<秒>s`，用 `ffmpeg` 擷取並快取。`SetPublic` 只記錄狀態，本機不檢查簽章。
 - 網址前綴用 `LOCAL_VIDEO_BASE_URL`（預設 `http://localhost:8080`）。
 - 只在 `VIDEO_HOST=local` 時掛上這些路由。需要 `ffmpeg` 的測試在找不到 `ffmpeg`、`ffprobe` 時 `t.Skip`，`make test` 和 CI 不需要安裝。
@@ -131,12 +137,16 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 ```
 
 - **建立**：`POST /v1/me/works` 在交易裡建立作品（`processing`）和標籤，再呼叫 `CreateUpload`；`CreateUpload` 失敗時整筆回滾。
-- **webhook**：`POST /webhooks/video`（不在 OpenAPI 規格裡，因為要讀原始本文驗簽章；在 `handler` 用一般的 chi route 實作，呼叫 `work.Service`）。
-  - 簽章錯誤 → 401。找不到影片 id、或作品已經不是 `processing` → 200，什麼都不做（Cloudflare 會重送）。
+- **影片事件**：`work.Service.HandleVideoEvent(ctx, cloudflare.Event)` 處理轉檔結果。webhook 和對帳工作都呼叫它，所以同一個事件來兩次也安全。
+  - 找不到影片 id、或作品已經不是 `processing` → 什麼都不做。
   - 失敗事件 → `failed`（`transcode_failed`）。
   - 完成事件：寬度 ≥ 高度 → `failed`（`not_vertical`）；長度超過 120.5 秒 → `failed`（`too_long`）；否則在同一個交易裡填長度和寬高，並排 `work.ModerateArgs{WorkID}`。
+  - `Ready`、`Failed` 都是 false（還在處理）→ 什麼都不做。
+- **webhook**：`POST /webhooks/video`（不在 OpenAPI 規格裡，因為要讀原始本文驗簽章；在 `handler` 用一般的 chi route 實作）。簽章錯誤 → 401；否則呼叫 `HandleVideoEvent` 並回 200（包括什麼都沒做的情況），處理出錯時回 500，讓 Cloudflare 重送。
 - **審核作品工作**（`worker`）：作品仍是 `processing` 才處理；呼叫 `SetPublic(true)`，成功後設為 `published`、填 `published_at`。重複執行安全。上架前在這裡接 Rekognition。
-- **逾時**：`worker` 每小時找 `created_at` 超過 24 小時還是 `processing` 的作品，設為 `failed`（`upload_expired`），並呼叫 `Delete`（失敗只寫 log）。
+- **對帳和逾時**：webhook 可能漏掉（服務暫時無法連線、Cloudflare 重送也失敗、開發時 tunnel 沒開），所以 `worker` 每 5 分鐘找 `created_at` 超過 10 分鐘還是 `processing` 的作品（依 `created_at` 由舊到新，每次最多 100 個）：
+  - 超過 24 小時 → 設為 `failed`（`upload_expired`），並呼叫 `Delete`（失敗只寫 log）。
+  - 其他的呼叫 `Status`：拿到結果就交給 `HandleVideoEvent`；`ErrVideoNotFound`（例如還沒開始上傳）或其他錯誤就跳過，寫 log，等下一輪。
 - **取消上傳**：設計師離開上傳畫面（確認取消）時，App 呼叫 `DELETE /v1/me/works/{workId}`。只能刪除自己的 `processing` 作品，其他狀態 409 `WORK_NOT_CANCELLABLE`；刪除前呼叫 `Delete`（失敗只寫 log，影片會在上傳網址過期後失效）。這是這一輪唯一的刪除，一般的刪除作品在下一輪。
 - **下架和恢復**：照 `CLAUDE.md`，管理員的審核決定放在 `flow/enforcement`，紀錄存在 `moderation`。
   - `moderation` 新增 `moderation_actions`：`id`、`target_type`（`work`）、`target_id`（只存 id，不設外鍵）、`action`（`hide`、`unhide`）、`reason`、`created_at`；索引 `(target_type, target_id)`。`moderation.Service.Record(ctx, ...)`。
@@ -220,13 +230,14 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 
 ## 驗證
 
-- server：`make test` 涵蓋上面每一條驗證、狀態流轉、webhook 簽章、重複 webhook、逾時、下架和恢復、刪除帳號、請求大小上限；`localvideo` 用一支小的測試影片跑一次完整流程（有 ffmpeg 時）。
+- server：`make test` 涵蓋上面每一條驗證、狀態流轉、webhook 簽章、重複 webhook、對帳（補上漏掉的完成和失敗、還在處理、影片不存在）、逾時、下架和恢復、刪除帳號、請求大小上限；`localvideo` 用一支小的測試影片跑一次完整流程（有 ffmpeg 時）。
+- Cloudflare（手動，用開發帳號）：`VIDEO_HOST=cloudflare` 加上 Quick Tunnel，照 `docs/cloudflare-stream.md` 設定 webhook，在模擬器上傳一支影片，確認 webhook 把作品變成已發布、能播放、看得到封面；再關掉 tunnel 上傳一支，確認對帳工作會把它補成已發布。PR 附截圖。
 - App：Jest 涵蓋上傳表單、標籤建議、作品分頁的各種狀態、播放頁。
 - 模擬器（`VIDEO_HOST=local`）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中斷網路後恢復會續傳；`make work-hide` 後顧客看不到、設計師看到原因。PR 附截圖。
 
 ## 留給實作者
 
-- Cloudflare API 的細節（`expiry` 的格式和上限、webhook 本文的欄位名稱）照官方文件，有疑問時在程式註解寫出依據的文件網址。
+- Cloudflare API 的細節（`expiry` 的格式和上限、影片物件的其他欄位）照官方文件，有疑問時在程式註解寫出依據的文件網址。webhook 的限制和本機測試：https://developers.cloudflare.com/stream/manage-video-library/using-webhooks/、https://developers.cloudflare.com/stream/examples/test-webhooks-locally/。
 - 初始標籤的完整清單。
 - 封面滑桿的產生頻率（放開時產生，或拖曳時節流產生）。
 - `failureReason` 對應的白話文。
