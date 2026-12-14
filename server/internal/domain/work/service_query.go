@@ -134,3 +134,13 @@ func (s *Service) details(ctx context.Context, works []Work, designers map[uuid.
 	}
 	return out, nil
 }
+
+// PlaybackURL 回傳影片的播放網址；handler 只在作品已發布時使用。
+func (s *Service) PlaybackURL(videoID string) string {
+	return s.video.PlaybackURL(videoID)
+}
+
+// ThumbnailURL 回傳影片在 at 的縮圖網址；handler 只在作品已發布時使用。
+func (s *Service) ThumbnailURL(videoID string, at time.Duration) string {
+	return s.video.ThumbnailURL(videoID, at)
+}

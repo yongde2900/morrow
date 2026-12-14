@@ -16,6 +16,8 @@ tags:
     description: 註冊、登入、登出、目前使用者、刪除帳號
   - name: designer
     description: 設計師身分和設計師申請
+  - name: work
+    description: 設計師的作品：上傳、發布、瀏覽、風格標籤
 
 paths:
   /v1/app/config:
@@ -326,6 +328,141 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /v1/style-tags:
+    get:
+      operationId: listStyleTags
+      tags: [work]
+      summary: 搜尋風格標籤
+      description: |
+        回傳類別裡名稱含 q 的標籤，最多 20 個。q 沒填時回傳全部，作品數多的在前；
+        有 q 時名稱以 q 開頭的在前。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [hair]
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleTagList"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/works:
+    post:
+      operationId: createMyWork
+      tags: [work]
+      summary: 建立作品並取得影片上傳網址
+      description: |
+        建立一支處理中的作品。App 把影片以 multipart/form-data（欄位名稱 file）POST 到 uploadUrl；
+        轉檔完成並通過審核後作品自動發布。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkInput"
+      responses:
+        "201":
+          description: 已建立
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedWork"
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listMyWorks
+      tags: [work]
+      summary: 自己的作品
+      description: 四種狀態都會列出，新的在前。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkPage"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/works/{workId}:
+    delete:
+      operationId: cancelMyWork
+      tags: [work]
+      summary: 取消上傳
+      description: 只有處理中的作品可以取消（`WORK_NOT_CANCELLABLE`）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkId"
+      responses:
+        "204":
+          description: 已取消
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/designers/{userId}/works:
+    get:
+      operationId: listDesignerWorks
+      tags: [work]
+      summary: 設計師已發布的作品
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkPage"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/works/{workId}:
+    get:
+      operationId: getWork
+      tags: [work]
+      summary: 取得已發布的作品
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -338,6 +475,21 @@ components:
       name: serviceId
       in: path
       required: true
+      schema:
+        type: string
+
+    WorkId:
+      name: workId
+      in: path
+      required: true
+      schema:
+        type: string
+
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: 上一頁回傳的 nextCursor；沒填表示第一頁
       schema:
         type: string
 
@@ -615,6 +767,170 @@ components:
           description: 依設計師排定的順序
           items:
             $ref: "#/components/schemas/DesignerService"
+
+    StyleTag:
+      type: object
+      required: [id, name, workCount]
+      properties:
+        id:
+          type: string
+          example: 0193a7b2-5c1e-7d2f-9a10-3b4c5d6e7f80
+        name:
+          type: string
+          example: 剪髮
+        workCount:
+          type: integer
+          description: 使用這個標籤、已發布的作品數
+          example: 12
+
+    StyleTagList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StyleTag"
+
+    WorkInput:
+      type: object
+      required: [tags, coverTimeMs, sizeBytes]
+      properties:
+        description:
+          type: string
+          description: 0–300 個字、最多 10 行；可以不填
+          example: 夏日挑染
+        tags:
+          type: array
+          description: 1–5 個標籤名稱，不存在的標籤會建立；順序會保留
+          items:
+            type: string
+          example: [挑染, 短髮]
+        serviceId:
+          type: string
+          description: 關聯的服務項目 id，必須是自己的；可以不填
+        coverTimeMs:
+          type: integer
+          description: 封面取自影片的第幾毫秒，0–120000
+          example: 1500
+        sizeBytes:
+          type: integer
+          format: int64
+          description: 影片檔案大小（位元組），1 到 1 GiB
+          example: 52428800
+
+    CreatedWork:
+      type: object
+      required: [work, uploadUrl]
+      properties:
+        work:
+          $ref: "#/components/schemas/Work"
+        uploadUrl:
+          type: string
+          description: 一次性的影片上傳網址
+
+    WorkStatus:
+      type: string
+      description: processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架
+      enum: [processing, failed, published, hidden]
+
+    WorkFailureReason:
+      type: string
+      enum: [transcode_failed, upload_expired, not_vertical, too_long]
+
+    WorkTag:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          example: 挑染
+
+    WorkService:
+      type: object
+      required: [id, name, price, priceIsStarting]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          example: 剪髮
+        price:
+          type: integer
+          description: 新台幣整數
+          example: 800
+        priceIsStarting:
+          type: boolean
+          description: true 時價格顯示「起」
+        durationMinutes:
+          type: integer
+          description: 服務時間（分鐘）；沒填時不出現
+          example: 60
+
+    WorkDesigner:
+      type: object
+      required: [userId, displayName]
+      properties:
+        userId:
+          type: string
+        displayName:
+          type: string
+          example: Amy
+
+    Work:
+      type: object
+      required: [id, status, description, tags, createdAt, designer]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/WorkStatus"
+        description:
+          type: string
+          description: 沒填時是空字串
+        tags:
+          type: array
+          description: 依設計師填寫的順序
+          items:
+            $ref: "#/components/schemas/WorkTag"
+        service:
+          $ref: "#/components/schemas/WorkService"
+        coverUrl:
+          type: string
+          description: 已發布時才有
+        playbackUrl:
+          type: string
+          description: 已發布時才有
+        durationMs:
+          type: integer
+          description: 轉檔完成後才有
+        failureReason:
+          $ref: "#/components/schemas/WorkFailureReason"
+        hiddenReason:
+          type: string
+          description: 下架原因，只在自己的作品清單裡 hidden 時有值
+        createdAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+        designer:
+          $ref: "#/components/schemas/WorkDesigner"
+
+    WorkPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Work"
+        nextCursor:
+          type: string
+          description: 有下一頁時才有；當作下一次請求的 cursor
 
     Problem:
       type: object

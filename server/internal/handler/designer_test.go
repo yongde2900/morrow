@@ -17,7 +17,13 @@ const validApplication = `{"displayName":"Amy","shopName":"Mori Hair","instagram
 // registerUser 註冊一個新帳號，回傳 Authorization header 和回應裡的 user。
 func registerUser(t *testing.T, srv *httptest.Server) (string, map[string]any) {
 	t.Helper()
-	got := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
+	return registerUserWith(t, srv, "amy@example.com")
+}
+
+// registerUserWith 用指定的 email 註冊，同一個測試要兩個帳號時用。
+func registerUserWith(t *testing.T, srv *httptest.Server, email string) (string, map[string]any) {
+	t.Helper()
+	got := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"`+email+`","password":"correct-horse"}`)
 	if got.status != http.StatusCreated {
 		t.Fatalf("register: %d %v", got.status, got.body)
 	}

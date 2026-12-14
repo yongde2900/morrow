@@ -3,9 +3,11 @@ package handler_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,30 +17,59 @@ import (
 	"github.com/yongde2900/morrow/server/internal/api/gen"
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/handler"
+	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
+	"github.com/yongde2900/morrow/server/internal/platform/river"
 )
 
-// newServer 回傳 API 伺服器，以及和它共用資料庫的 designer.Service，讓測試直接審核申請。
-func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
+// testEnv 是測試用的 API 伺服器和它共用的服務，讓測試直接審核申請、推進作品。
+type testEnv struct {
+	srv       *httptest.Server
+	db        *db.DB
+	designers *designer.Service
+	works     *work.Service
+	video     *fakeVideo
+}
+
+const webhookSecret = "whsec-test"
+
+func newEnv(t *testing.T) *testEnv {
 	t.Helper()
 	d := dbtest.New(t)
 	authSvc := auth.NewService(d, redistest.New(t))
 	designerSvc := designer.NewService(d, authSvc)
+	inserter, err := river.NewInserter(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	video := &fakeVideo{}
+	workSvc := work.NewService(d, designerSvc, video, inserter)
 	router, err := handler.NewRouter(
-		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0"},
-		authSvc,
-		designerSvc,
-		account.NewService(authSvc, designerSvc, 0),
+		handler.Config{MinSupportedAppVersion: "1.0.0", LatestAppVersion: "1.2.0", VideoWebhookSecret: webhookSecret},
+		handler.Deps{
+			Auth:     authSvc,
+			Designer: designerSvc,
+			Account:  account.NewService(authSvc, designerSvc, 0),
+			Work:     workSvc,
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return srv, designerSvc
+	return &testEnv{srv: srv, db: d, designers: designerSvc, works: workSvc, video: video}
+}
+
+// newServer 回傳 API 伺服器，以及和它共用資料庫的 designer.Service，讓測試直接審核申請。
+func newServer(t *testing.T) (*httptest.Server, *designer.Service) {
+	t.Helper()
+	env := newEnv(t)
+	return env.srv, env.designers
 }
 
 type response struct {
@@ -208,7 +239,17 @@ func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
 			}
 			checked++
 			// 路徑參數用合法的 UUID 填入；body 依規格產生，避免在認證之前就被請求驗證擋下回 400。
-			url := pathParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000000")
+			target := pathParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000000")
+			// 必填的 query 參數也要填，否則會在認證之前被請求驗證擋下。
+			query := url.Values{}
+			for _, p := range op.Parameters {
+				if p.Value.In == "query" && p.Value.Required {
+					query.Set(p.Value.Name, fmt.Sprint(minimalValue(p.Value.Schema.Value)))
+				}
+			}
+			if len(query) > 0 {
+				target += "?" + query.Encode()
+			}
 			body := ""
 			if op.RequestBody != nil {
 				raw, err := json.Marshal(minimalValue(op.RequestBody.Value.Content["application/json"].Schema.Value))
@@ -217,7 +258,7 @@ func TestEveryBearerOperationRejectsMissingToken(t *testing.T) {
 				}
 				body = string(raw)
 			}
-			got := call(t, srv, method, url, "", body)
+			got := call(t, srv, method, target, "", body)
 			if got.status != http.StatusUnauthorized || got.body["code"] != "UNAUTHENTICATED" {
 				t.Errorf("%s %s without token = %d %v, want 401 UNAUTHENTICATED", method, path, got.status, got.body)
 			}

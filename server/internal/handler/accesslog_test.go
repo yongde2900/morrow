@@ -144,7 +144,7 @@ func TestRouterLogsRejectedRequests(t *testing.T) {
 	d := dbtest.New(t)
 	authSvc := auth.NewService(d, redistest.New(t))
 	designerSvc := designer.NewService(d, authSvc)
-	router, err := NewRouter(Config{}, authSvc, designerSvc, account.NewService(authSvc, designerSvc, 0))
+	router, err := NewRouter(Config{}, Deps{Auth: authSvc, Designer: designerSvc, Account: account.NewService(authSvc, designerSvc, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}
