@@ -106,7 +106,7 @@
 
 - [ ] **Step 1:** 測試：
   - `stream_test.go`（`httptest` 假的 Cloudflare API，驗證送出的 method、path、header、本文）：
-    - `CreateUpload(ctx, 5_000_000, 120*time.Second)`：`POST /accounts/acc/stream?direct_user=true`，`Authorization: Bearer tok`、`Tus-Resumable: 1.0.0`、`Upload-Length: 5000000`、`Upload-Metadata` 解 base64 後含 `maxdurationseconds 120`、`requiresignedurls`、`expiry`（RFC 3339，約 6 小時後）；回應 `Location` 和 `stream-media-id` header → 回傳 `uploadURL`、`videoID`。API 回 4xx → 回傳錯誤。
+    - `CreateUpload(ctx, 5_000_000, 120*time.Second)`：`POST /accounts/acc/stream?direct_user=true`，`Authorization: Bearer tok`、`Tus-Resumable: 1.0.0`、`Upload-Length: 5000000`、`Upload-Metadata` 解 base64 後含 `maxDurationSeconds 120`、`requiresignedurls`、`expiry`（RFC 3339，約 6 小時後）；回應 `Location` 和 `stream-media-id` header → 回傳 `uploadURL`、`videoID`。API 回 4xx → 回傳錯誤。
     - `SetPublic(ctx, "v1", true)`：`POST /accounts/acc/stream/v1`，本文 `{"requireSignedURLs":false}`；`false` → `true`。
     - `Delete`：`DELETE /accounts/acc/stream/v1`；404 → `nil`；500 → 錯誤。
     - `Status`：回應 `{"result":{...}}` 四種情況：`readyToStream: true` + `status.state: "ready"` → `Ready`，帶 `duration: 12.5`、`input.width: 1080`、`input.height: 1920` → `Duration == 12500*time.Millisecond`、寬高；`status.state: "error"` → `Failed`；`status.state: "inprogress"` → 兩個都 false；404 → `ErrVideoNotFound`。

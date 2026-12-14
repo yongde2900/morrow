@@ -70,7 +70,7 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 | `PlaybackURL(videoID string) string`、`ThumbnailURL(videoID string, at time.Duration) string` | 組網址，不呼叫 API |
 
 **`platform/cloudflare`**（等有帳號才驗證）：
-- `CreateUpload`：`POST /accounts/{account_id}/stream?direct_user=true`，帶 `Tus-Resumable: 1.0.0`、`Upload-Length`、`Upload-Metadata`（`maxdurationseconds` 120、`requiresignedurls`、`expiry` 6 小時後）。回應的 `Location` 是上傳網址，`stream-media-id` 是影片 id。
+- `CreateUpload`：`POST /accounts/{account_id}/stream?direct_user=true`，帶 `Tus-Resumable: 1.0.0`、`Upload-Length`、`Upload-Metadata`（`maxDurationSeconds` 120、`requiresignedurls`、`expiry` 6 小時後）。回應的 `Location` 是上傳網址，`stream-media-id` 是影片 id。
 - `SetPublic`：`POST /accounts/{account_id}/stream/{uid}`，本文 `{"requireSignedURLs": <!public>}`。
 - `Delete`：`DELETE /accounts/{account_id}/stream/{uid}`，404 視為成功。
 - `Status`：`GET /accounts/{account_id}/stream/{uid}`，回應的 `result` 和 webhook 本文是同一種影片物件，用同一段解析轉成 `Event`；404 回傳 `ErrVideoNotFound`。
@@ -85,7 +85,7 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 
 **`platform/localvideo`**（開發用）：
 - 用 `github.com/tus/tusd/v2` 的 handler 接收上傳，掛在 `apisrv` 的 `/dev/video/uploads/`，檔案存在 `LOCAL_VIDEO_DIR`（預設 `server/.localvideo/`，加進 `.gitignore`）。`CreateUpload` 在本機建立 tus 上傳（大小即 `sizeBytes`），回傳完整網址。
-- 上傳完成時：用 `ffprobe` 讀長度、寬高，用和 Cloudflare 相同的格式和簽章，對 `apisrv` 自己的 webhook 網址發出事件（`ffprobe` 失敗時發失敗事件）。長度超過上限也發失敗事件，模擬 Cloudflare 的 `maxdurationseconds`。
+- 上傳完成時：用 `ffprobe` 讀長度、寬高，用和 Cloudflare 相同的格式和簽章，對 `apisrv` 自己的 webhook 網址發出事件（`ffprobe` 失敗時發失敗事件）。長度超過上限也發失敗事件，模擬 Cloudflare 的 `maxDurationSeconds`。
 - `Status`：回傳上傳完成時 `ffprobe` 得到的結果（和發出的 webhook 相同）；還沒上傳完成時 `Ready`、`Failed` 都是 false；找不到上傳時回傳 `cloudflare.ErrVideoNotFound`。
 - 播放：`/dev/video/<id>.mp4` 直接提供原檔；縮圖：`/dev/video/<id>/thumbnail.jpg?time=<秒>s`，用 `ffmpeg` 擷取並快取。`SetPublic` 只記錄狀態，本機不檢查簽章。
 - 網址前綴用 `LOCAL_VIDEO_BASE_URL`（預設 `http://localhost:8080`）。
