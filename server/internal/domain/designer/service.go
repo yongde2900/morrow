@@ -190,6 +190,15 @@ func (s *Service) UnhideUser(ctx context.Context, userID uuid.UUID) error {
 	return s.store.setHiddenAt(ctx, userID, nil)
 }
 
+// ActiveDesigner 回傳目前可以操作的設計師；不是設計師或帳號刪除中（hidden_at 有值）時回傳 ErrNotDesigner。
+func (s *Service) ActiveDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
+	d, err := s.store.findVisibleDesigner(ctx, userID)
+	if errors.Is(err, ErrDesignerNotFound) {
+		return nil, ErrNotDesigner
+	}
+	return d, err
+}
+
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 	displayName, displayNameOK := textutil.Normalize(in.DisplayName)

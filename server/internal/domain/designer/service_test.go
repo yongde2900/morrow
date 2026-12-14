@@ -513,3 +513,30 @@ func TestProfileNotFound(t *testing.T) {
 		t.Fatalf("unhidden: Profile() error = %v", err)
 	}
 }
+
+func TestActiveDesigner(t *testing.T) {
+	s, userID := newDesigner(t)
+	ctx := context.Background()
+
+	d, err := s.ActiveDesigner(ctx, userID)
+	if err != nil {
+		t.Fatalf("ActiveDesigner() error = %v", err)
+	}
+	if d.UserID != userID || d.DisplayName != "Amy" {
+		t.Errorf("ActiveDesigner() = %+v", d)
+	}
+
+	if err := s.HideUser(ctx, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ActiveDesigner(ctx, userID); !errors.Is(err, ErrNotDesigner) {
+		t.Errorf("hidden designer: error = %v, want ErrNotDesigner", err)
+	}
+}
+
+func TestActiveDesignerNotDesigner(t *testing.T) {
+	s, d := newTestService(t)
+	if _, err := s.ActiveDesigner(context.Background(), createUser(t, d)); !errors.Is(err, ErrNotDesigner) {
+		t.Errorf("error = %v, want ErrNotDesigner", err)
+	}
+}

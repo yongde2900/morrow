@@ -110,6 +110,19 @@ func (s *Service) ReorderServiceItems(ctx context.Context, userID uuid.UUID, ids
 	return ordered, nil
 }
 
+// ServiceItemsByID 回傳 ids 對應的服務項目；不存在的 id 不在結果裡。
+func (s *Service) ServiceItemsByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ServiceItem, error) {
+	items, err := s.store.serviceItemsByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]ServiceItem, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	return byID, nil
+}
+
 // editServiceItems 在交易裡鎖住使用者、確認是設計師後執行 fn，
 // 同一位設計師對服務項目的修改因此依序執行。
 func (s *Service) editServiceItems(ctx context.Context, userID uuid.UUID, fn func(ctx context.Context) error) error {

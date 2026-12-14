@@ -1,0 +1,89 @@
+package work
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/uptrace/bun"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+)
+
+type store struct {
+	db *db.DB
+}
+
+// ensureTags 確保 hair 類別有 names 這些標籤，回傳和 names 同順序的標籤。
+// 先 INSERT … ON CONFLICT DO NOTHING 再查，同時建立同一個新標籤的交易都會成功。
+func (s *store) ensureTags(ctx context.Context, names []string) ([]StyleTag, error) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	fresh := make([]StyleTag, len(names))
+	for i, name := range names {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return nil, err
+		}
+		fresh[i] = StyleTag{ID: id, CategoryID: CategoryHair, Name: name, CreatedAt: now}
+	}
+	if _, err := s.db.Conn(ctx).NewInsert().Model(&fresh).On("CONFLICT (category_id, name) DO NOTHING").Exec(ctx); err != nil {
+		return nil, err
+	}
+
+	var found []StyleTag
+	err := s.db.Conn(ctx).NewSelect().Model(&found).
+		Where("category_id = ?", CategoryHair).
+		Where("name IN (?)", bun.In(names)).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]StyleTag, len(found))
+	for _, tag := range found {
+		byName[tag.Name] = tag
+	}
+	tags := make([]StyleTag, len(names))
+	for i, name := range names {
+		tags[i] = byName[name]
+	}
+	return tags, nil
+}
+
+// insertWork 新增作品和它的標籤關聯；標籤的 position 依 tags 的順序。
+func (s *store) insertWork(ctx context.Context, w *Work, tags []StyleTag) error {
+	if _, err := s.db.Conn(ctx).NewInsert().Model(w).Exec(ctx); err != nil {
+		return err
+	}
+	links := make([]workStyleTag, len(tags))
+	for i, tag := range tags {
+		links[i] = workStyleTag{WorkID: w.ID, TagID: tag.ID, Position: i}
+	}
+	_, err := s.db.Conn(ctx).NewInsert().Model(&links).Exec(ctx)
+	return err
+}
+
+// lockOwnWork 鎖住設計師自己的作品並回傳；不存在或不是自己的時回傳 ErrWorkNotFound。
+// 必須在 RunInTx 裡呼叫。
+func (s *store) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID) (*Work, error) {
+	w := new(Work)
+	err := s.db.Conn(ctx).NewSelect().Model(w).
+		Where("id = ?", workID).
+		Where("designer_id = ?", designerID).
+		For("UPDATE").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrWorkNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// deleteWork 刪除作品；標籤關聯隨外鍵一起刪除。
+func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
+	_, err := s.db.Conn(ctx).NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
+	return err
+}

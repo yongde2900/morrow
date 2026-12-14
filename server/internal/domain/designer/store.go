@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
@@ -115,6 +116,16 @@ func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Des
 func (s *store) serviceItems(ctx context.Context, designerID uuid.UUID) ([]ServiceItem, error) {
 	items := []ServiceItem{}
 	err := s.db.Conn(ctx).NewSelect().Model(&items).Where("designer_id = ?", designerID).Order("position ASC", "id ASC").Scan(ctx)
+	return items, err
+}
+
+// serviceItemsByID 回傳 ids 對應的服務項目；ids 是空的時不查詢。
+func (s *store) serviceItemsByID(ctx context.Context, ids []uuid.UUID) ([]ServiceItem, error) {
+	items := []ServiceItem{}
+	if len(ids) == 0 {
+		return items, nil
+	}
+	err := s.db.Conn(ctx).NewSelect().Model(&items).Where("id IN (?)", bun.In(ids)).Scan(ctx)
 	return items, err
 }
 
