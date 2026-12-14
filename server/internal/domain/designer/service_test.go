@@ -540,3 +540,32 @@ func TestActiveDesignerNotDesigner(t *testing.T) {
 		t.Errorf("error = %v, want ErrNotDesigner", err)
 	}
 }
+
+func TestDesignerIgnoresHiddenAt(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID := createUser(t, d)
+	makeDesigner(t, d, userID)
+	if err := s.HideUser(ctx, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Designer(ctx, userID)
+	if err != nil {
+		t.Fatalf("Designer() error = %v", err)
+	}
+	if got.UserID != userID || got.DisplayName != "Amy" || got.HiddenAt == nil {
+		t.Errorf("Designer() = %+v", got)
+	}
+}
+
+func TestDesignerNotFound(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+
+	for name, id := range map[string]uuid.UUID{"not a designer": createUser(t, d), "unknown": uuid.Must(uuid.NewV7())} {
+		if _, err := s.Designer(ctx, id); !errors.Is(err, ErrDesignerNotFound) {
+			t.Errorf("%s: Designer() error = %v, want ErrDesignerNotFound", name, err)
+		}
+	}
+}

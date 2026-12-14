@@ -178,3 +178,86 @@ func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, li
 		Scan(ctx)
 	return works, err
 }
+
+// listWorks 回傳設計師的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
+// publishedOnly 時只回傳已發布且 owner_hidden_at 為空的。
+func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOnly, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
+	var works []Work
+	q := s.db.Conn(ctx).NewSelect().Model(&works).Where("designer_id = ?", designerID)
+	if publishedOnly {
+		q = q.Where("status = ?", StatusPublished).Where("owner_hidden_at IS NULL")
+	}
+	if hasCursor {
+		q = q.Where("(created_at, id) < (?, ?)", before, beforeID)
+	}
+	err := q.OrderExpr("created_at DESC, id DESC").Limit(int64(limit)).Scan(ctx)
+	return works, err
+}
+
+// publishedWork 回傳已發布且 owner_hidden_at 為空的作品；沒有時回傳 ErrWorkNotFound。
+func (s *store) publishedWork(ctx context.Context, id uuid.UUID) (*Work, error) {
+	w := new(Work)
+	err := s.db.Conn(ctx).NewSelect().Model(w).
+		Where("id = ?", id).
+		Where("status = ?", StatusPublished).
+		Where("owner_hidden_at IS NULL").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrWorkNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// tagsByWork 一次取出 workIDs 的標籤，每支作品的標籤依 position 排序。
+func (s *store) tagsByWork(ctx context.Context, workIDs []uuid.UUID) (map[uuid.UUID][]StyleTag, error) {
+	var rows []struct {
+		WorkID uuid.UUID `bun:"work_id"`
+		StyleTag
+	}
+	err := s.db.Conn(ctx).NewSelect().
+		TableExpr("work_style_tags AS wt").
+		Join("JOIN style_tags AS t ON t.id = wt.tag_id").
+		ColumnExpr("wt.work_id, t.id, t.category_id, t.name, t.created_at").
+		Where("wt.work_id IN (?)", bun.In(workIDs)).
+		OrderExpr("wt.work_id, wt.position").
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	byWork := make(map[uuid.UUID][]StyleTag, len(workIDs))
+	for _, r := range rows {
+		byWork[r.WorkID] = append(byWork[r.WorkID], r.StyleTag)
+	}
+	return byWork, nil
+}
+
+// searchTags 回傳 category 裡名稱含 q 的標籤和它們的已發布作品數。
+// 用 strpos 比對，q 裡的 % 和 _ 就是一般字元；q 為空時不篩選。
+func (s *store) searchTags(ctx context.Context, category, q string, limit int) ([]TagSuggestion, error) {
+	var rows []struct {
+		StyleTag
+		WorkCount int `bun:"work_count"`
+	}
+	err := s.db.Conn(ctx).NewRaw(`
+		SELECT t.id, t.category_id, t.name, t.created_at, count(w.id) AS work_count
+		FROM style_tags AS t
+		LEFT JOIN work_style_tags AS wt ON wt.tag_id = t.id
+		LEFT JOIN works AS w ON w.id = wt.work_id AND w.status = ? AND w.owner_hidden_at IS NULL
+		WHERE t.category_id = ? AND (? = '' OR strpos(t.name, ?) > 0)
+		GROUP BY t.id
+		ORDER BY (? <> '' AND starts_with(t.name, ?)) DESC, work_count DESC, t.name ASC
+		LIMIT ?`,
+		StatusPublished, category, q, q, q, q, limit,
+	).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TagSuggestion, len(rows))
+	for i, r := range rows {
+		out[i] = TagSuggestion{Tag: r.StyleTag, WorkCount: r.WorkCount}
+	}
+	return out, nil
+}

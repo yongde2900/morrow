@@ -199,6 +199,11 @@ func (s *Service) ActiveDesigner(ctx context.Context, userID uuid.UUID) (*Design
 	return d, err
 }
 
+// Designer 回傳設計師，不看 hidden_at（帳號刪除中的設計師也回傳）；不是設計師時回傳 ErrDesignerNotFound。
+func (s *Service) Designer(ctx context.Context, userID uuid.UUID) (*Designer, error) {
+	return s.store.findDesigner(ctx, userID)
+}
+
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 	displayName, displayNameOK := textutil.Normalize(in.DisplayName)

@@ -99,6 +99,19 @@ func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, err
 	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
 }
 
+// findDesigner 取設計師，不看 hidden_at；沒有時回傳 ErrDesignerNotFound。
+func (s *store) findDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
+	d := new(Designer)
+	err := s.db.Conn(ctx).NewSelect().Model(d).Where("user_id = ?", userID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrDesignerNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
 // findVisibleDesigner 取沒有被隱藏的設計師；沒有時回傳 ErrDesignerNotFound。
 func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
 	d := new(Designer)
