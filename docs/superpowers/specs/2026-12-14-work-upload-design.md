@@ -77,7 +77,9 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 - 播放網址 `https://customer-<code>.cloudflarestream.com/<uid>/manifest/video.m3u8`；縮圖 `…/<uid>/thumbnails/thumbnail.jpg?time=<秒>s`。
 - webhook 驗證：`Webhook-Signature: time=<unix>,sig1=<hex>`，`sig1` 是用 webhook secret 對 `<time>.<body>` 算的 HMAC-SHA256；時間差超過 5 分鐘拒絕。驗證和解析放在這個 package（`ParseWebhook(header, body []byte, secret string, now time.Time) (Event, error)`），`Event` 只有 `VideoID`、`Ready bool`、`Failed bool`、`Duration`、`Width`、`Height`。
 - 影片物件的欄位（webhook 本文和 `Status` 的回應相同）：`uid` → `VideoID`；`readyToStream` 為 true 且 `status.state` 是 `ready` → `Ready`；`status.state` 是 `error` → `Failed`（`status.errorReasonCode`、`errorReasonText` 寫進 log）；`duration`（秒，浮點數）→ `Duration`；`input.width`、`input.height` → `Width`、`Height`。
-- webhook 訂閱：**一個 Cloudflare 帳號只能有一個 webhook**，而且 Cloudflare 不會送到 `localhost` 或內網 IP。用 `PUT /accounts/{account_id}/stream/webhook`（本文 `{"notificationUrl": "<公開網址>/webhooks/video"}`）設定，回應的 `secret` 就是 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`。開發和正式環境各用一個 Cloudflare 帳號，避免互相蓋掉 webhook。開發時用 Quick Tunnel（`cloudflared tunnel --url http://localhost:8080`）取得公開網址；網址每次啟動都會變，要重新設定 webhook。步驟寫在 `docs/cloudflare-stream.md`。
+- webhook 訂閱：**一個 Cloudflare 帳號只能有一個 webhook**，而且 Cloudflare 不會送到 `localhost` 或內網 IP。用 `PUT /accounts/{account_id}/stream/webhook`（本文 `{"notificationUrl": "<公開網址>/webhooks/video"}`）設定，回應的 `secret` 就是 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`。**每次 `PUT` 都會換一個新的 secret**，舊的立刻失效，所以要用新回應裡的 secret 更新設定並重啟 `apisrv`，不然所有 webhook 都會因為簽章錯誤收到 401。開發和正式環境各用一個 Cloudflare 帳號，避免互相蓋掉 webhook 網址，也避免一邊的 `PUT` 讓另一邊的 secret 失效。開發時用 Quick Tunnel（`cloudflared tunnel --url http://localhost:8080`）取得公開網址；網址每次啟動都會變，要重新設定 webhook。步驟寫在 `docs/cloudflare-stream.md`。
+- `make stream-webhook url=<公開網址>`（`cmd/stream-webhook`，開發用）：讀 `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STREAM_TOKEN`，呼叫上面的 `PUT`（網址自動加上 `/webhooks/video`），把回應的 secret 寫進根目錄 `.env` 的 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`（沒有這一行就新增，其他行不動），不在終端機印出 secret；最後提醒重啟 `apisrv`。API 回錯誤時印出 Cloudflare 的 `errors` 並以非 0 結束，`.env` 不變。正式環境不用這個指令，直接呼叫 API 並把 secret 放進部署平台的 secret 設定。
+- `Makefile` 的 `export` 加上 `VIDEO_HOST`、`LOCAL_VIDEO_DIR`、`LOCAL_VIDEO_BASE_URL` 和四個 `CLOUDFLARE_*`，讓 `.env` 的設定傳給 `make api`、`make worker`；`.env.example` 補上這些變數的註解範例（不放真的值）。
 - 設定：`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STREAM_TOKEN`（需要 Stream Write 權限）、`CLOUDFLARE_STREAM_CUSTOMER_CODE`、`CLOUDFLARE_STREAM_WEBHOOK_SECRET`。
 - 測試用 `httptest` 假的 Cloudflare API，驗證送出的請求和解析回應（包括 `Status` 的處理中、完成、失敗、404）；`ParseWebhook` 用固定的 secret 和本文測簽章、過期、格式錯誤。
 
@@ -231,7 +233,7 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 ## 驗證
 
 - server：`make test` 涵蓋上面每一條驗證、狀態流轉、webhook 簽章、重複 webhook、對帳（補上漏掉的完成和失敗、還在處理、影片不存在）、逾時、下架和恢復、刪除帳號、請求大小上限；`localvideo` 用一支小的測試影片跑一次完整流程（有 ffmpeg 時）。
-- Cloudflare（手動，用開發帳號）：`VIDEO_HOST=cloudflare` 加上 Quick Tunnel，照 `docs/cloudflare-stream.md` 設定 webhook，在模擬器上傳一支影片，確認 webhook 把作品變成已發布、能播放、看得到封面；再關掉 tunnel 上傳一支，確認對帳工作會把它補成已發布。PR 附截圖。
+- Cloudflare（手動，用開發帳號）：`VIDEO_HOST=cloudflare` 加上 Quick Tunnel，用 `make stream-webhook` 設定 webhook，在模擬器上傳一支影片，確認 webhook 把作品變成已發布、能播放、看得到封面；再關掉 tunnel 上傳一支，確認對帳工作會把它補成已發布。PR 附截圖。
 - App：Jest 涵蓋上傳表單、標籤建議、作品分頁的各種狀態、播放頁。
 - 模擬器（`VIDEO_HOST=local`）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中斷網路後恢復會續傳；`make work-hide` 後顧客看不到、設計師看到原因。PR 附截圖。
 
