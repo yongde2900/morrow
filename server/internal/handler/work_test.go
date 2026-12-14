@@ -25,16 +25,22 @@ func createWork(t *testing.T, srv *httptest.Server, authorization, body string) 
 	return got
 }
 
-// publishWork 讓作品轉檔完成並通過審核；River 的工作不在測試裡執行，所以直接呼叫。
-func publishWork(t *testing.T, env *testEnv, created response) {
+// videoIDOf 從資料庫查出作品的影片 id。
+func videoIDOf(t *testing.T, env *testEnv, id uuid.UUID) string {
 	t.Helper()
-	w := created.body["work"].(map[string]any)
-	id := uuid.MustParse(w["id"].(string))
 	var videoID string
 	err := env.db.Bun().QueryRowContext(context.Background(), "SELECT video_id FROM works WHERE id = ?", id).Scan(&videoID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return videoID
+}
+
+// publishWork 讓作品轉檔完成並通過審核；River 的工作不在測試裡執行，所以直接呼叫。
+func publishWork(t *testing.T, env *testEnv, created response) {
+	t.Helper()
+	id := uuid.MustParse(workID(created))
+	videoID := videoIDOf(t, env, id)
 	ctx := context.Background()
 	ev := cloudflare.Event{VideoID: videoID, Ready: true, Duration: 12500 * time.Millisecond, Width: 1080, Height: 1920}
 	if err := env.works.HandleVideoEvent(ctx, ev); err != nil {
@@ -254,4 +260,24 @@ func TestListStyleTags(t *testing.T) {
 
 	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/style-tags?category=nail", authorization, ""), http.StatusBadRequest, "BAD_REQUEST")
 	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/style-tags", authorization, ""), http.StatusBadRequest, "BAD_REQUEST")
+}
+
+// 解除下架時如果沒有清掉 hidden_reason，下架原因也不能出現在公開的作品上。
+func TestPublishedWorkOmitsStaleHiddenReason(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+	created := createWork(t, env.srv, authorization, validWork)
+	publishWork(t, env, created)
+	if _, err := env.db.Bun().ExecContext(context.Background(), "UPDATE works SET hidden_reason = '舊的下架原因' WHERE id = ?", workID(created)); err != nil {
+		t.Fatal(err)
+	}
+
+	got := call(t, env.srv, http.MethodGet, "/v1/works/"+workID(created), authorization, "")
+
+	if got.status != http.StatusOK || got.body["status"] != "published" {
+		t.Fatalf("get work: %d %v", got.status, got.body)
+	}
+	if reason, ok := got.body["hiddenReason"]; ok {
+		t.Fatalf("hiddenReason = %v, want it omitted", reason)
+	}
 }

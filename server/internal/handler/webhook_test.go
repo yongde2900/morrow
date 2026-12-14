@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/yongde2900/morrow/server/internal/platform/cloudflare"
 )
 
@@ -43,8 +45,8 @@ func TestVideoWebhookAdvancesTheWork(t *testing.T) {
 	env := newEnv(t)
 	authorization, _ := registerDesigner(t, env.srv, env.designers)
 	created := createWork(t, env.srv, authorization, validWork)
-	workID := created.body["work"].(map[string]any)["id"].(string)
-	videoID := "video-1"
+	id := workID(created)
+	videoID := videoIDOf(t, env, uuid.MustParse(id))
 
 	body := readyWebhook(videoID)
 	got := postWebhook(t, env, body, cloudflare.SignWebhook([]byte(body), webhookSecret, time.Now()))
@@ -55,7 +57,7 @@ func TestVideoWebhookAdvancesTheWork(t *testing.T) {
 	// 發布要等 River 執行審核工作；這裡只確認 webhook 已經填入長度。
 	mine := call(t, env.srv, http.MethodGet, "/v1/me/works", authorization, "")
 	item := mine.body["items"].([]any)[0].(map[string]any)
-	if item["id"] != workID || item["durationMs"] != float64(12500) {
+	if item["id"] != id || item["durationMs"] != float64(12500) {
 		t.Fatalf("my works = %v, want durationMs 12500", mine.body)
 	}
 }

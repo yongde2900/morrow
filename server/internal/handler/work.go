@@ -114,7 +114,7 @@ func (h *Handler) toWorkPage(p *work.Page) gen.WorkPage {
 	return page
 }
 
-// toWork 轉成 API 的作品。影片網址只在已發布時給：還沒審核通過的影片不能公開播放。
+// toWork 轉成 API 的作品。影片網址只在已發布時給：還沒審核通過的影片不能公開播放；下架原因只在 hidden 時給。
 func (h *Handler) toWork(d work.Detail) gen.Work {
 	w := d.Work
 	out := gen.Work{
@@ -123,7 +123,6 @@ func (h *Handler) toWork(d work.Detail) gen.Work {
 		Description:   w.Description,
 		Tags:          make([]gen.WorkTag, len(d.Tags)),
 		DurationMs:    w.DurationMS,
-		HiddenReason:  w.HiddenReason,
 		CreatedAt:     w.CreatedAt.UTC(),
 		PublishedAt:   utcPtr(w.PublishedAt),
 		Designer:      gen.WorkDesigner{UserId: d.Designer.UserID.String(), DisplayName: d.Designer.DisplayName},
@@ -140,6 +139,9 @@ func (h *Handler) toWork(d work.Detail) gen.Work {
 			PriceIsStarting: d.Service.PriceIsStarting,
 			DurationMinutes: d.Service.DurationMinutes,
 		}
+	}
+	if w.Status == work.StatusHidden {
+		out.HiddenReason = w.HiddenReason
 	}
 	if w.Status == work.StatusPublished {
 		cover := h.work.ThumbnailURL(w.VideoID, time.Duration(w.CoverTimeMS)*time.Millisecond)
