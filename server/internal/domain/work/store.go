@@ -95,3 +95,85 @@ func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	_, err := s.db.Conn(ctx).NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
 }
+
+// lockAwaitingVideo 鎖住影片 id 對應、還在等轉檔結果的作品（processing 且還沒填長度）並回傳；
+// 沒有時回傳 nil。必須在 RunInTx 裡呼叫。
+func (s *store) lockAwaitingVideo(ctx context.Context, videoID string) (*Work, error) {
+	w := new(Work)
+	err := s.db.Conn(ctx).NewSelect().Model(w).
+		Where("video_id = ?", videoID).
+		Where("status = ?", StatusProcessing).
+		Where("duration_ms IS NULL").
+		For("UPDATE").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// setTranscoded 填入轉檔結果；作品仍是 processing，等審核工作發布。
+func (s *store) setTranscoded(ctx context.Context, id uuid.UUID, durationMS, width, height, coverTimeMS int) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+		Set("duration_ms = ?", durationMS).
+		Set("width = ?", width).
+		Set("height = ?", height).
+		Set("cover_time_ms = ?", coverTimeMS).
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}
+
+// failProcessing 把處理中的作品改成 failed；作品已經不是 processing 時回傳 false。
+func (s *store) failProcessing(ctx context.Context, id uuid.UUID, reason FailureReason) (bool, error) {
+	res, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+		Set("status = ?", StatusFailed).
+		Set("failure_reason = ?", reason).
+		Where("id = ?", id).
+		Where("status = ?", StatusProcessing).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// publishProcessing 把處理中的作品改成 published；作品已經不是 processing 時不做事。
+func (s *store) publishProcessing(ctx context.Context, id uuid.UUID, now time.Time) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+		Set("status = ?", StatusPublished).
+		Set("published_at = ?", now).
+		Where("id = ?", id).
+		Where("status = ?", StatusProcessing).
+		Exec(ctx)
+	return err
+}
+
+// workByID 回傳作品；不存在時回傳 nil。
+func (s *store) workByID(ctx context.Context, id uuid.UUID) (*Work, error) {
+	w := new(Work)
+	err := s.db.Conn(ctx).NewSelect().Model(w).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// staleProcessing 回傳 createdBefore 之前建立、還是 processing 的作品，由舊到新最多 limit 個。
+func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, limit int) ([]Work, error) {
+	var works []Work
+	err := s.db.Conn(ctx).NewSelect().Model(&works).
+		Where("status = ?", StatusProcessing).
+		Where("created_at <= ?", createdBefore).
+		OrderExpr("created_at ASC, id ASC").
+		Limit(int64(limit)).
+		Scan(ctx)
+	return works, err
+}

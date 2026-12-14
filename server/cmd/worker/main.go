@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	upstream "github.com/riverqueue/river"
 
+	"github.com/yongde2900/morrow/server/cmd/internal/videohost"
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/logctx"
@@ -59,11 +61,11 @@ func run(ctx context.Context) error {
 	}
 	defer rdb.Close()
 
-	authSvc := auth.NewService(database, rdb)
-	designerSvc := designer.NewService(database, authSvc)
-	workers := upstream.NewWorkers()
-	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, purgePause)))
-	client, err := river.NewClient(database, workers, worker.PeriodicJobs())
+	video, err := videohost.New(os.Getenv)
+	if err != nil {
+		return err
+	}
+	client, err := newClient(database, rdb, video)
 	if err != nil {
 		return err
 	}
@@ -79,6 +81,22 @@ func run(ctx context.Context) error {
 	<-signalCtx.Done()
 	stopSignals() // 再按一次 Ctrl-C 直接結束程式。
 	return stopClient(ctx, client, stopTimeout)
+}
+
+// newClient 組裝各領域的 Service 和 River 工作。
+func newClient(database *db.DB, rdb *redis.Client, video work.VideoHost) (*upstream.Client[pgx.Tx], error) {
+	inserter, err := river.NewInserter(database)
+	if err != nil {
+		return nil, err
+	}
+	authSvc := auth.NewService(database, rdb)
+	designerSvc := designer.NewService(database, authSvc)
+	workSvc := work.NewService(database, designerSvc, video, inserter)
+	workers := upstream.NewWorkers()
+	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, purgePause)))
+	upstream.AddWorker(workers, worker.NewWorkModerate(workSvc))
+	upstream.AddWorker(workers, worker.NewWorkReconcile(workSvc))
+	return river.NewClient(database, workers, worker.PeriodicJobs())
 }
 
 // stopClient 等執行中的工作完成；超過 timeout 就取消它們，並回傳逾時的錯誤。
