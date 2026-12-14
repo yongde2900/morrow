@@ -6,6 +6,7 @@ import (
 
 	"github.com/yongde2900/morrow/server/cmd/internal/videohost"
 	"github.com/yongde2900/morrow/server/internal/platform/cloudflare"
+	"github.com/yongde2900/morrow/server/internal/platform/localvideo"
 )
 
 func envOf(m map[string]string) func(string) string {
@@ -28,6 +29,20 @@ func TestNewBuildsCloudflareStream(t *testing.T) {
 	}
 	if _, ok := host.(*cloudflare.Stream); !ok {
 		t.Fatalf("New() = %T, want *cloudflare.Stream", host)
+	}
+}
+
+func TestNewBuildsLocalHost(t *testing.T) {
+	host, err := videohost.New(envOf(map[string]string{"VIDEO_HOST": "local", "LOCAL_VIDEO_DIR": t.TempDir()}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	local, ok := host.(*localvideo.Host)
+	if !ok {
+		t.Fatalf("New() = %T, want *localvideo.Host", host)
+	}
+	if got, want := local.PlaybackURL("abc"), "http://localhost:8080/dev/video/abc.mp4"; got != want {
+		t.Fatalf("PlaybackURL() = %q, want the default base URL %q", got, want)
 	}
 }
 
