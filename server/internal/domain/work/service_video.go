@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -63,7 +64,7 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 
 		durationMS := int(ev.Duration.Milliseconds())
 		coverMS := w.CoverTimeMS
-		if coverMS > durationMS {
+		if coverMS >= durationMS {
 			coverMS = max(durationMS-1000, 0)
 		}
 		if err := s.store.setTranscoded(ctx, w.ID, durationMS, ev.Width, ev.Height, coverMS); err != nil {
@@ -105,20 +106,28 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 
 // Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 且沒有長度）的作品，由舊到新最多 100 個。
 // 超過 24 小時的改成 failed（upload_expired）並刪除影片；其他的向影片服務查詢結果。
-// 單一作品的錯誤只寫 log，等下一輪。
+// 單一作品的錯誤只寫 log，等下一輪；ctx 被取消（例如工作逾時）時停止，回傳 ctx.Err()。
 func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 	works, err := s.store.staleProcessing(ctx, now.Add(-reconcileAfter), reconcileBatchSize)
 	if err != nil {
 		return err
 	}
-	for _, w := range works {
+	for i, w := range works {
+		if err := ctx.Err(); err != nil {
+			slog.WarnContext(ctx, "reconcile stopped", "handled", i, "total", len(works), "error", err)
+			return err
+		}
 		if now.Sub(w.CreatedAt) > uploadExpiry {
 			s.expire(ctx, w)
 			continue
 		}
 		ev, err := s.video.Status(ctx, w.VideoID)
+		if errors.Is(err, cloudflare.ErrVideoNotFound) {
+			// 影片不存在（例如還沒開始上傳）是正常的，等下一輪。
+			slog.DebugContext(ctx, "reconcile video not found", "work_id", w.ID, "video_id", w.VideoID)
+			continue
+		}
 		if err != nil {
-			// 影片不存在（例如還沒開始上傳）也等下一輪。
 			slog.WarnContext(ctx, "reconcile video status", "work_id", w.ID, "video_id", w.VideoID, "error", err)
 			continue
 		}
@@ -130,8 +139,17 @@ func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 }
 
 // expire 把超過期限還沒轉檔完成的作品改成 failed，並刪除影片。
+// 先在交易裡重新確認作品還在等轉檔結果，webhook 剛處理完的作品不動、也不刪影片。
 func (s *Service) expire(ctx context.Context, w Work) {
-	changed, err := s.store.failProcessing(ctx, w.ID, FailureUploadExpired)
+	var changed bool
+	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
+		locked, err := s.store.lockAwaitingVideo(ctx, w.VideoID)
+		if err != nil || locked == nil {
+			return err
+		}
+		changed, err = s.store.failProcessing(ctx, locked.ID, FailureUploadExpired)
+		return err
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "expire work", "work_id", w.ID, "error", err)
 		return

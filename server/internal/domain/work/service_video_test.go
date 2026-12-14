@@ -184,6 +184,7 @@ func TestHandleVideoEventClampsTheCoverTime(t *testing.T) {
 	}{
 		{"past the end", 30000, 10 * time.Second, 9000},
 		{"video shorter than a second", 30000, 500 * time.Millisecond, 0},
+		{"exactly the length", 10000, 10 * time.Second, 9000},
 		{"inside the video", 1500, 10 * time.Second, 1500},
 	}
 	for _, tt := range tests {
@@ -368,6 +369,50 @@ func TestReconcile(t *testing.T) {
 		}
 	})
 
+	t.Run("does not log a missing video as a warning", func(t *testing.T) {
+		s, d, _ := newTestService(t)
+		insertProcessing(t, d, newDesigner(t, d), "v1", 0, now.Add(-20*time.Minute))
+		out := logtest.Capture(t)
+		if err := s.Reconcile(context.Background(), now); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "level=WARN") {
+			t.Errorf("log = %q, want no warning", out.String())
+		}
+	})
+
+	t.Run("does not expire a work that was transcoded meanwhile", func(t *testing.T) {
+		s, d, fake := newTestService(t)
+		id := insertTranscoded(t, d, "v1")
+		// 對帳讀出作品之後 webhook 才處理完：expire 拿到的是舊的資料。
+		s.expire(context.Background(), Work{ID: id, VideoID: "v1"})
+		if r := loadWork(t, d, id); r.Status != "processing" {
+			t.Fatalf("status = %s, want processing", r.Status)
+		}
+		if len(fake.deleted) != 0 {
+			t.Fatalf("Delete calls = %v, want none", fake.deleted)
+		}
+	})
+
+	t.Run("stops when the context is cancelled", func(t *testing.T) {
+		s, d, fake := newTestService(t)
+		designerID := newDesigner(t, d)
+		insertProcessing(t, d, designerID, "v1", 0, now.Add(-30*time.Minute))
+		insertProcessing(t, d, designerID, "v2", 0, now.Add(-20*time.Minute))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		cv := &cancelVideo{fakeVideo: fake, cancel: cancel}
+		s.video = cv
+
+		err := s.Reconcile(ctx, now)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Reconcile() error = %v, want context.Canceled", err)
+		}
+		if len(cv.asked) != 1 || cv.asked[0] != "v1" {
+			t.Fatalf("Status calls = %v, want only [v1]", cv.asked)
+		}
+	})
+
 	t.Run("expires even when Delete fails", func(t *testing.T) {
 		s, d, fake := newTestService(t)
 		fake.deleteErr = errors.New("host down")
@@ -413,5 +458,18 @@ func (v statusErrVideo) Status(ctx context.Context, videoID string) (cloudflare.
 	if videoID == v.failID {
 		return cloudflare.Event{}, errors.New("boom")
 	}
+	return v.fakeVideo.Status(ctx, videoID)
+}
+
+// cancelVideo 在第一次 Status 時取消 context，並記錄被查詢的影片。
+type cancelVideo struct {
+	*fakeVideo
+	cancel func()
+	asked  []string
+}
+
+func (v *cancelVideo) Status(ctx context.Context, videoID string) (cloudflare.Event, error) {
+	v.asked = append(v.asked, videoID)
+	v.cancel()
 	return v.fakeVideo.Status(ctx, videoID)
 }
