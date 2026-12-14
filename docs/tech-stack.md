@@ -150,7 +150,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 - `designer_application`：設計師身分申請，由管理員審核
 - `shop`：店家（MVP 由管理員建立和維護）
 - `shop_membership`：設計師和店家的關聯（任職期間、職稱），MVP 由管理員設定；店家頁彙整所屬設計師的內容
-- `work`：作品（影片）。狀態：`draft` / `pending_review` / `published` / `rejected` / `hidden`
+- `work`：作品（影片）。狀態：`processing` / `failed` / `published` / `hidden`。`pending_review` 在接自動審核時加入，`draft` 在作品管理那一輪加入
 - `service`：服務價目
 - `work_like`、`work_save`、`designer_follow`：按讚、收藏、追蹤
 - `comment`：作品留言（單層，不能回覆特定留言）
