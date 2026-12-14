@@ -53,7 +53,7 @@ func newEnv(t *testing.T) *testEnv {
 		handler.Deps{
 			Auth:     authSvc,
 			Designer: designerSvc,
-			Account:  account.NewService(authSvc, designerSvc, 0),
+			Account:  account.NewService(authSvc, designerSvc, workSvc, 0),
 			Work:     workSvc,
 		},
 	)

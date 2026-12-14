@@ -13,6 +13,7 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 )
 
 const (
@@ -36,6 +37,7 @@ func (PurgeArgs) InsertOpts() river.InsertOpts {
 type Service struct {
 	auth     *auth.Service
 	designer *designer.Service
+	work     *work.Service
 	// pause 是到期刪除時兩個帳號之間的停頓。
 	pause time.Duration
 	// sleep 等待指定的時間，ctx 先結束時回傳 ctx.Err()。
@@ -43,8 +45,8 @@ type Service struct {
 }
 
 // NewService 建立 account.Service。pause 是 Purge 在兩個帳號之間的停頓，0 表示不停。
-func NewService(authSvc *auth.Service, designerSvc *designer.Service, pause time.Duration) *Service {
-	return &Service{auth: authSvc, designer: designerSvc, pause: pause, sleep: sleep}
+func NewService(authSvc *auth.Service, designerSvc *designer.Service, workSvc *work.Service, pause time.Duration) *Service {
+	return &Service{auth: authSvc, designer: designerSvc, work: workSvc, pause: pause, sleep: sleep}
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -60,12 +62,36 @@ func sleep(ctx context.Context, d time.Duration) error {
 
 // RequestDeletion 申請刪除目前登入使用者的帳號，回傳預定刪除時間。見 auth.Service.RequestDeletion。
 func (s *Service) RequestDeletion(ctx context.Context, password string) (time.Time, error) {
-	return s.auth.RequestDeletion(ctx, password, s.designer.HideUser)
+	return s.auth.RequestDeletion(ctx, password, s.hideUser)
+}
+
+// hideUser 隱藏刪除中帳號的設計師資料和作品，在 auth 開的交易裡執行。
+func (s *Service) hideUser(ctx context.Context, userID uuid.UUID) error {
+	if err := s.designer.HideUser(ctx, userID); err != nil {
+		return err
+	}
+	return s.work.HideUser(ctx, userID)
+}
+
+// unhideUser 取消 hideUser。
+func (s *Service) unhideUser(ctx context.Context, userID uuid.UUID) error {
+	if err := s.designer.UnhideUser(ctx, userID); err != nil {
+		return err
+	}
+	return s.work.UnhideUser(ctx, userID)
+}
+
+// deleteUserData 刪除帳號的作品和設計師資料；作品參照設計師，所以先刪作品。
+func (s *Service) deleteUserData(ctx context.Context, userID uuid.UUID) error {
+	if err := s.work.DeleteUserData(ctx, userID); err != nil {
+		return err
+	}
+	return s.designer.DeleteUserData(ctx, userID)
 }
 
 // CancelDeletion 用取消憑證取消刪除並登入。見 auth.Service.CancelDeletion。
 func (s *Service) CancelDeletion(ctx context.Context, cancelToken string) (*auth.AuthResult, error) {
-	return s.auth.CancelDeletion(ctx, cancelToken, s.designer.UnhideUser)
+	return s.auth.CancelDeletion(ctx, cancelToken, s.unhideUser)
 }
 
 // PurgeResult 是一次 Purge 的統計。
@@ -97,7 +123,7 @@ func (s *Service) Purge(ctx context.Context, now time.Time) (PurgeResult, error)
 				return res, errors.Join(append(errs, err)...)
 			}
 			ok, err := s.auth.PurgeIfDue(ctx, id, now, func(ctx context.Context) error {
-				return s.designer.DeleteUserData(ctx, id)
+				return s.deleteUserData(ctx, id)
 			})
 			// ok 而且 err 不是 nil：帳號已刪除，但撤銷 session 失敗。
 			if ok {

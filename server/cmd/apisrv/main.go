@@ -85,6 +85,7 @@ func run(ctx context.Context) error {
 
 	authSvc := auth.NewService(database, rdb)
 	designerSvc := designer.NewService(database, authSvc)
+	workSvc := work.NewService(database, designerSvc, video, inserter)
 	router, err := handler.NewRouter(handler.Config{
 		MinSupportedAppVersion: cmp.Or(os.Getenv("MIN_APP_VERSION"), "1.0.0"),
 		LatestAppVersion:       cmp.Or(os.Getenv("LATEST_APP_VERSION"), "1.0.0"),
@@ -93,8 +94,8 @@ func run(ctx context.Context) error {
 	}, handler.Deps{
 		Auth:     authSvc,
 		Designer: designerSvc,
-		Account:  account.NewService(authSvc, designerSvc, 0),
-		Work:     work.NewService(database, designerSvc, video, inserter),
+		Account:  account.NewService(authSvc, designerSvc, workSvc, 0),
+		Work:     workSvc,
 	})
 	if err != nil {
 		return err

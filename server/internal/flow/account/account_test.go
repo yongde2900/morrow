@@ -18,11 +18,13 @@ import (
 	"github.com/yongde2900/morrow/server/internal/apperr"
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/logtest"
 	"github.com/yongde2900/morrow/server/internal/platform/redis"
 	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
+	"github.com/yongde2900/morrow/server/internal/platform/river"
 )
 
 const testEmail, testPassword = "amy@example.com", "correct-horse"
@@ -31,6 +33,7 @@ type fixture struct {
 	db       *db.DB
 	auth     *auth.Service
 	designer *designer.Service
+	video    *fakeVideo
 	account  *Service
 }
 
@@ -39,7 +42,12 @@ func newFixture(t *testing.T, client *redis.Client) fixture {
 	d := dbtest.New(t)
 	a := auth.NewService(d, client)
 	ds := designer.NewService(d, a)
-	return fixture{db: d, auth: a, designer: ds, account: NewService(a, ds, 0)}
+	inserter, err := river.NewInserter(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	video := &fakeVideo{}
+	return fixture{db: d, auth: a, designer: ds, video: video, account: NewService(a, ds, work.NewService(d, ds, video, inserter), 0)}
 }
 
 func (f fixture) exec(t *testing.T, query string, args ...any) {
@@ -519,6 +527,104 @@ func TestApprovingDuringDeletionHidesDesignerUntilCancelled(t *testing.T) {
 	}
 	if _, err := f.designer.Profile(ctx, reg.User.ID); err != nil {
 		t.Fatalf("Profile() after cancelling error = %v", err)
+	}
+}
+
+// addWork 讓設計師有一支已發布的作品，回傳作品 id。
+func (f fixture) addWork(t *testing.T, designerID uuid.UUID) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	f.exec(t, `INSERT INTO works (id, designer_id, video_id, status, cover_time_ms, published_at)
+		VALUES (?, ?, ?, 'published', 0, now())`, id, designerID, "v-"+id.String())
+	f.exec(t, `INSERT INTO style_tags (id, category_id, name) VALUES (?, 'hair', ?) ON CONFLICT DO NOTHING`, uuid.New(), "bob")
+	f.exec(t, `INSERT INTO work_style_tags (work_id, tag_id, position)
+		SELECT ?, id, 0 FROM style_tags WHERE category_id = 'hair' AND name = 'bob'`, id)
+	return id
+}
+
+func TestDeletionHidesWorksAndCancellingUnhides(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	f.addWork(t, reg.User.ID)
+	const hiddenRows = "SELECT count(*) FROM works WHERE designer_id = ? AND owner_hidden_at IS NOT NULL"
+
+	if _, err := f.account.RequestDeletion(auth.WithSession(ctx, reg.User.ID, reg.Token), testPassword); err != nil {
+		t.Fatalf("RequestDeletion() error = %v", err)
+	}
+	if n := f.count(t, hiddenRows, reg.User.ID); n != 1 {
+		t.Fatalf("hidden works after RequestDeletion = %d, want 1", n)
+	}
+
+	_, err := f.auth.Login(ctx, testEmail, testPassword)
+	if _, err := f.account.CancelDeletion(ctx, cancelTokenFrom(t, err)); err != nil {
+		t.Fatalf("CancelDeletion() error = %v", err)
+	}
+	if n := f.count(t, hiddenRows, reg.User.ID); n != 0 {
+		t.Fatalf("hidden works after CancelDeletion = %d, want 0", n)
+	}
+}
+
+// 隱藏作品和帳號狀態在同一個交易：隱藏失敗時帳號不會進入刪除中。
+func TestRequestDeletionRollsBackWhenHidingWorksFails(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	ctx := context.Background()
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	f.addWork(t, reg.User.ID)
+	f.exec(t, `CREATE FUNCTION fail_work_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`)
+	f.exec(t, "CREATE TRIGGER fail_work_update BEFORE UPDATE ON works FOR EACH ROW EXECUTE FUNCTION fail_work_update()")
+
+	if _, err := f.account.RequestDeletion(auth.WithSession(ctx, reg.User.ID, reg.Token), testPassword); err == nil {
+		t.Fatal("RequestDeletion() error = nil, want an error")
+	}
+	if n := f.count(t, "SELECT count(*) FROM users WHERE id = ? AND deletion_requested_at IS NOT NULL", reg.User.ID); n != 0 {
+		t.Fatal("account entered deletion although hiding works failed")
+	}
+	if n := f.count(t, "SELECT count(*) FROM designers WHERE user_id = ? AND hidden_at IS NOT NULL", reg.User.ID); n != 0 {
+		t.Fatal("designer stayed hidden although the transaction failed")
+	}
+}
+
+func TestPurgeDeletesWorksOfDueDesigner(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	workID := f.addWork(t, reg.User.ID)
+	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
+
+	if res, err := f.purge(t); res.Purged != 1 || err != nil {
+		t.Fatalf("Purge() = %+v, %v; want 1, nil", res, err)
+	}
+	f.assertGone(t, reg.User.ID)
+	if n := f.count(t, "SELECT count(*) FROM works WHERE designer_id = ?", reg.User.ID); n != 0 {
+		t.Errorf("works left = %d, want 0", n)
+	}
+	if n := f.count(t, "SELECT count(*) FROM work_style_tags WHERE work_id = ?", workID); n != 0 {
+		t.Errorf("work_style_tags left = %d, want 0", n)
+	}
+	if want := []string{"v-" + workID.String()}; !slices.Equal(f.video.deleted, want) {
+		t.Errorf("deleted videos = %v, want %v", f.video.deleted, want)
+	}
+}
+
+func TestPurgeKeepsAccountWhenVideoDeleteFails(t *testing.T) {
+	f := newFixture(t, redistest.New(t))
+	logtest.Capture(t)
+	reg := f.register(t, testEmail)
+	f.becomeDesigner(t, reg.User.ID)
+	f.addWork(t, reg.User.ID)
+	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
+	f.video.deleteErr = errors.New("cloudflare down")
+
+	res, err := f.purge(t)
+	if res != (PurgeResult{Failed: 1}) || err == nil {
+		t.Fatalf("Purge() = %+v, %v; want 1 failed and an error", res, err)
+	}
+	f.assertKept(t, reg.User.ID)
+	if n := f.count(t, "SELECT count(*) FROM works WHERE designer_id = ?", reg.User.ID); n != 1 {
+		t.Errorf("works = %d, want 1", n)
 	}
 }
 

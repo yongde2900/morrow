@@ -93,7 +93,7 @@ func newClient(database *db.DB, rdb *redis.Client, video work.VideoHost) (*upstr
 	designerSvc := designer.NewService(database, authSvc)
 	workSvc := work.NewService(database, designerSvc, video, inserter)
 	workers := upstream.NewWorkers()
-	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, purgePause)))
+	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, workSvc, purgePause)))
 	upstream.AddWorker(workers, worker.NewWorkModerate(workSvc))
 	upstream.AddWorker(workers, worker.NewWorkReconcile(workSvc))
 	return river.NewClient(database, workers, worker.PeriodicJobs())

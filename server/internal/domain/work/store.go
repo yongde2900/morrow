@@ -284,3 +284,28 @@ func (s *store) setStatus(ctx context.Context, id uuid.UUID, status Status, reas
 		Exec(ctx)
 	return err
 }
+
+// setOwnerHiddenAt 設定（或用 nil 清除）設計師所有作品的 owner_hidden_at。
+func (s *store) setOwnerHiddenAt(ctx context.Context, designerID uuid.UUID, at *time.Time) error {
+	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+		Set("owner_hidden_at = ?", at).
+		Where("designer_id = ?", designerID).
+		Exec(ctx)
+	return err
+}
+
+// videoIDsByDesigner 回傳設計師所有作品的影片 id。
+func (s *store) videoIDsByDesigner(ctx context.Context, designerID uuid.UUID) ([]string, error) {
+	var ids []string
+	err := s.db.Conn(ctx).NewSelect().Model((*Work)(nil)).
+		Column("video_id").
+		Where("designer_id = ?", designerID).
+		Scan(ctx, &ids)
+	return ids, err
+}
+
+// deleteWorksByDesigner 刪除設計師所有作品；標籤關聯隨外鍵一起刪除。
+func (s *store) deleteWorksByDesigner(ctx context.Context, designerID uuid.UUID) error {
+	_, err := s.db.Conn(ctx).NewDelete().Model((*Work)(nil)).Where("designer_id = ?", designerID).Exec(ctx)
+	return err
+}
