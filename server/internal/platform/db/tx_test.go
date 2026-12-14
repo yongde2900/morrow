@@ -133,3 +133,37 @@ func TestConnInsideTransactionIsTx(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSQLTxInsideTransactionSharesTheConnection(t *testing.T) {
+	d, ctx := setupItems(t)
+
+	err := d.RunInTx(ctx, func(ctx context.Context) error {
+		sqlTx, ok := db.SQLTx(ctx)
+		if !ok {
+			t.Fatal("SQLTx() ok = false inside RunInTx, want true")
+		}
+		if _, err := sqlTx.ExecContext(ctx, "INSERT INTO items (name) VALUES ('x')"); err != nil {
+			return err
+		}
+		var n int
+		if err := d.Conn(ctx).NewRaw("SELECT count(*) FROM items").Scan(ctx, &n); err != nil {
+			return err
+		}
+		if n != 1 {
+			t.Errorf("items seen through Conn = %d, want 1: SQLTx must be the same transaction", n)
+		}
+		return errBoom
+	})
+	if !errors.Is(err, errBoom) {
+		t.Fatalf("RunInTx() error = %v, want %v", err, errBoom)
+	}
+	if n := countItems(t, d); n != 0 {
+		t.Fatalf("items = %d, want 0: the SQLTx write must roll back with the transaction", n)
+	}
+}
+
+func TestSQLTxOutsideTransaction(t *testing.T) {
+	if _, ok := db.SQLTx(context.Background()); ok {
+		t.Fatal("SQLTx() ok = true outside RunInTx, want false")
+	}
+}

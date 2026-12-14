@@ -3,11 +3,15 @@
 package river
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	upstream "github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverdatabasesql"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
@@ -29,4 +33,32 @@ func NewClient(d *db.DB, workers *upstream.Workers, periodic []*upstream.Periodi
 		return nil, fmt.Errorf("river: new client: %w", err)
 	}
 	return client, nil
+}
+
+// Inserter 只排工作、不執行工作，排進去的工作由 NewClient 建立的 client 執行。
+type Inserter struct {
+	client *upstream.Client[*sql.Tx]
+}
+
+// NewInserter 建立 insert-only 的 River client。它用 database/sql 的 driver，
+// 才能在 db.RunInTx（bun 交易）底下的 *sql.Tx 裡排工作。
+func NewInserter(d *db.DB) (*Inserter, error) {
+	client, err := upstream.NewClient(riverdatabasesql.New(d.Bun().DB), &upstream.Config{})
+	if err != nil {
+		return nil, fmt.Errorf("river: new inserter: %w", err)
+	}
+	return &Inserter{client: client}, nil
+}
+
+// InsertTx 在 ctx 裡的交易（db.RunInTx）排工作，工作隨交易 commit 或 rollback。
+// ctx 裡沒有交易時回傳錯誤，不自己開交易：否則呼叫端以為工作和自己的寫入一起 commit，其實不是。
+func (i *Inserter) InsertTx(ctx context.Context, args upstream.JobArgs, opts *upstream.InsertOpts) error {
+	tx, ok := db.SQLTx(ctx)
+	if !ok {
+		return errors.New("river: InsertTx needs a transaction in ctx")
+	}
+	if _, err := i.client.InsertTx(ctx, tx, args, opts); err != nil {
+		return fmt.Errorf("river: insert %s: %w", args.Kind(), err)
+	}
+	return nil
 }

@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/uptrace/bun"
 )
@@ -28,4 +29,14 @@ func (d *DB) RunInTx(ctx context.Context, fn func(ctx context.Context) error) er
 	return d.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		return fn(context.WithValue(ctx, txKey{}, tx))
 	})
+}
+
+// SQLTx 回傳 ctx 裡交易底下的 *sql.Tx，給只接受 database/sql 的程式（例如 River 的 insert-only client）用；
+// 它和 Conn 是同一條連線，所以寫入會跟著交易 commit 或 rollback。ctx 裡沒有交易時 ok 為 false。
+func SQLTx(ctx context.Context) (*sql.Tx, bool) {
+	tx, ok := ctx.Value(txKey{}).(bun.Tx)
+	if !ok {
+		return nil, false
+	}
+	return tx.Tx, true
 }
