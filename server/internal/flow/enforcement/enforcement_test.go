@@ -89,6 +89,15 @@ func (f fixture) newWork(t *testing.T, status string) (uuid.UUID, string) {
 	return workID, videoID
 }
 
+func (f fixture) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := f.db.Bun().QueryRowContext(context.Background(), query, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func (f fixture) status(t *testing.T, id uuid.UUID) (status string, reason *string) {
 	t.Helper()
 	err := f.db.Bun().QueryRowContext(context.Background(), "SELECT status, hidden_reason FROM works WHERE id = ?", id).Scan(&status, &reason)
@@ -180,6 +189,30 @@ func TestHideWorkInvalidReasonOrMissingWork(t *testing.T) {
 	}
 	if len(f.fake.setPublic) != 0 {
 		t.Fatalf("SetPublic calls = %v, want none", f.fake.setPublic)
+	}
+	if n := len(f.actions(t, id)); n != 0 {
+		t.Fatalf("actions = %d, want 0", n)
+	}
+	if n := f.count(t, "SELECT count(*) FROM moderation_actions"); n != 0 {
+		t.Fatalf("moderation_actions rows = %d, want 0", n)
+	}
+}
+
+func TestConflictReportsSyncFailureToo(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.fake.setPublicErr = errors.New("cloudflare down")
+
+	hidden, _ := f.newWork(t, "hidden")
+	err := f.svc.HideWork(ctx, hidden, "原因")
+	if !errors.Is(err, work.ErrWorkStatusConflict) || !errors.Is(err, f.fake.setPublicErr) {
+		t.Fatalf("HideWork() error = %v, want both ErrWorkStatusConflict and the SetPublic error", err)
+	}
+
+	published, _ := f.newWork(t, "published")
+	err = f.svc.UnhideWork(ctx, published)
+	if !errors.Is(err, work.ErrWorkStatusConflict) || !errors.Is(err, f.fake.setPublicErr) {
+		t.Fatalf("UnhideWork() error = %v, want both ErrWorkStatusConflict and the SetPublic error", err)
 	}
 }
 

@@ -4,7 +4,6 @@ package enforcement
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
@@ -52,15 +51,14 @@ func (s *Service) UnhideWork(ctx context.Context, workID uuid.UUID) error {
 }
 
 // sync 在交易之外對齊影片服務。txErr 為 nil 或 work.ErrWorkStatusConflict（上次可能只做完資料庫）時才對齊；
-// 其他錯誤原樣回傳。
+// 對齊失敗時，衝突的情況回傳兩個錯誤合併的結果；其他錯誤原樣回傳。
 func (s *Service) sync(ctx context.Context, workID uuid.UUID, txErr error) error {
 	if txErr != nil && !errors.Is(txErr, work.ErrWorkStatusConflict) {
 		return txErr
 	}
 	if err := s.work.SyncVisibility(ctx, workID); err != nil {
 		if txErr != nil {
-			slog.WarnContext(ctx, "sync video visibility after status conflict", "work_id", workID, "error", err)
-			return txErr
+			return errors.Join(txErr, err)
 		}
 		return err
 	}
