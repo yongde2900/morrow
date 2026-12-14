@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -295,6 +296,42 @@ func TestCreateConcurrentNewTag(t *testing.T) {
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM works"); n != 2 {
 		t.Errorf("works rows = %d, want 2", n)
+	}
+}
+
+// 兩個交易用相反的順序建立同樣的新標籤，不能因為互相等待而 deadlock。
+func TestCreateConcurrentNewTagsOppositeOrder(t *testing.T) {
+	s, d, _ := newTestService(t)
+	a, b := newDesigner(t, d), newDesigner(t, d)
+
+	for round := range 20 {
+		x, y := fmt.Sprintf("新甲%d", round), fmt.Sprintf("新乙%d", round)
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for i, c := range []struct {
+			designerID uuid.UUID
+			tags       []string
+		}{{a, []string{x, y}}, {b, []string{y, x}}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				in := validCreate()
+				in.Tags = c.tags
+				_, _, errs[i] = s.Create(context.Background(), c.designerID, in)
+			}()
+		}
+		wg.Wait()
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("round %d: Create #%d error = %v", round, i, err)
+			}
+		}
+		for _, name := range []string{x, y} {
+			if n := countRows(t, d, "SELECT count(*) FROM style_tags WHERE name = ?", name); n != 1 {
+				t.Fatalf("round %d: style_tags %q rows = %d, want 1", round, name, n)
+			}
+		}
 	}
 }
 

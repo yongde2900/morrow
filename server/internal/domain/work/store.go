@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,8 +22,10 @@ type store struct {
 // 先 INSERT … ON CONFLICT DO NOTHING 再查，同時建立同一個新標籤的交易都會成功。
 func (s *store) ensureTags(ctx context.Context, names []string) ([]StyleTag, error) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	fresh := make([]StyleTag, len(names))
-	for i, name := range names {
+	// 依名稱排序後再插入：兩個交易用相反順序插入同樣的新標籤時，才不會互相等待而 deadlock。
+	sorted := slices.Sorted(slices.Values(names))
+	fresh := make([]StyleTag, len(sorted))
+	for i, name := range sorted {
 		id, err := uuid.NewV7()
 		if err != nil {
 			return nil, err
@@ -46,7 +50,11 @@ func (s *store) ensureTags(ctx context.Context, names []string) ([]StyleTag, err
 	}
 	tags := make([]StyleTag, len(names))
 	for i, name := range names {
-		tags[i] = byName[name]
+		tag, ok := byName[name]
+		if !ok {
+			return nil, fmt.Errorf("work: style tag %q not found after insert", name)
+		}
+		tags[i] = tag
 	}
 	return tags, nil
 }
