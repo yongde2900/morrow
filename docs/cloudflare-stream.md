@@ -20,12 +20,13 @@
 
 ## 本機步驟
 
-Quick Tunnel 的網址每次啟動都會變，所以每次開 tunnel 都要重做第 3、4 步。
+Quick Tunnel 的網址每次啟動都會變，所以每次開新的 tunnel 都要重做第 2、3 步。
 
-1. `make api`（先 `make db-up`、`make migrate`）
-2. `cloudflared tunnel --url http://localhost:8080`，記下印出的 `https://xxx.trycloudflare.com`
-3. `make stream-webhook url=https://xxx.trycloudflare.com`：把 webhook 指向 `<url>/webhooks/video`，並把新的 secret 寫進根目錄 `.env`（不會印在終端機）
-4. 重啟 `make api` 和 `make worker`，讓它們讀到新的 secret
+1. `cloudflared tunnel --url http://localhost:8080`，記下印出的 `https://xxx.trycloudflare.com`（tunnel 可以在 apisrv 啟動前先開）
+2. `make stream-webhook url=https://xxx.trycloudflare.com`：把 webhook 指向 `<url>/webhooks/video`，並把新的 secret 寫進根目錄 `.env`（不會印在終端機）
+3. `make api`、`make worker`（先 `make db-up`、`make migrate`），讓它們讀到 secret
+
+之後 tunnel 網址換了，要重跑 `make stream-webhook`，再重啟 `make api` 和 `make worker`。
 
 沒開 tunnel 時 webhook 會漏掉，對帳工作每 5 分鐘會把卡住的作品補起來。
 

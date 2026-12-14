@@ -86,7 +86,7 @@
   - 執行工作的程式（`Worker` 實作）放在 `worker`，import 參數型別，呼叫對應的 `Service`。
 - **跨領域流程 package**：放在 `server/internal/flow/<流程>/`，依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。
 - **刪除中帳號的隱藏**：顯示使用者內容的領域，在自己的表上存隱藏狀態（例如 `designers.hidden_at`），並提供 `HideUser(ctx, userID)`、`UnhideUser(ctx, userID)`。`account` 把它們放進傳給 `auth` 的函式，在 `auth` 開的同一個交易裡設定，和帳號狀態一起提交。查詢只看自己的欄位，不 JOIN `users`，也不先向 `auth` 取清單。
-- **`platform/`**（`db`、`redis`、`cloudflare`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
+- **`platform/`**（`db`、`redis`、`cloudflare`、`localvideo`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
 - **和領域無關的工具**：其他領域也可能用到的工具，一開始就放在 `internal/` 下依內容命名的共用 package（例如 `textutil`：移除零寬字元、檢查控制字元的 `Normalize`），不放在領域 package 裡；不建立 `util`、`common` 這類說不出內容的 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。`platform/river` 的 `Inserter` 在 `RunInTx` 的交易裡排工作（`InsertTx`，ctx 裡沒有交易會回傳錯誤，工作隨交易 commit 或 rollback）。
@@ -127,7 +127,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
   - 跨領域的外鍵不寫 `ON DELETE`（預設 `NO ACTION`，擋下刪除）。刪除時由跨領域流程 package（例如 `account`）依領域依賴方向，從最上層往下呼叫各領域 `Service` 的刪除方法，最後刪被依賴的那一方。
   - 子資料要在父資料刪掉之後保留時，用 `ON DELETE SET NULL`。
   - `moderation` 只存其他領域的 ID、不設外鍵，不受影響。
-- 背景工作：`make worker` 啟動執行 River 工作的程式（先 `make db-up`、`make migrate`）。啟動時和之後每 24 小時刪除一次到期的帳號。
+- 背景工作：`make worker` 啟動執行 River 工作的程式（先 `make db-up`、`make migrate`）。啟動時和之後每 24 小時刪除一次到期的帳號。每 5 分鐘對帳處理中的作品。`make api`、`make worker`、`make work-hide`/`make work-unhide` 需要在 `.env` 設定 `VIDEO_HOST`（`local` 或 `cloudflare`，見 `.env.example` 和 `docs/cloudflare-stream.md`；`local` 需要 ffmpeg）。
 
 ## 設計師申請審核
 
