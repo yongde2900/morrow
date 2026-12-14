@@ -33,6 +33,6 @@ func NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service,
 	)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, accessLog, recoverPanic, validator)
+	r.Use(middleware.RequestID, accessLog, recoverPanic, limitBody(1<<20, "/dev/video/uploads/"), validator)
 	return gen.HandlerFromMux(strict, r), nil
 }
