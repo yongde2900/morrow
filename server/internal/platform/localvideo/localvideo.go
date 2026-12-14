@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -47,7 +48,7 @@ type Config struct {
 	Dir string
 	// BaseURL 是 apisrv 對外的網址，用來組上傳、播放和縮圖網址，webhook 也送到 BaseURL + "/webhooks/video"。
 	BaseURL string
-	// WebhookSecret 用來簽 webhook，要和 apisrv 驗證時用的相同；只有呼叫 Run 的 apisrv 需要，worker 可以不設。
+	// WebhookSecret 用來簽 webhook，要和 apisrv 驗證時用的相同；只有呼叫 Run 的 apisrv 需要；沒設時 Run 不送 webhook，worker 可以不設。
 	WebhookSecret string
 	// HTTPClient 用來送 webhook；nil 時用有時限的預設 client。
 	HTTPClient *http.Client
@@ -303,14 +304,14 @@ func (h *Host) servePlayback(w http.ResponseWriter, r *http.Request, id string) 
 }
 
 func (h *Host) serveThumbnail(w http.ResponseWriter, r *http.Request, id string) {
+	seconds, err := strconv.ParseFloat(strings.TrimSuffix(r.URL.Query().Get("time"), "s"), 64)
+	if err != nil || seconds < 0 || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+		http.Error(w, "time must look like 1.5s", http.StatusBadRequest)
+		return
+	}
 	s, ok := h.readyState(id)
 	if !ok {
 		http.NotFound(w, r)
-		return
-	}
-	seconds, err := strconv.ParseFloat(strings.TrimSuffix(r.URL.Query().Get("time"), "s"), 64)
-	if err != nil || seconds < 0 {
-		http.Error(w, "time must look like 1.5s", http.StatusBadRequest)
 		return
 	}
 	at := time.Duration(seconds * float64(time.Second))
@@ -355,11 +356,8 @@ func (h *Host) extractThumbnail(ctx context.Context, id string, at time.Duration
 
 // Run 處理 tus 的完成通知，直到 ctx 結束：ffprobe 之後記下結果，並對 BaseURL + "/webhooks/video" 發出簽好的事件。
 // 每個上傳各自處理，一支影片卡住不會擋住別的上傳。
+// WebhookSecret 沒設時照樣處理上傳、記下結果，只是不送 webhook；tusd 的完成通知沒人讀會讓最後一塊的 PATCH 卡住。
 func (h *Host) Run(ctx context.Context) {
-	if h.cfg.WebhookSecret == "" {
-		slog.ErrorContext(ctx, "localvideo: WebhookSecret is not set, uploads will not be processed")
-		return
-	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
@@ -397,15 +395,22 @@ func (h *Host) complete(ctx context.Context, info tusd.FileInfo) {
 		slog.ErrorContext(ctx, "localvideo: save state failed", "video_id", id, "err", err)
 		return
 	}
+	if h.cfg.WebhookSecret == "" {
+		slog.WarnContext(ctx, "localvideo: WebhookSecret is not set, skip the webhook", "video_id", id)
+		return
+	}
 	if err := h.sendWebhook(ctx, s.event(id)); err != nil {
 		slog.WarnContext(ctx, "localvideo: webhook failed", "video_id", id, "err", err)
 	}
 }
 
-// exceedsLimit 回傳 d 是否超過 maxSeconds（tus metadata 裡的字串）；沒有上限時不算超過。
+// durationTolerance 和 work 判定 too_long 的容忍值相同：手機錄 120 秒的影片常常是 120.03 秒。
+const durationTolerance = 500 * time.Millisecond
+
+// exceedsLimit 回傳 d 是否超過 maxSeconds（tus metadata 裡的字串）加上容忍值；沒有上限時不算超過。
 func exceedsLimit(d time.Duration, maxSeconds string) bool {
 	n, err := strconv.Atoi(maxSeconds)
-	return err == nil && n > 0 && d > time.Duration(n)*time.Second
+	return err == nil && n > 0 && d > time.Duration(n)*time.Second+durationTolerance
 }
 
 // webhookBody 的格式和 Cloudflare 的影片物件相同，cloudflare.ParseWebhook 讀的就是這個。

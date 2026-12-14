@@ -242,7 +242,7 @@ func TestNewRequiresDirAndBaseURL(t *testing.T) {
 }
 
 // makeVideo 用 ffmpeg 產生 seconds 秒、360x640 的直式 mp4。
-func makeVideo(t *testing.T, seconds int) []byte {
+func makeVideo(t *testing.T, seconds float64) []byte {
 	t.Helper()
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -251,7 +251,7 @@ func makeVideo(t *testing.T, seconds int) []byte {
 	}
 	path := filepath.Join(t.TempDir(), "in.mp4")
 	cmd := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-		"testsrc=size=360x640:rate=10:duration="+strconv.Itoa(seconds),
+		"testsrc=size=360x640:rate=10:duration="+strconv.FormatFloat(seconds, 'f', -1, 64),
 		"-pix_fmt", "yuv420p", "-y", path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg: %v\n%s", err, out)
@@ -362,5 +362,70 @@ func TestNotAVideoFails(t *testing.T) {
 	ev := waitEvent(t, events)
 	if ev.VideoID != id || !ev.Failed || ev.Ready {
 		t.Fatalf("webhook event = %+v, want failed", ev)
+	}
+}
+
+func TestVideoSlightlyOverTheLimitIsAccepted(t *testing.T) {
+	data := makeVideo(t, 120.3)
+	host, _, events := newHost(t)
+	run(t, host)
+	id, url, err := host.CreateUpload(context.Background(), int64(len(data)), maxDuration)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upload(t, url, data)
+
+	ev := waitEvent(t, events)
+	if ev.VideoID != id || !ev.Ready || ev.Failed {
+		t.Fatalf("webhook event = %+v, want ready (120.3s is within the tolerance)", ev)
+	}
+}
+
+func TestUploadCompletesWithoutAWebhookSecret(t *testing.T) {
+	data := makeVideo(t, 2)
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	host, err := localvideo.New(localvideo.Config{Dir: t.TempDir(), BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("/dev/video/", host.Handler())
+	run(t, host)
+	id, url, err := host.CreateUpload(context.Background(), int64(len(data)), maxDuration)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upload(t, url, data) // 沒有人讀完成通知的話，這裡會卡住
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		ev, err := host.Status(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ev.Ready {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Status() = %+v, want Ready", ev)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestThumbnailRejectsAnInvalidTime(t *testing.T) {
+	_, srv, _ := newHost(t)
+	for _, q := range []string{"NaN", "NaNs", "Inf", "+Inf", "-Inf", "-1s", "abc", ""} {
+		res, err := http.Get(srv.URL + "/dev/video/abc/thumbnail.jpg?time=" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusBadRequest {
+			t.Errorf("time=%q status = %d, want 400", q, res.StatusCode)
+		}
 	}
 }
