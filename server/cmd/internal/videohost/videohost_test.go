@@ -14,11 +14,10 @@ func envOf(m map[string]string) func(string) string {
 
 func cloudflareEnv() map[string]string {
 	return map[string]string{
-		"VIDEO_HOST":                       "cloudflare",
-		"CLOUDFLARE_ACCOUNT_ID":            "acct",
-		"CLOUDFLARE_STREAM_TOKEN":          "token",
-		"CLOUDFLARE_STREAM_CUSTOMER_CODE":  "code",
-		"CLOUDFLARE_STREAM_WEBHOOK_SECRET": "secret",
+		"VIDEO_HOST":                      "cloudflare",
+		"CLOUDFLARE_ACCOUNT_ID":           "acct",
+		"CLOUDFLARE_STREAM_TOKEN":         "token",
+		"CLOUDFLARE_STREAM_CUSTOMER_CODE": "code",
 	}
 }
 
@@ -33,7 +32,7 @@ func TestNewBuildsCloudflareStream(t *testing.T) {
 }
 
 func TestNewRejectsMissingCloudflareSettings(t *testing.T) {
-	for _, name := range []string{"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_TOKEN", "CLOUDFLARE_STREAM_CUSTOMER_CODE", "CLOUDFLARE_STREAM_WEBHOOK_SECRET"} {
+	for _, name := range []string{"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_TOKEN", "CLOUDFLARE_STREAM_CUSTOMER_CODE"} {
 		t.Run(name, func(t *testing.T) {
 			env := cloudflareEnv()
 			delete(env, name)

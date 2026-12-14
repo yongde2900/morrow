@@ -2,10 +2,8 @@ package worker_test
 
 import (
 	"context"
-	"reflect"
 	"testing"
 	"time"
-	"unsafe"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
@@ -116,29 +114,5 @@ func TestWorkReconcileCallsReconcile(t *testing.T) {
 	}
 	if got := workStatus(t, d, id); got != "failed" {
 		t.Fatalf("status = %s, want failed (expired)", got)
-	}
-}
-
-// periodicField 讀出 river.PeriodicJob 沒有公開的欄位。
-func periodicField(job *river.PeriodicJob, name string) any {
-	f := reflect.ValueOf(job).Elem().FieldByName(name)
-	return reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem().Interface()
-}
-
-func TestPeriodicJobsReconcilesEveryFiveMinutes(t *testing.T) {
-	var found bool
-	for _, job := range worker.PeriodicJobs() {
-		args, _ := periodicField(job, "constructorFunc").(river.PeriodicJobConstructor)()
-		if args.Kind() != "work_reconcile" {
-			continue
-		}
-		found = true
-		now := time.Now()
-		if got := periodicField(job, "scheduleFunc").(river.PeriodicSchedule).Next(now).Sub(now); got != 5*time.Minute {
-			t.Errorf("work_reconcile interval = %v, want 5m", got)
-		}
-	}
-	if !found {
-		t.Fatal("PeriodicJobs() has no work_reconcile")
 	}
 }

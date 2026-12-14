@@ -40,7 +40,6 @@ func newCloudflare(env func(string) string) (work.VideoHost, error) {
 		Token:        get("CLOUDFLARE_STREAM_TOKEN"),
 		CustomerCode: get("CLOUDFLARE_STREAM_CUSTOMER_CODE"),
 	}
-	get("CLOUDFLARE_STREAM_WEBHOOK_SECRET")
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("VIDEO_HOST=cloudflare 需要設定 %s", strings.Join(missing, "、"))
 	}

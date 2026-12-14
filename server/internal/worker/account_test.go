@@ -120,7 +120,7 @@ func TestAccountPurgeTimeout(t *testing.T) {
 	}
 }
 
-func TestPeriodicJobsHasTwoJobs(t *testing.T) {
+func TestPeriodicJobsHasAccountPurgeAndWorkReconcile(t *testing.T) {
 	if got := len(worker.PeriodicJobs()); got != 2 {
 		t.Fatalf("len(PeriodicJobs()) = %d, want 2", got)
 	}

@@ -166,11 +166,12 @@ func (s *store) workByID(ctx context.Context, id uuid.UUID) (*Work, error) {
 	return w, nil
 }
 
-// staleProcessing 回傳 createdBefore 之前建立、還是 processing 的作品，由舊到新最多 limit 個。
+// staleProcessing 回傳 createdBefore 之前建立、還在等轉檔結果（processing 且還沒填長度）的作品，由舊到新最多 limit 個。
 func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, limit int) ([]Work, error) {
 	var works []Work
 	err := s.db.Conn(ctx).NewSelect().Model(&works).
 		Where("status = ?", StatusProcessing).
+		Where("duration_ms IS NULL").
 		Where("created_at <= ?", createdBefore).
 		OrderExpr("created_at ASC, id ASC").
 		Limit(int64(limit)).

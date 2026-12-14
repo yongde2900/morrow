@@ -350,6 +350,24 @@ func TestReconcile(t *testing.T) {
 		}
 	})
 
+	t.Run("leaves transcoded works to the moderation job", func(t *testing.T) {
+		s, d, fake := newTestService(t)
+		fake.statuses = map[string]cloudflare.Event{"v1": ready("v1", 30*time.Second, 1080, 1920)}
+		id := insertTranscoded(t, d, "v1")
+		if _, err := d.Bun().ExecContext(context.Background(), "UPDATE works SET created_at = ? WHERE id = ?", now.Add(-25*time.Hour), id); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Reconcile(context.Background(), now); err != nil {
+			t.Fatal(err)
+		}
+		if r := loadWork(t, d, id); r.Status != "processing" {
+			t.Fatalf("status = %s, want processing", r.Status)
+		}
+		if n := moderateJobs(t, d, id); len(fake.deleted) != 0 || n != 0 {
+			t.Fatalf("Delete calls = %v, work_moderate jobs = %d, want none", fake.deleted, n)
+		}
+	})
+
 	t.Run("expires even when Delete fails", func(t *testing.T) {
 		s, d, fake := newTestService(t)
 		fake.deleteErr = errors.New("host down")

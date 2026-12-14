@@ -16,7 +16,7 @@ const (
 	durationLimit = MaxDuration + 500*time.Millisecond
 	// reconcileAfter 是作品建立多久之後，對帳才會去問影片服務。
 	reconcileAfter = 10 * time.Minute
-	// uploadExpiry 是作品建立多久還沒轉檔完成，就當作上傳失敗。
+	// uploadExpiry 是作品建立多久還沒轉檔完成，就當作上傳失敗（已填長度、等審核工作的作品不算，由 River 重試）。
 	uploadExpiry = 24 * time.Hour
 	// reconcileBatchSize 是每次對帳最多處理的作品數。
 	reconcileBatchSize = 100
@@ -103,7 +103,7 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 	return s.store.publishProcessing(ctx, w.ID, time.Now().UTC().Truncate(time.Microsecond))
 }
 
-// Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還是 processing 的作品，由舊到新最多 100 個。
+// Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 且沒有長度）的作品，由舊到新最多 100 個。
 // 超過 24 小時的改成 failed（upload_expired）並刪除影片；其他的向影片服務查詢結果。
 // 單一作品的錯誤只寫 log，等下一輪。
 func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
