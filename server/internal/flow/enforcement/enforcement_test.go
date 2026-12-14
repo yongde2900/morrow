@@ -46,7 +46,7 @@ func (f *fakeVideo) Delete(context.Context, string) error { return errors.New("u
 func (f *fakeVideo) Status(context.Context, string) (cloudflare.Event, error) {
 	return cloudflare.Event{}, errors.New("unexpected Status")
 }
-func (f *fakeVideo) PlaybackURL(string) string                  { return "" }
+func (f *fakeVideo) PlaybackURL(string) string                 { return "" }
 func (f *fakeVideo) ThumbnailURL(string, time.Duration) string { return "" }
 
 type fixture struct {
