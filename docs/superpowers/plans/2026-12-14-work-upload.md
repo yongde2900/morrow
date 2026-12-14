@@ -54,13 +54,13 @@
   - `type Inserter struct`（`platform/river`）、`func NewInserter(d *db.DB) (*Inserter, error)`：用 `riverdatabasesql.New(d.Bun().DB)` 建立只排工作、不執行工作的 River client（`Config` 不設 `Queues`、`Workers`）
   - `func (i *Inserter) InsertTx(ctx context.Context, args upstream.JobArgs, opts *upstream.InsertOpts) error`：從 ctx 取 `*sql.Tx` 排工作；ctx 裡沒有交易時回傳錯誤（`river: InsertTx needs a transaction in ctx`），不自己開交易
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `tx_test.go`：`RunInTx` 裡 `SQLTx` 回傳 `ok == true` 且和交易同一條連線（在交易裡 `INSERT` 一列後用 `*sql.Tx` 查得到）；交易外 `ok == false`。
   - `river_test.go`：用 `dbtest.New(t)`，定義測試用的 `testArgs{}`（`Kind() == "test_insert_tx"`）。`RunInTx` 裡 `InsertTx` 後 fn 回傳 `nil` → `river_job` 有一列 `kind = 'test_insert_tx'`；fn 回傳錯誤 → 沒有這一列；交易外呼叫 `InsertTx` 回傳錯誤。
-- [ ] **Step 2:** `cd server && go test ./internal/platform/...` 確認失敗。
-- [ ] **Step 3:** `cd server && go get github.com/riverqueue/river/riverdriver/riverdatabasesql@v0.51.2`（版本和 `river` 相同），實作。
-- [ ] **Step 4:** `make db-up && cd server && go vet ./... && go test -count=1 ./internal/platform/...` 通過。
-- [ ] **Step 5:** Commit：`Insert River jobs inside the request transaction`
+- [x] **Step 2:** `cd server && go test ./internal/platform/...` 確認失敗。
+- [x] **Step 3:** `cd server && go get github.com/riverqueue/river/riverdriver/riverdatabasesql@v0.51.2`（版本和 `river` 相同），實作。
+- [x] **Step 4:** `make db-up && cd server && go vet ./... && go test -count=1 ./internal/platform/...` 通過。
+- [x] **Step 5:** Commit：`Insert River jobs inside the request transaction`
 
 ### Task 2: 請求本文大小上限
 
@@ -71,16 +71,16 @@
 **Interfaces:**
 - Produces: `func limitBody(max int64, skipPrefix string) func(http.Handler) http.Handler`；router 用 `limitBody(1<<20, "/dev/video/uploads/")`，掛在 `validator` 之前（`r.Use(middleware.RequestID, accessLog, recoverPanic, limitBody(...), validator)`）
 
-- [ ] **Step 1:** 測試（`httptest`，直接包一個回 200 的 handler）：
+- [x] **Step 1:** 測試（`httptest`，直接包一個回 200 的 handler）：
   - `Content-Length` 超過 1 MiB → 413，`Content-Type: application/problem+json`，`code == "PAYLOAD_TOO_LARGE"`，下一層沒被呼叫。
   - 沒有 `Content-Length`（chunked）、實際超過 1 MiB → 同上。
   - 剛好 1 MiB → 200，下一層讀到完整本文。
   - 路徑以 `/dev/video/uploads/` 開頭、本文 2 MiB → 200。
   - 用 `newServer(t)` 打 `POST /v1/auth/register` 帶 2 MiB 本文 → 413 `PAYLOAD_TOO_LARGE`（不是 400）。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作：`Content-Length > max` 直接回 413；否則用 `io.ReadAll(io.LimitReader(r.Body, max+1))`，讀到超過 `max` 回 413，沒超過就把本文換成 `bytes.NewReader` 交給下一層。錯誤用 `writeProblem(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "請求內容太大")`。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/handler/...` 通過。
-- [ ] **Step 5:** Commit：`Reject request bodies larger than 1 MiB`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作：`Content-Length > max` 直接回 413；否則用 `io.ReadAll(io.LimitReader(r.Body, max+1))`，讀到超過 `max` 回 413，沒超過就把本文換成 `bytes.NewReader` 交給下一層。錯誤用 `writeProblem(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "請求內容太大")`。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/handler/...` 通過。
+- [x] **Step 5:** Commit：`Reject request bodies larger than 1 MiB`
 
 ### Task 3: Cloudflare Stream 客戶端、webhook 簽章、`make stream-webhook`
 
@@ -104,7 +104,7 @@
   - `func SignWebhook(body []byte, secret string, now time.Time) string`：回傳 `Webhook-Signature` header 的值（給 `localvideo` 和測試）
 - Produces（`cmd/stream-webhook`）：`func run(ctx context.Context, args []string, setter webhookSetter, envPath string, out io.Writer) error`，`type webhookSetter interface { SetWebhook(ctx context.Context, notificationURL string) (string, error) }`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `stream_test.go`（`httptest` 假的 Cloudflare API，驗證送出的 method、path、header、本文）：
     - `CreateUpload(ctx, 5_000_000, 120*time.Second)`：`POST /accounts/acc/stream?direct_user=true`，`Authorization: Bearer tok`、`Tus-Resumable: 1.0.0`、`Upload-Length: 5000000`、`Upload-Metadata` 解 base64 後含 `maxDurationSeconds 120`、`requiresignedurls`、`expiry`（RFC 3339，約 6 小時後）；回應 `Location` 和 `stream-media-id` header → 回傳 `uploadURL`、`videoID`。API 回 4xx → 回傳錯誤。
     - `SetPublic(ctx, "v1", true)`：`POST /accounts/acc/stream/v1`，本文 `{"requireSignedURLs":false}`；`false` → `true`。
@@ -114,8 +114,8 @@
     - `SetWebhook`：`PUT /accounts/acc/stream/webhook`，本文 `{"notificationUrl":"https://x.example/webhooks/video"}`，回傳 `result.secret`。
   - `webhook_test.go`：用 `SignWebhook` 產生的 header → `ParseWebhook` 成功並解析出和 `Status` 相同的欄位對應；錯誤的 secret、本文被改、時間差 5 分 1 秒（往前和往後）、沒有 header、`time=abc`、少了 `sig1` → `ErrInvalidSignature`；簽章對但本文不是 JSON → 非 `ErrInvalidSignature` 的錯誤。
   - `cmd/stream-webhook/main_test.go`（fake setter、`t.TempDir()` 裡的 `.env`）：`run(ctx, []string{"https://x.trycloudflare.com"}, …)` → setter 收到 `https://x.trycloudflare.com/webhooks/video`；`.env` 原本有 `CLOUDFLARE_STREAM_WEBHOOK_SECRET=old` → 換成新值，其他行不變；原本沒有這一行 → 加在最後；`out` 不含 secret，含「重啟」；setter 回錯誤 → `.env` 不變、回傳錯誤；沒有參數或網址不是 `https://` → 回傳用法錯誤。
-- [ ] **Step 2:** `cd server && go test ./internal/platform/cloudflare/... ./cmd/stream-webhook/...` 確認失敗。
-- [ ] **Step 3:** 實作。Cloudflare 的欄位依 spec「`platform/cloudflare`」和官方文件；`expiry` 的格式和上限有疑問時在註解寫出依據的文件網址。`ParseWebhook` 比對簽章用 `hmac.Equal`。`cmd/stream-webhook/main.go` 讀 `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STREAM_TOKEN`，`.env` 路徑是 repo 根目錄（make 從 `server/` 執行，所以傳 `../.env`）。Makefile：
+- [x] **Step 2:** `cd server && go test ./internal/platform/cloudflare/... ./cmd/stream-webhook/...` 確認失敗。
+- [x] **Step 3:** 實作。Cloudflare 的欄位依 spec「`platform/cloudflare`」和官方文件；`expiry` 的格式和上限有疑問時在註解寫出依據的文件網址。`ParseWebhook` 比對簽章用 `hmac.Equal`。`cmd/stream-webhook/main.go` 讀 `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STREAM_TOKEN`，`.env` 路徑是 repo 根目錄（make 從 `server/` 執行，所以傳 `../.env`）。Makefile：
 
   ```make
   ## 把 Cloudflare Stream 的 webhook 指向 url，並把新的 secret 寫進 .env：make stream-webhook url=https://xxx.trycloudflare.com（開發用）
@@ -124,8 +124,8 @@
   ```
 
   `docs/cloudflare-stream.md`：需要的四個變數和取得方式、一個帳號只能有一個 webhook、`PUT` 會換 secret、開發和正式各用一個帳號、本機步驟（`make api` → `cloudflared tunnel --url http://localhost:8080` → `make stream-webhook url=…` → 重啟 `make api`、`make worker`）、正式環境直接呼叫 API 並把 secret 放進部署平台。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/platform/cloudflare/... ./cmd/stream-webhook/...` 通過。
-- [ ] **Step 5:** Commit：`Add the Cloudflare Stream client and webhook verification`
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/platform/cloudflare/... ./cmd/stream-webhook/...` 通過。
+- [x] **Step 5:** Commit：`Add the Cloudflare Stream client and webhook verification`
 
 ### Task 4: 作品資料表與輸入驗證
 
@@ -147,16 +147,16 @@
   - `func normalizeTagQuery(q string) string`：和標籤相同的正規化，但不檢查長度和字元，給搜尋用
   - `func validateCoverTime(ms int) error`、`func validateSize(bytes int64) error`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `input_test.go`（table-driven）：
     - 描述：`""` 合法；`"  第一行\n第二行  "` → `"第一行\n第二行"`；300 字合法、301 字 → `ErrInvalidDescription`；11 行 → 錯；含 `\t` 或 `\x00` → 錯；含零寬字元的行去掉零寬字元。
     - 標籤：`["#層次剪", "層次剪"]` → `["層次剪"]`；`["ＡＢＣ"]`（全形）→ `["abc"]`；`["#Korean"]` → `["korean"]`；`[]` → `ErrInvalidTags`；6 個不同標籤 → `ErrInvalidTags`；`["層次 剪"]`、`["a#b"]`、`["#"]`、21 字 → `ErrInvalidTag` 且 `detail` 是原本那個字串；6 個但去重後 5 個 → 合法。
     - `coverTimeMs`：0、120000 合法；-1、120001 → `ErrInvalidCoverTime`。`sizeBytes`：1、1<<30 合法；0、1<<30+1 → `ErrVideoTooLarge`。
   - `migrations_test.go`：`work_style_tags_work_id_fkey` 是 CASCADE（`c`）；`works_service_id_fkey` 是 SET NULL（`n`）；`works_designer_id_fkey` 是 NO ACTION（`a`）；`works` 的 `designer_id`、`service_id`、`work_style_tags.tag_id`、`style_tags.category_id` 都有以它開頭的索引；`style_categories` 有 `hair`；`style_tags` 至少 15 個 `hair` 標籤；`works.status = 'draft'` 違反 CHECK（23514）；`moderation_actions` 存在且有 `(target_type, target_id)` 索引。原有的往返測試照樣通過。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。migration 依 spec「資料」（`style_categories`、`style_tags`、`works`、`work_style_tags`；`works` 的索引 `(designer_id, created_at DESC, id DESC)`、`service_id`、`(status, created_at)`；`failure_reason` 加 CHECK）。初始標籤約 15 個台灣髮廊常見說法（層次剪、鎖骨髮、奶茶棕、霧感、挑染、羊毛捲、韓系、空氣瀏海……），名稱要符合 `normalizeTags` 的規則。`moderation_actions`（spec「下架和恢復」）放在自己的 migration：`id uuid PK`、`target_type text NOT NULL CHECK (target_type IN ('work'))`、`target_id uuid NOT NULL`（不設外鍵）、`action text NOT NULL CHECK (action IN ('hide','unhide'))`、`reason text`、`created_at timestamptz NOT NULL DEFAULT now()`。
-- [ ] **Step 4:** `make db-up && make migrate && cd server && go vet ./... && go test -count=1 ./db/... ./internal/domain/work/...` 通過。
-- [ ] **Step 5:** Commit：`Add the works, style tags and moderation actions tables`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。migration 依 spec「資料」（`style_categories`、`style_tags`、`works`、`work_style_tags`；`works` 的索引 `(designer_id, created_at DESC, id DESC)`、`service_id`、`(status, created_at)`；`failure_reason` 加 CHECK）。初始標籤約 15 個台灣髮廊常見說法（層次剪、鎖骨髮、奶茶棕、霧感、挑染、羊毛捲、韓系、空氣瀏海……），名稱要符合 `normalizeTags` 的規則。`moderation_actions`（spec「下架和恢復」）放在自己的 migration：`id uuid PK`、`target_type text NOT NULL CHECK (target_type IN ('work'))`、`target_id uuid NOT NULL`（不設外鍵）、`action text NOT NULL CHECK (action IN ('hide','unhide'))`、`reason text`、`created_at timestamptz NOT NULL DEFAULT now()`。
+- [x] **Step 4:** `make db-up && make migrate && cd server && go vet ./... && go test -count=1 ./db/... ./internal/domain/work/...` 通過。
+- [x] **Step 5:** Commit：`Add the works, style tags and moderation actions tables`
 
 ### Task 5: 建立作品與取消上傳
 
@@ -179,7 +179,7 @@
   - `func (s *Service) CancelUpload(ctx context.Context, designerID, workID uuid.UUID) error`
   - `fake_test.go`：`type fakeVideo struct`（記錄呼叫；可設定 `createErr`、`deleteErr`、`setPublicErr`、`statuses map[string]cloudflare.Event`）。Task 6、7、11 的測試共用它。
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - designer：`ActiveDesigner` 對設計師回傳資料、非設計師和 `HideUser` 後 → `ErrNotDesigner`；`ServiceItemsByID` 回傳存在的、略過不存在的、空 slice 回空 map。
   - work `Create`：
     - 成功：作品 `processing`、`video_id` 是 fake 回傳的、`uploadURL` 原樣回傳；fake 收到 `sizeBytes` 和 `MaxDuration`；標籤 `["層次剪", "新風格"]` → `層次剪` 用既有的、`新風格` 新建在 `hair`，`work_style_tags.position` 是 0、1；回傳的 `Detail` 有標籤、服務、設計師。
@@ -188,10 +188,10 @@
     - fake `createErr` → 回傳錯誤，`works` 沒有列，`新風格` 沒有被建立。
     - 兩個 goroutine 同時用同一個新標籤建立作品 → 都成功，`style_tags` 只有一列（`INSERT … ON CONFLICT (category_id, name) DO NOTHING` 再查）。
   - work `CancelUpload`：自己的 `processing` 作品 → 刪除，fake `Delete` 被呼叫；fake `deleteErr` → 仍然刪除作品、回傳 `nil`；`published` → `ErrWorkNotCancellable`；別人的、不存在的 → `ErrWorkNotFound`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。`Create` 在 `RunInTx` 裡：`ActiveDesigner` → 驗證服務 → 建立標籤和作品 → 呼叫 `CreateUpload`（失敗回傳錯誤讓交易回滾）。作品 id 用 `uuid.NewV7()`；交易外不再查一次。`CancelUpload` 先在交易裡刪除再呼叫 `Delete`，`Delete` 失敗只 `slog.WarnContext`。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/...` 通過。
-- [ ] **Step 5:** Commit：`Create works and cancel unfinished uploads`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。`Create` 在 `RunInTx` 裡：`ActiveDesigner` → 驗證服務 → 建立標籤和作品 → 呼叫 `CreateUpload`（失敗回傳錯誤讓交易回滾）。作品 id 用 `uuid.NewV7()`；交易外不再查一次。`CancelUpload` 先在交易裡刪除再呼叫 `Delete`，`Delete` 失敗只 `slog.WarnContext`。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/...` 通過。
+- [x] **Step 5:** Commit：`Create works and cancel unfinished uploads`
 
 ### Task 6: 影片事件、審核工作與對帳
 
@@ -210,7 +210,7 @@
   - `func (s *Service) Reconcile(ctx context.Context, now time.Time) error`
 - Produces（`worker`）：`NewWorkModerate(*work.Service) *WorkModerate`、`NewWorkReconcile(*work.Service) *WorkReconcile`；`PeriodicJobs()` 多一個每 5 分鐘的 `work.ReconcileArgs{}`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `HandleVideoEvent`（spec「狀態」的「影片事件」）：
     - `Ready`、1080×1920、30 秒 → 填 `duration_ms`、`width`、`height`，仍是 `processing`，`river_job` 有一筆 `work_moderate` 帶這支作品的 id。
     - 同一個事件再送一次 → 什麼都不做，`work_moderate` 仍只有一筆。
@@ -228,10 +228,10 @@
     - 25 小時 → `failed`／`upload_expired`，fake `Delete` 被呼叫；`Delete` 失敗仍是 `failed`。
     - 只處理最舊的 100 個（建 101 個 20 分鐘的作品，最新的那個沒被查）。
   - worker：`WorkModerate.Work` 呼叫 `Moderate`；`WorkReconcile.Work` 呼叫 `Reconcile`；`PeriodicJobs()` 含 `work_reconcile`、間隔 5 分鐘。`cmd/worker/main_test.go` 照現有方式確認組裝不出錯。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。`HandleVideoEvent` 在 `RunInTx` 裡用 `SELECT … FOR UPDATE` 鎖住作品，只在 `processing` 且 `duration_ms IS NULL` 時處理，所以 webhook 和對帳同時來也只處理一次；排工作用 `Inserter.InsertTx`。`Moderate` 先查作品，`SetPublic` 成功後用 `UPDATE … WHERE status = 'processing'` 改狀態（這裡之後接 Rekognition，留一行註解）。`cmd/worker` 和 `cmd/apisrv` 都要依 `VIDEO_HOST` 組裝 `VideoHost`，共用的組裝函式放在 `server/cmd/internal/videohost/videohost.go`：`func New(env func(string) string) (work.VideoHost, error)`。Task 6 先支援 `cloudflare`（缺任一個 `CLOUDFLARE_*` 時回傳錯誤並列出缺哪個），Task 9 加 `local`；`VIDEO_HOST` 沒設定或不認識 → 回傳錯誤，程式啟動失敗。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/work/... ./internal/worker/... ./cmd/...` 通過。
-- [ ] **Step 5:** Commit：`Publish works after transcoding and reconcile missed webhooks`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。`HandleVideoEvent` 在 `RunInTx` 裡用 `SELECT … FOR UPDATE` 鎖住作品，只在 `processing` 且 `duration_ms IS NULL` 時處理，所以 webhook 和對帳同時來也只處理一次；排工作用 `Inserter.InsertTx`。`Moderate` 先查作品，`SetPublic` 成功後用 `UPDATE … WHERE status = 'processing'` 改狀態（這裡之後接 Rekognition，留一行註解）。`cmd/worker` 和 `cmd/apisrv` 都要依 `VIDEO_HOST` 組裝 `VideoHost`，共用的組裝函式放在 `server/cmd/internal/videohost/videohost.go`：`func New(env func(string) string) (work.VideoHost, error)`。Task 6 先支援 `cloudflare`（缺任一個 `CLOUDFLARE_*` 時回傳錯誤並列出缺哪個），Task 9 加 `local`；`VIDEO_HOST` 沒設定或不認識 → 回傳錯誤，程式啟動失敗。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/work/... ./internal/worker/... ./cmd/...` 通過。
+- [x] **Step 5:** Commit：`Publish works after transcoding and reconcile missed webhooks`
 
 ### Task 7: 作品和風格標籤的查詢
 
@@ -253,17 +253,17 @@
   - `func (s *Service) SearchTags(ctx context.Context, category, q string) ([]TagSuggestion, error)`：最多 20 個
   - `func encodeCursor(createdAt time.Time, id uuid.UUID) string`、`func decodeCursor(s string) (time.Time, uuid.UUID, error)`（URL-safe base64）
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - designer：`Designer` 對隱藏的設計師也回傳資料；不存在 → `ErrDesignerNotFound`。
   - cursor：編碼再解碼相同；亂碼、空的 base64 → 錯誤。
   - `ListMine`：35 支作品 → 第一頁 30 支新的在前、`NextCursor` 非空；第二頁 5 支、`NextCursor` 空；兩支 `created_at` 相同時依 id 排序不重複不遺漏；四種狀態都出現；別人的不出現；壞的 cursor → `ErrInvalidCursor`。
   - `ListPublished`：只有 `published`；`owner_hidden_at` 有值的不出現。
   - `Get`：`published` 回傳標籤（依 position）、服務、設計師；服務被刪掉（`service_id` 變 NULL）→ `Service == nil`；`processing`、`hidden`、`failed`、隱藏帳號、不存在 → `ErrWorkNotFound`。
   - `SearchTags`：`q` 空白 → 依 `workCount` 由多到少、同數量依名稱；`workCount` 只算 `published` 且沒隱藏的作品；`q = "剪"` → 名稱含「剪」的，以「剪」開頭的排前面；`q = "#ＫＯＲＥＡＮ"` 找得到 `korean`；`q` 含 `%`、`_` 時當成一般字元（用 `strpos` 或跳脫 LIKE）；最多 20 個。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。清單查詢用 `(created_at, id) < (?, ?)` 搭配 `ORDER BY created_at DESC, id DESC LIMIT 31`；標籤用一次查詢取出這一頁所有作品的標籤，服務用 `ServiceItemsByID` 一次取，設計師用 `designer.Service.Designer` 取一次（同一頁都是同一位設計師）；不直接查 `designers` 表（跨領域）。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/...` 通過。
-- [ ] **Step 5:** Commit：`List works and suggest style tags`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。清單查詢用 `(created_at, id) < (?, ?)` 搭配 `ORDER BY created_at DESC, id DESC LIMIT 31`；標籤用一次查詢取出這一頁所有作品的標籤，服務用 `ServiceItemsByID` 一次取，設計師用 `designer.Service.Designer` 取一次（同一頁都是同一位設計師）；不直接查 `designers` 表（跨領域）。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/...` 通過。
+- [x] **Step 5:** Commit：`List works and suggest style tags`
 
 ### Task 8: 作品 API、webhook 路由、apisrv 組裝
 
@@ -286,17 +286,17 @@
     - `Work { id, status: WorkStatus, description, tags: WorkTag[], service?: WorkService, coverUrl?, playbackUrl?, durationMs?, failureReason?: WorkFailureReason, hiddenReason?, createdAt, publishedAt?, designer: WorkDesigner }`；`WorkStatus` enum `[processing, failed, published, hidden]`；`WorkFailureReason` enum `[transcode_failed, upload_expired, not_vertical, too_long]`；`WorkTag { id, name }`；`WorkService { id, name, price, priceIsStarting, durationMinutes? }`；`WorkDesigner { userId, displayName }`
     - 都 `security: bearerAuth`；`default` 回 `Problem`；`workId`、`userId` 參數是 `string`（不是 UUID 的 id 對應到 404）
 
-- [ ] **Step 1:** 測試（`httptest`，`newServer` 改用 `Deps`，`work.Service` 注入 handler 測試自己的 fake `VideoHost`）：
+- [x] **Step 1:** 測試（`httptest`，`newServer` 改用 `Deps`，`work.Service` 注入 handler 測試自己的 fake `VideoHost`）：
   - `POST /v1/me/works`：設計師 201，`uploadUrl` 是 fake 的，`work.status == "processing"`，沒有 `coverUrl`、`playbackUrl`；非設計師 403 `NOT_DESIGNER`；`INVALID_TAG` 的 `detail` 是那個標籤；`VIDEO_TOO_LARGE` 413；`sizeBytes` 不是整數 400。
   - `DELETE /v1/me/works/{id}`：204；不是 UUID 404 `WORK_NOT_FOUND`；已發布 409 `WORK_NOT_CANCELLABLE`。
   - 發布後（直接呼叫 `HandleVideoEvent` + `Moderate`）：`GET /v1/works/{id}` 有 `coverUrl`（`ThumbnailURL(videoID, coverTime)`）、`playbackUrl`、`durationMs`、`publishedAt`、`designer.displayName`、依順序的 `tags`；沒填的欄位不出現；`GET /v1/designers/{id}/works` 有它；`GET /v1/me/works` 的 `processing`、`failed`（有 `failureReason`）、`hidden`（有 `hiddenReason`、沒有 `coverUrl`）都出現。
   - `GET /v1/style-tags?category=hair&q=剪` 200；`category=nail` 400。
   - webhook：正確簽章 200 並推進作品；錯誤簽章 401 `INVALID_SIGNATURE`；不需要 `Authorization`；本文 2 MiB 413。
   - `TestEveryBearerOperationRejectsMissingToken` 自動涵蓋新 API（`sizeBytes` 等整數用 0、`tags` 用空陣列不會在認證前被擋）。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 先改 `api/openapi.yaml`（tags 區加 `work`），`make gen`，再實作 handler 和 `cmd/apisrv` 組裝：`videohost.New(os.Getenv)`（Task 6）、`river.NewInserter`、`work.NewService`、`VideoWebhookSecret` 取 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`（`VIDEO_HOST=cloudflare` 時必填）。
-- [ ] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
-- [ ] **Step 5:** Commit：`Add the works API and the video webhook`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 先改 `api/openapi.yaml`（tags 區加 `work`），`make gen`，再實作 handler 和 `cmd/apisrv` 組裝：`videohost.New(os.Getenv)`（Task 6）、`river.NewInserter`、`work.NewService`、`VideoWebhookSecret` 取 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`（`VIDEO_HOST=cloudflare` 時必填）。
+- [x] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
+- [x] **Step 5:** Commit：`Add the works API and the video webhook`
 
 ### Task 9: 本機影片服務
 
@@ -313,14 +313,14 @@
   - `func (h *Host) Run(ctx context.Context)`：讀 tusd 的完成通知，`ffprobe` 後對 `BaseURL + "/webhooks/video"` 發出簽好的事件；ctx 結束時返回
   - 每支影片的狀態存在 `<Dir>/<id>.json`（`ready`、`failed`、`duration_ms`、`width`、`height`、`public`），`apisrv` 和 `worker` 共用
 
-- [ ] **Step 1:** 測試（需要 `ffmpeg`、`ffprobe` 的用 `exec.LookPath` 判斷，找不到就 `t.Skip`）：
+- [x] **Step 1:** 測試（需要 `ffmpeg`、`ffprobe` 的用 `exec.LookPath` 判斷，找不到就 `t.Skip`）：
   - 不需要 ffmpeg：`CreateUpload(ctx, 1234, MaxDuration)` 回傳 `BaseURL/dev/video/uploads/<id>`，對它 `HEAD`（`Tus-Resumable: 1.0.0`）回 `Upload-Length: 1234`、`Upload-Offset: 0`；`Status` 對還沒上傳完的影片 → 兩個都 false；不存在的 id → `ErrVideoNotFound`；`SetPublic` 寫進 json；`Delete` 刪檔，再刪一次 → `nil`；`PlaybackURL`、`ThumbnailURL(…, 1500ms)` 的格式。
   - 需要 ffmpeg：用 `ffmpeg -f lavfi -i testsrc=size=360x640:duration=2 …` 產生直式 mp4 到 `t.TempDir()`；用 tus 的 `PATCH` 上傳完 → `httptest` 收到的 webhook 通過 `cloudflare.ParseWebhook`，`Ready`、`Width 360`、`Height 640`、約 2 秒；`Status` 回同樣結果；縮圖網址回 `image/jpeg`，第二次從快取；`/dev/video/<id>.mp4` 回原檔。130 秒的影片 → 事件是 `Failed`；不是影片的檔案 → `Failed`。
   - `videohost`：`VIDEO_HOST=local` 回傳 `*localvideo.Host`（`cloudflare` 和錯誤的情況 Task 6 已測）。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，依 spec「`platform/localvideo`」，tusd 的用法照 `github.com/tus/tusd/v2` 的文件（`filestore` + `handler.NewHandler`，`NotifyCompleteUploads: true`，`CreateUpload` 直接用 store 建立上傳）。`VIDEO_HOST=local` 時 `cmd/apisrv` 產生一個隨機 webhook secret 同時給 `localvideo` 和 `Config.VideoWebhookSecret`，`Config.DevVideo = host.Handler()`，並 `go host.Run(ctx)`；`cmd/worker` 只用 `VideoHost` 方法，不需要 secret。`LOCAL_VIDEO_DIR` 預設 `server/.localvideo/`（從 `server/` 執行時是 `.localvideo`），`LOCAL_VIDEO_BASE_URL` 預設 `http://localhost:8080`。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/platform/localvideo/... ./cmd/...` 通過（有裝 ffmpeg 的機器上確認需要 ffmpeg 的測試沒被 skip）。
-- [ ] **Step 5:** Commit：`Add a local video host for development`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，依 spec「`platform/localvideo`」，tusd 的用法照 `github.com/tus/tusd/v2` 的文件（`filestore` + `handler.NewHandler`，`NotifyCompleteUploads: true`，`CreateUpload` 直接用 store 建立上傳）。`VIDEO_HOST=local` 時 `cmd/apisrv` 產生一個隨機 webhook secret 同時給 `localvideo` 和 `Config.VideoWebhookSecret`，`Config.DevVideo = host.Handler()`，並 `go host.Run(ctx)`；`cmd/worker` 只用 `VideoHost` 方法，不需要 secret。`LOCAL_VIDEO_DIR` 預設 `server/.localvideo/`（從 `server/` 執行時是 `.localvideo`），`LOCAL_VIDEO_BASE_URL` 預設 `http://localhost:8080`。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/platform/localvideo/... ./cmd/...` 通過（有裝 ffmpeg 的機器上確認需要 ffmpeg 的測試沒被 skip）。
+- [x] **Step 5:** Commit：`Add a local video host for development`
 
 ### Task 10: 管理員下架與恢復
 
@@ -344,15 +344,15 @@
   - `func (s *Service) HideWork(ctx context.Context, workID uuid.UUID, reason string) error`、`func (s *Service) UnhideWork(ctx context.Context, workID uuid.UUID) error`
 - Produces（`cmd/work-review`）：`run(ctx, args []string, svc enforcer, out io.Writer) error`；`make work-hide id=<id> reason="<原因>"`、`make work-unhide id=<id>`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - moderation：`Record` 後 `Actions` 回傳它；不 import 任何領域（測試裡不需要）。
   - work：`Hide` 原因 trim 後 1–200 字（0、201 → `ErrInvalidHiddenReason`）；狀態流轉和錯誤；`SyncVisibility` 呼叫的 `public` 值。
   - enforcement：`HideWork` → 作品 `hidden`、`moderation_actions` 一筆 `hide` 帶原因、fake `SetPublic(false)`；`Record` 失敗時作品仍是 `published`（測試裡先 `ALTER TABLE moderation_actions RENAME TO moderation_actions_off` 再呼叫 `HideWork`）；`SetPublic` 失敗 → 回傳錯誤，但資料庫已是 `hidden`；再執行一次 `HideWork` → 回傳 `ErrWorkStatusConflict`，但會再呼叫一次 `SetPublic(false)`（讓重新執行能修好 Cloudflare 的狀態），不多記一筆；`UnhideWork` 對稱。
   - `cmd/work-review`：參數解析（`hide <id> <原因…>` 合併空白、`unhide <id>`、錯誤用法）、成功輸出 `<id> hidden`／`<id> published`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。`HideWork`：`RunInTx{ work.Hide; moderation.Record }` → 交易外 `work.SyncVisibility`；`work.Hide` 回 `ErrWorkStatusConflict` 時，作品目前是 `hidden` 就仍呼叫 `SyncVisibility` 再回傳錯誤。Makefile 照 `designer-reject` 的寫法。
-- [ ] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/... ./cmd/...` 通過。
-- [ ] **Step 5:** Commit：`Let admins hide and unhide works`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。`HideWork`：`RunInTx{ work.Hide; moderation.Record }` → 交易外 `work.SyncVisibility`；`work.Hide` 回 `ErrWorkStatusConflict` 時，作品目前是 `hidden` 就仍呼叫 `SyncVisibility` 再回傳錯誤。Makefile 照 `designer-reject` 的寫法。
+- [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/... ./cmd/...` 通過。
+- [x] **Step 5:** Commit：`Let admins hide and unhide works`
 
 ### Task 11: 刪除帳號時隱藏和刪除作品
 
@@ -365,21 +365,21 @@
   - `func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error`：對每支作品呼叫 `Delete`，任何一支失敗就回傳錯誤（不刪任何作品）；全部成功後刪除作品（`work_style_tags` CASCADE）；標籤不刪；不自己開交易
 - Produces（`flow/account`）：`func NewService(authSvc *auth.Service, designerSvc *designer.Service, workSvc *work.Service, pause time.Duration) *Service`；`RequestDeletion` 傳給 `auth` 的 `hide` 依序呼叫 `designer.HideUser`、`work.HideUser`；`CancelDeletion` 對稱；`Purge` 的 `deleteData` 先 `work.DeleteUserData` 再 `designer.DeleteUserData`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - work：`HideUser` 後 `ListPublished`、`Get`、`SearchTags` 的 `workCount` 都看不到；`UnhideUser` 恢復；`ListMine` 不受影響。`DeleteUserData`：兩支作品都呼叫 `Delete`，作品和 `work_style_tags` 刪除，標籤還在；fake `deleteErr` → 回傳錯誤、作品都還在。
   - account：申請刪除後作品 `owner_hidden_at` 非 NULL（和帳號狀態同一個交易）；取消後 NULL；到期刪除有作品的設計師 → 作品、設計師、帳號都刪除；`Delete` 失敗 → 帳號留著，`PurgeResult.Failed == 1`。
   - 所有 `account.NewService` 的呼叫端（`cmd/apisrv`、`cmd/worker`、handler 測試、worker 測試）改用新簽名後 `go test ./...` 通過。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。
-- [ ] **Step 4:** `make db-up && make check-gen && make test` 通過。
-- [ ] **Step 5:** Commit：`Hide and delete works with the designer's account`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。
+- [x] **Step 4:** `make db-up && make check-gen && make test` 通過。
+- [x] **Step 5:** Commit：`Hide and delete works with the designer's account`
 
 ### server 收尾（協調者）
 
-- [ ] reviewer 審查整個分支相對於 main 的 diff。
-- [ ] `make db-up && make migrate && make check-gen && make test` 全部通過。
-- [ ] 本機手動（`VIDEO_HOST=local`，需要 ffmpeg）：`make api`、`make worker`，用 curl 走一次「`POST /v1/me/works` → tus 上傳一支直式小影片 → 等 webhook → 對帳或審核工作把它變成 `published` → `GET /v1/works/{id}` 的 `playbackUrl` 能下載、`coverUrl` 是 jpeg」；`make work-hide` 後 `GET /v1/works/{id}` 404。
-- [ ] Cloudflare 手動（開發帳號，照 `docs/cloudflare-stream.md`）：`VIDEO_HOST=cloudflare` + Quick Tunnel + `make stream-webhook`，同樣走一次；再關掉 tunnel 上傳一支，確認對帳補成 `published`。結果和截圖附在 PR。
+- [x] reviewer 審查整個分支相對於 main 的 diff。
+- [x] `make db-up && make migrate && make check-gen && make test` 全部通過。
+- [x] 本機手動（`VIDEO_HOST=local`，需要 ffmpeg）：`make api`、`make worker`，用 curl 走一次「`POST /v1/me/works` → tus 上傳一支直式小影片 → 等 webhook → 對帳或審核工作把它變成 `published` → `GET /v1/works/{id}` 的 `playbackUrl` 能下載、`coverUrl` 是 jpeg」；`make work-hide` 後 `GET /v1/works/{id}` 404。
+- [x] Cloudflare 手動（開發帳號，照 `docs/cloudflare-stream.md`）：`VIDEO_HOST=cloudflare` + Quick Tunnel + `make stream-webhook`，同樣走一次；再關掉 tunnel 上傳一支，確認對帳補成 `published`。結果和截圖附在 PR。
 - [ ] 開 server PR → CI 通過 → 開始 App 部分（不必等合併）。
 
 ---
