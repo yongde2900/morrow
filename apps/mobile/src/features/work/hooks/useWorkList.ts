@@ -18,8 +18,10 @@ const hasRecentProcessing = (works: Work[]) =>
 // useWorkList 取得設計師頁的作品，依 cursor 分頁。自己的頁面打 /v1/me/works（四種狀態都有），別人的只有已發布的。
 // orval 沒有產生 infinite 版的 hook，所以用 useInfiniteQuery 包產生的函式；query key 在原本的 key 後面加 'infinite'，
 // 因為 infinite 的快取資料形狀不同，不能和一般的 query 共用；用原本的 key 做 prefix 失效仍然有效。
-export const useWorkList = (designerId: string, isOwner: boolean) => {
-  const { data, fetchNextPage, hasNextPage, isLoading } = useInfiniteQuery({
+// enabled：頁面還不知道誰是自己時先不要查，免得自己的頁面先打別人的 API。
+export const useWorkList = (designerId: string, isOwner: boolean, enabled = true) => {
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
+    enabled,
     queryKey: [...(isOwner ? getListMyWorksQueryKey() : getListDesignerWorksQueryKey(designerId)), 'infinite'],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
@@ -31,5 +33,5 @@ export const useWorkList = (designerId: string, isOwner: boolean) => {
     refetchInterval: (query) =>
       isOwner && hasRecentProcessing(query.state.data?.pages.flatMap((page) => page.items) ?? []) ? pollIntervalMs : false,
   });
-  return { works: data?.pages.flatMap((page) => page.items) ?? [], fetchNextPage, hasNextPage, isLoading };
+  return { works: data?.pages.flatMap((page) => page.items) ?? [], fetchNextPage, hasNextPage, isFetchingNextPage, isLoading };
 };
