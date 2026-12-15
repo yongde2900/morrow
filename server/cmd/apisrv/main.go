@@ -50,28 +50,9 @@ func run(ctx context.Context) error {
 	}
 	defer rdb.Close()
 
-	webhookSecret := os.Getenv("CLOUDFLARE_STREAM_WEBHOOK_SECRET")
-	env := os.Getenv
-	// 本機影片服務每次啟動隨機產生簽章密鑰，同時給它發 webhook 和 handler 驗證用。
-	if os.Getenv("VIDEO_HOST") == "local" {
-		webhookSecret, err = randomSecret()
-		if err != nil {
-			return err
-		}
-		env = func(name string) string {
-			if name == "LOCAL_VIDEO_WEBHOOK_SECRET" {
-				return webhookSecret
-			}
-			return os.Getenv(name)
-		}
-	}
-	video, err := videohost.New(env)
+	video, webhookSecret, err := newVideoHost()
 	if err != nil {
 		return err
-	}
-	// 影片服務是 Cloudflare 時，webhook 的簽章密鑰必填，否則任何人都能偽造轉檔結果。
-	if os.Getenv("VIDEO_HOST") == "cloudflare" && webhookSecret == "" {
-		return errors.New("VIDEO_HOST=cloudflare 需要設定 CLOUDFLARE_STREAM_WEBHOOK_SECRET")
 	}
 	var devVideo http.Handler
 	if local, ok := video.(*localvideo.Host); ok {
@@ -104,6 +85,32 @@ func run(ctx context.Context) error {
 	addr := ":" + cmp.Or(os.Getenv("PORT"), "8080")
 	slog.Info("apisrv listening", "addr", addr)
 	return http.ListenAndServe(addr, router)
+}
+
+// newVideoHost 依 VIDEO_HOST 組裝影片服務，並回傳 handler 驗證 webhook 用的簽章密鑰。
+func newVideoHost() (work.VideoHost, string, error) {
+	// 本機影片服務每次啟動隨機產生簽章密鑰，同時給它發 webhook 和 handler 驗證用。
+	if os.Getenv("VIDEO_HOST") == "local" {
+		secret, err := randomSecret()
+		if err != nil {
+			return nil, "", err
+		}
+		local, err := videohost.NewLocal(secret)
+		if err != nil {
+			return nil, "", err
+		}
+		return local, secret, nil
+	}
+	video, err := videohost.New()
+	if err != nil {
+		return nil, "", err
+	}
+	// 走到這裡影片服務一定是 Cloudflare：webhook 的簽章密鑰必填，否則任何人都能偽造轉檔結果。
+	secret := os.Getenv("CLOUDFLARE_STREAM_WEBHOOK_SECRET")
+	if secret == "" {
+		return nil, "", errors.New("VIDEO_HOST=cloudflare 需要設定 CLOUDFLARE_STREAM_WEBHOOK_SECRET")
+	}
+	return video, secret, nil
 }
 
 func randomSecret() (string, error) {

@@ -9,8 +9,12 @@ import (
 	"github.com/yongde2900/morrow/server/internal/platform/localvideo"
 )
 
-func envOf(m map[string]string) func(string) string {
-	return func(k string) string { return m[k] }
+// setEnv 把 m 設成這個測試的環境變數，測完自動還原。
+func setEnv(t *testing.T, m map[string]string) {
+	t.Helper()
+	for k, v := range m {
+		t.Setenv(k, v)
+	}
 }
 
 func cloudflareEnv() map[string]string {
@@ -23,7 +27,8 @@ func cloudflareEnv() map[string]string {
 }
 
 func TestNewBuildsCloudflareStream(t *testing.T) {
-	host, err := videohost.New(envOf(cloudflareEnv()))
+	setEnv(t, cloudflareEnv())
+	host, err := videohost.New()
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -33,7 +38,8 @@ func TestNewBuildsCloudflareStream(t *testing.T) {
 }
 
 func TestNewBuildsLocalHost(t *testing.T) {
-	host, err := videohost.New(envOf(map[string]string{"VIDEO_HOST": "local", "LOCAL_VIDEO_DIR": t.TempDir()}))
+	setEnv(t, map[string]string{"VIDEO_HOST": "local", "LOCAL_VIDEO_DIR": t.TempDir(), "LOCAL_VIDEO_BASE_URL": ""})
+	host, err := videohost.New()
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -50,8 +56,9 @@ func TestNewRejectsMissingCloudflareSettings(t *testing.T) {
 	for _, name := range []string{"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_TOKEN", "CLOUDFLARE_STREAM_CUSTOMER_CODE"} {
 		t.Run(name, func(t *testing.T) {
 			env := cloudflareEnv()
-			delete(env, name)
-			_, err := videohost.New(envOf(env))
+			env[name] = ""
+			setEnv(t, env)
+			_, err := videohost.New()
 			if err == nil || !strings.Contains(err.Error(), name) {
 				t.Fatalf("New() error = %v, want it to mention %s", err, name)
 			}
@@ -62,7 +69,8 @@ func TestNewRejectsMissingCloudflareSettings(t *testing.T) {
 func TestNewRejectsUnsetOrUnknownHost(t *testing.T) {
 	for _, host := range []string{"", "foo"} {
 		t.Run("host="+host, func(t *testing.T) {
-			if _, err := videohost.New(envOf(map[string]string{"VIDEO_HOST": host})); err == nil {
+			t.Setenv("VIDEO_HOST", host)
+			if _, err := videohost.New(); err == nil {
 				t.Fatal("New() error = nil, want an error")
 			}
 		})

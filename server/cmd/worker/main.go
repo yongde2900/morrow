@@ -61,7 +61,7 @@ func run(ctx context.Context) error {
 	}
 	defer rdb.Close()
 
-	video, err := videohost.New(os.Getenv)
+	video, err := videohost.New()
 	if err != nil {
 		return err
 	}

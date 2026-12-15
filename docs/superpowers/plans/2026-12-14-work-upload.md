@@ -229,7 +229,7 @@
     - 只處理最舊的 100 個（建 101 個 20 分鐘的作品，最新的那個沒被查）。
   - worker：`WorkModerate.Work` 呼叫 `Moderate`；`WorkReconcile.Work` 呼叫 `Reconcile`；`PeriodicJobs()` 含 `work_reconcile`、間隔 5 分鐘。`cmd/worker/main_test.go` 照現有方式確認組裝不出錯。
 - [x] **Step 2:** 確認失敗。
-- [x] **Step 3:** 實作。`HandleVideoEvent` 在 `RunInTx` 裡用 `SELECT … FOR UPDATE` 鎖住作品，只在 `processing` 且 `duration_ms IS NULL` 時處理，所以 webhook 和對帳同時來也只處理一次；排工作用 `Inserter.InsertTx`。`Moderate` 先查作品，`SetPublic` 成功後用 `UPDATE … WHERE status = 'processing'` 改狀態（這裡之後接 Rekognition，留一行註解）。`cmd/worker` 和 `cmd/apisrv` 都要依 `VIDEO_HOST` 組裝 `VideoHost`，共用的組裝函式放在 `server/cmd/internal/videohost/videohost.go`：`func New(env func(string) string) (work.VideoHost, error)`。Task 6 先支援 `cloudflare`（缺任一個 `CLOUDFLARE_*` 時回傳錯誤並列出缺哪個），Task 9 加 `local`；`VIDEO_HOST` 沒設定或不認識 → 回傳錯誤，程式啟動失敗。
+- [x] **Step 3:** 實作。`HandleVideoEvent` 在 `RunInTx` 裡用 `SELECT … FOR UPDATE` 鎖住作品，只在 `processing` 且 `duration_ms IS NULL` 時處理，所以 webhook 和對帳同時來也只處理一次；排工作用 `Inserter.InsertTx`。`Moderate` 先查作品，`SetPublic` 成功後用 `UPDATE … WHERE status = 'processing'` 改狀態（這裡之後接 Rekognition，留一行註解）。`cmd/worker` 和 `cmd/apisrv` 都要依 `VIDEO_HOST` 組裝 `VideoHost`，共用的組裝函式放在 `server/cmd/internal/videohost/videohost.go`：`func New() (work.VideoHost, error)`（直接讀環境變數）。Task 6 先支援 `cloudflare`（缺任一個 `CLOUDFLARE_*` 時回傳錯誤並列出缺哪個），Task 9 加 `local`；`VIDEO_HOST` 沒設定或不認識 → 回傳錯誤，程式啟動失敗。
 - [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/work/... ./internal/worker/... ./cmd/...` 通過。
 - [x] **Step 5:** Commit：`Publish works after transcoding and reconcile missed webhooks`
 
@@ -294,7 +294,7 @@
   - webhook：正確簽章 200 並推進作品；錯誤簽章 401 `INVALID_SIGNATURE`；不需要 `Authorization`；本文 2 MiB 413。
   - `TestEveryBearerOperationRejectsMissingToken` 自動涵蓋新 API（`sizeBytes` 等整數用 0、`tags` 用空陣列不會在認證前被擋）。
 - [x] **Step 2:** 確認失敗。
-- [x] **Step 3:** 先改 `api/openapi.yaml`（tags 區加 `work`），`make gen`，再實作 handler 和 `cmd/apisrv` 組裝：`videohost.New(os.Getenv)`（Task 6）、`river.NewInserter`、`work.NewService`、`VideoWebhookSecret` 取 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`（`VIDEO_HOST=cloudflare` 時必填）。
+- [x] **Step 3:** 先改 `api/openapi.yaml`（tags 區加 `work`），`make gen`，再實作 handler 和 `cmd/apisrv` 組裝：`videohost.New()`（Task 6）、`river.NewInserter`、`work.NewService`、`VideoWebhookSecret` 取 `CLOUDFLARE_STREAM_WEBHOOK_SECRET`（`VIDEO_HOST=cloudflare` 時必填）。
 - [x] **Step 4:** `make check-gen && make breaking && cd server && go vet ./... && go test -count=1 ./...`；`pnpm --filter mobile typecheck` 通過。
 - [x] **Step 5:** Commit：`Add the works API and the video webhook`
 

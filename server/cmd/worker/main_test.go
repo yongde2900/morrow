@@ -73,13 +73,11 @@ func TestStopClientCancelsRunningJobsAfterTimeout(t *testing.T) {
 func TestNewClientAssemblesAndStarts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	env := map[string]string{
-		"VIDEO_HOST":                      "cloudflare",
-		"CLOUDFLARE_ACCOUNT_ID":           "acct",
-		"CLOUDFLARE_STREAM_TOKEN":         "token",
-		"CLOUDFLARE_STREAM_CUSTOMER_CODE": "code",
-	}
-	video, err := videohost.New(func(k string) string { return env[k] })
+	t.Setenv("VIDEO_HOST", "cloudflare")
+	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "acct")
+	t.Setenv("CLOUDFLARE_STREAM_TOKEN", "token")
+	t.Setenv("CLOUDFLARE_STREAM_CUSTOMER_CODE", "code")
+	video, err := videohost.New()
 	if err != nil {
 		t.Fatal(err)
 	}

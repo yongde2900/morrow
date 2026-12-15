@@ -49,7 +49,7 @@ func connectAndRun(ctx context.Context, args []string) error {
 		return errors.New("DATABASE_URL 要設定（用 make work-hide 等指令執行會自動帶入）")
 	}
 
-	video, err := videohost.New(os.Getenv)
+	video, err := videohost.New()
 	if err != nil {
 		return err
 	}
