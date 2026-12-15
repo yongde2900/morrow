@@ -18,6 +18,13 @@ import (
 
 const defaultAPIBase = "https://api.cloudflare.com/client/v4"
 
+// Stream API 的路徑，%s 依序填入帳號 ID 和影片 ID（由 apiPath 跳脫）。
+const (
+	directUploadPath = "/accounts/%s/stream?direct_user=true"
+	videoPath        = "/accounts/%s/stream/%s"
+	webhookPath      = "/accounts/%s/stream/webhook"
+)
+
 // uploadExpiry 是一次性上傳網址的有效時間。
 const uploadExpiry = 6 * time.Hour
 
@@ -118,8 +125,13 @@ func isStatus(err error, code int) bool {
 	return errors.As(err, &se) && se.StatusCode == code
 }
 
-func (s *Stream) streamPath(videoID string) string {
-	return "/accounts/" + url.PathEscape(s.cfg.AccountID) + "/stream/" + url.PathEscape(videoID)
+// apiPath 用帳號 ID 和 ids 填入路徑 format，每個值都先做路徑跳脫。
+func (s *Stream) apiPath(format string, ids ...string) string {
+	args := []any{url.PathEscape(s.cfg.AccountID)}
+	for _, id := range ids {
+		args = append(args, url.PathEscape(id))
+	}
+	return fmt.Sprintf(format, args...)
 }
 
 // CreateUpload 建立一次性的 tus 上傳網址，影片一開始需要簽章才能播放。
@@ -140,8 +152,7 @@ func (s *Stream) CreateUpload(ctx context.Context, sizeBytes int64, maxDuration 
 	header.Set("Upload-Length", strconv.FormatInt(sizeBytes, 10))
 	header.Set("Upload-Metadata", metadata)
 
-	path := "/accounts/" + url.PathEscape(s.cfg.AccountID) + "/stream?direct_user=true"
-	resp, _, err := s.do(ctx, http.MethodPost, path, header, nil)
+	resp, _, err := s.do(ctx, http.MethodPost, s.apiPath(directUploadPath), header, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -154,13 +165,13 @@ func (s *Stream) CreateUpload(ctx context.Context, sizeBytes int64, maxDuration 
 
 // SetPublic 發布時設為公開（不需要簽章），下架時改回需要簽章。
 func (s *Stream) SetPublic(ctx context.Context, videoID string, public bool) error {
-	_, _, err := s.do(ctx, http.MethodPost, s.streamPath(videoID), nil, map[string]bool{"requireSignedURLs": !public})
+	_, _, err := s.do(ctx, http.MethodPost, s.apiPath(videoPath, videoID), nil, map[string]bool{"requireSignedURLs": !public})
 	return err
 }
 
 // Delete 刪除影片；影片已經不存在時不算錯誤。
 func (s *Stream) Delete(ctx context.Context, videoID string) error {
-	_, _, err := s.do(ctx, http.MethodDelete, s.streamPath(videoID), nil, nil)
+	_, _, err := s.do(ctx, http.MethodDelete, s.apiPath(videoPath, videoID), nil, nil)
 	if isStatus(err, http.StatusNotFound) {
 		return nil
 	}
@@ -169,7 +180,7 @@ func (s *Stream) Delete(ctx context.Context, videoID string) error {
 
 // Status 查詢影片目前的狀態；影片不存在時回傳 ErrVideoNotFound。
 func (s *Stream) Status(ctx context.Context, videoID string) (Event, error) {
-	_, data, err := s.do(ctx, http.MethodGet, s.streamPath(videoID), nil, nil)
+	_, data, err := s.do(ctx, http.MethodGet, s.apiPath(videoPath, videoID), nil, nil)
 	if isStatus(err, http.StatusNotFound) {
 		return Event{}, ErrVideoNotFound
 	}
@@ -204,8 +215,7 @@ func (s *Stream) ThumbnailURL(videoID string, at time.Duration) string {
 // SetWebhook 把帳號唯一的 webhook 指向 notificationURL，回傳新的 secret。
 // 每次呼叫都會換 secret，舊的立刻失效。
 func (s *Stream) SetWebhook(ctx context.Context, notificationURL string) (secret string, err error) {
-	path := "/accounts/" + url.PathEscape(s.cfg.AccountID) + "/stream/webhook"
-	_, data, err := s.do(ctx, http.MethodPut, path, nil, map[string]string{"notificationUrl": notificationURL})
+	_, data, err := s.do(ctx, http.MethodPut, s.apiPath(webhookPath), nil, map[string]string{"notificationUrl": notificationURL})
 	if err != nil {
 		return "", err
 	}
