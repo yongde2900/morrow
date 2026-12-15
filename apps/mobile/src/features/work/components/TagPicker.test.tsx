@@ -37,7 +37,7 @@ const Harness = ({ initial = [], onChange }: { initial?: string[]; onChange?: (t
 };
 
 const renderPicker = async (props: Parameters<typeof Harness>[0] = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await render(
     <QueryClientProvider client={client}>
       <Harness {...props} />

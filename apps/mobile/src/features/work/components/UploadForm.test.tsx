@@ -28,7 +28,7 @@ afterAll(() => {
 type Props = Partial<Parameters<typeof UploadForm>[0]>;
 const renderForm = async (props: Props = {}) => {
   const onSubmit = jest.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await render(
     <QueryClientProvider client={client}>
       <UploadForm services={[]} submitting={false} onSubmit={onSubmit} {...props} />
@@ -188,7 +188,7 @@ describe('UploadForm', () => {
 
   it('disables every field and button while submitting', async () => {
     const { rerender } = await (async () => {
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
       const view = await render(
         <QueryClientProvider client={client}>
           <UploadForm services={services} submitting={false} onSubmit={jest.fn()} />
