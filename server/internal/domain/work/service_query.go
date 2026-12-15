@@ -103,15 +103,14 @@ func (s *Service) SearchTags(ctx context.Context, category, q string) ([]TagSugg
 
 // details 組出 works 的標籤、服務；designers 是已經取得的設計師。
 func (s *Service) details(ctx context.Context, works []Work, designers map[uuid.UUID]designer.Designer) ([]Detail, error) {
-	ids := make([]uuid.UUID, len(works))
-	var serviceIDs []uuid.UUID
-	for i, w := range works {
-		ids[i] = w.ID
+	var tagIDs, serviceIDs []uuid.UUID
+	for _, w := range works {
+		tagIDs = append(tagIDs, w.TagIDs...)
 		if w.ServiceID != nil {
 			serviceIDs = append(serviceIDs, *w.ServiceID)
 		}
 	}
-	tags, err := s.store.tagsByWork(ctx, ids)
+	tags, err := s.store.tagsByID(ctx, tagIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -121,9 +120,11 @@ func (s *Service) details(ctx context.Context, works []Work, designers map[uuid.
 	}
 	out := make([]Detail, len(works))
 	for i, w := range works {
-		d := Detail{Work: w, Tags: tags[w.ID], Designer: designers[w.DesignerID]}
-		if d.Tags == nil {
-			d.Tags = []StyleTag{}
+		d := Detail{Work: w, Tags: make([]StyleTag, 0, len(w.TagIDs)), Designer: designers[w.DesignerID]}
+		for _, id := range w.TagIDs {
+			if tag, ok := tags[id]; ok {
+				d.Tags = append(d.Tags, tag)
+			}
 		}
 		if w.ServiceID != nil {
 			if item, ok := services[*w.ServiceID]; ok {

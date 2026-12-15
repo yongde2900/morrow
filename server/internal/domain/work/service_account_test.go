@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
 
 func TestHideUserAndUnhideUser(t *testing.T) {
@@ -70,21 +72,19 @@ func TestDeleteUserDataDeletesWorksAndKeepsTags(t *testing.T) {
 	tagWork(t, d, theirs, "bob")
 	tagsBefore := countRows(t, d, "SELECT count(*) FROM style_tags")
 
-	if err := s.DeleteUserData(ctx, me); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context) error { return s.DeleteUserData(ctx, me) }); err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
+	}
+	if len(fake.deleted) != 0 {
+		t.Errorf("videos deleted inside the transaction: %v", fake.deleted)
 	}
 	wantVideos := []string{"v-" + a.String(), "v-" + b.String()}
 	slices.Sort(wantVideos)
-	got := slices.Clone(fake.deleted)
-	slices.Sort(got)
-	if !slices.Equal(got, wantVideos) {
-		t.Errorf("deleted videos = %v, want %v", got, wantVideos)
+	if got := deleteVideoJobs(t, d); !slices.Equal(got, wantVideos) {
+		t.Errorf("work_delete_video jobs = %v, want %v", got, wantVideos)
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM works WHERE designer_id = ?", me); n != 0 {
 		t.Errorf("works left = %d, want 0", n)
-	}
-	if n := countRows(t, d, "SELECT count(*) FROM work_style_tags WHERE work_id IN (?, ?)", a, b); n != 0 {
-		t.Errorf("work_style_tags left = %d, want 0", n)
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM style_tags"); n != tagsBefore {
 		t.Errorf("style_tags = %d, want %d", n, tagsBefore)
@@ -94,25 +94,64 @@ func TestDeleteUserDataDeletesWorksAndKeepsTags(t *testing.T) {
 	}
 }
 
-func TestDeleteUserDataKeepsWorksWhenVideoDeleteFails(t *testing.T) {
-	s, d, fake := newTestService(t)
+// 呼叫者的交易 rollback 時，作品留著，刪除影片的工作也一起取消。
+func TestDeleteUserDataRollsBackWithTheTransaction(t *testing.T) {
+	s, d, _ := newTestService(t)
 	me := newDesigner(t, d)
 	now := time.Now().UTC()
 	insertWorkRow(t, d, me, "published", now)
 	insertWorkRow(t, d, me, "processing", now)
-	fake.deleteErr = errors.New("cloudflare down")
+	errLater := errors.New("later step failed")
 
-	if err := s.DeleteUserData(context.Background(), me); !errors.Is(err, fake.deleteErr) {
-		t.Fatalf("DeleteUserData() error = %v, want %v", err, fake.deleteErr)
+	err := d.RunInTx(context.Background(), func(ctx context.Context) error {
+		if err := s.DeleteUserData(ctx, me); err != nil {
+			return err
+		}
+		return errLater
+	})
+	if !errors.Is(err, errLater) {
+		t.Fatalf("RunInTx() error = %v, want %v", err, errLater)
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM works WHERE designer_id = ?", me); n != 2 {
 		t.Errorf("works = %d, want 2", n)
 	}
+	if got := deleteVideoJobs(t, d); len(got) != 0 {
+		t.Errorf("work_delete_video jobs = %v, want none", got)
+	}
+}
+
+// DeleteVideo 把影片服務的錯誤原樣回傳，讓 River 重試。
+func TestDeleteVideoReturnsTheVideoServiceError(t *testing.T) {
+	s, _, fake := newTestService(t)
+	ctx := context.Background()
+	if err := s.DeleteVideo(ctx, "v1"); err != nil {
+		t.Fatalf("DeleteVideo() error = %v", err)
+	}
+	fake.deleteErr = errors.New("cloudflare down")
+	if err := s.DeleteVideo(ctx, "v2"); !errors.Is(err, fake.deleteErr) {
+		t.Fatalf("DeleteVideo() error = %v, want %v", err, fake.deleteErr)
+	}
+	if want := []string{"v1", "v2"}; !slices.Equal(fake.deleted, want) {
+		t.Errorf("deleted = %v, want %v", fake.deleted, want)
+	}
+}
+
+// deleteVideoJobs 回傳排進 River 的 work_delete_video 工作的影片 id，已排序。
+func deleteVideoJobs(t *testing.T, d *db.DB) []string {
+	t.Helper()
+	var ids []string
+	err := d.Bun().NewRaw("SELECT args->>'video_id' FROM river_job WHERE kind = 'work_delete_video' ORDER BY 1").
+		Scan(context.Background(), &ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
 }
 
 func TestDeleteUserDataWithoutWorksIsNotAnError(t *testing.T) {
 	s, d, fake := newTestService(t)
-	if err := s.DeleteUserData(context.Background(), newDesigner(t, d)); err != nil {
+	err := d.RunInTx(context.Background(), func(ctx context.Context) error { return s.DeleteUserData(ctx, newDesigner(t, d)) })
+	if err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
 	}
 	if len(fake.deleted) != 0 {

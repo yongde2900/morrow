@@ -19,18 +19,26 @@ func (s *Service) UnhideUser(ctx context.Context, userID uuid.UUID) error {
 	return s.store.setOwnerHiddenAt(ctx, userID, nil)
 }
 
-// DeleteUserData 刪除使用者所有的作品：先刪除每支作品的影片，任何一支失敗就回傳錯誤、不刪任何作品；
-// 全部成功後刪除作品資料（work_style_tags 由外鍵 CASCADE 一起刪），標籤本身不刪。沒有作品不是錯誤。
-// 不自己開交易，呼叫者負責用 RunInTx 包起來。
+// DeleteUserData 刪除使用者所有的作品資料，並為每支影片排一個刪除影片的工作；標籤本身不刪。沒有作品不是錯誤。
+// 影片在交易 commit 之後由 worker 刪除（交易裡不呼叫影片服務），交易 rollback 時工作也一起取消。
+// 必須在呼叫者的 RunInTx 裡執行。
 func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
 	videoIDs, err := s.store.videoIDsByDesigner(ctx, userID)
 	if err != nil {
 		return err
 	}
+	if err := s.store.deleteWorksByDesigner(ctx, userID); err != nil {
+		return err
+	}
 	for _, videoID := range videoIDs {
-		if err := s.video.Delete(ctx, videoID); err != nil {
+		if err := s.inserter.InsertTx(ctx, DeleteVideoArgs{VideoID: videoID}, nil); err != nil {
 			return err
 		}
 	}
-	return s.store.deleteWorksByDesigner(ctx, userID)
+	return nil
+}
+
+// DeleteVideo 請影片服務刪除影片；影片已經不存在不是錯誤。給刪除影片的工作用。
+func (s *Service) DeleteVideo(ctx context.Context, videoID string) error {
+	return s.video.Delete(ctx, videoID)
 }

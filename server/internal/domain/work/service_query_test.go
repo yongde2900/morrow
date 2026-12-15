@@ -32,15 +32,15 @@ func insertWorkRow(t *testing.T, d *db.DB, designerID uuid.UUID, status string, 
 
 func tagWork(t *testing.T, d *db.DB, workID uuid.UUID, names ...string) {
 	t.Helper()
-	for i, name := range names {
+	for _, name := range names {
 		_, err := d.Bun().ExecContext(context.Background(),
 			`INSERT INTO style_tags (id, category_id, name) VALUES (?, 'hair', ?) ON CONFLICT DO NOTHING`, uuid.Must(uuid.NewV7()), name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = d.Bun().ExecContext(context.Background(),
-			`INSERT INTO work_style_tags (work_id, tag_id, position)
-			 SELECT ?, id, ? FROM style_tags WHERE category_id = 'hair' AND name = ?`, workID, i, name)
+			`UPDATE works SET tag_ids = tag_ids || (SELECT id FROM style_tags WHERE category_id = 'hair' AND name = ?)
+			 WHERE id = ?`, name, workID)
 		if err != nil {
 			t.Fatal(err)
 		}

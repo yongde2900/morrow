@@ -118,6 +118,7 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 | `status` | `text` NOT NULL，CHECK 在 `processing`、`failed`、`published`、`hidden` | 見狀態 |
 | `description` | `text` NOT NULL DEFAULT '' | |
 | `service_id` | `uuid` NULL，FK `designer_services(id)` `ON DELETE SET NULL` | 刪掉服務時作品保留 |
+| `tag_ids` | `uuid[]` NOT NULL DEFAULT '{}' | 風格標籤（`style_tags` 的 id），依設計師填寫的順序 |
 | `cover_time_ms` | `integer` NOT NULL | |
 | `duration_ms`、`width`、`height` | `integer` NULL | 轉檔完成時填 |
 | `failure_reason` | `text` NULL | `transcode_failed`、`upload_expired`、`not_vertical`、`too_long` |
@@ -125,9 +126,9 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 | `owner_hidden_at` | `timestamptz` NULL | 刪除中帳號隱藏 |
 | `created_at`、`published_at` | `timestamptz` | |
 
-索引：`(designer_id, created_at DESC, id DESC)`（外鍵和清單分頁）、`service_id`、`(status, created_at)`（找逾時的處理中作品）。
+索引：`(designer_id, created_at DESC, id DESC)`（外鍵和清單分頁）、`service_id`、`(status, created_at)`（找逾時的處理中作品）、`tag_ids` 的 GIN 索引（`tag_ids @> ARRAY[標籤 id]` 找有某個標籤的作品）。
 
-`work_style_tags`：`work_id` FK `works(id)` `ON DELETE CASCADE`、`tag_id` FK `style_tags(id)`、`position` `integer`；PK `(work_id, tag_id)`，索引 `tag_id`。
+標籤直接存在作品的 `tag_ids`，不另建關聯表：陣列本身保留順序，建立和讀取作品都不用多一張表。陣列元素不能設外鍵，靠「標籤不刪除」保證不會指到不存在的標籤；之後合併重複標籤時用 `array_replace` 更新作品。
 
 `docs/tech-stack.md` 的 `work` 狀態改成這一輪實際用到的四個，並註明 `pending_review` 在接自動審核時加入、`draft` 在作品管理那一輪加入。
 
@@ -138,7 +139,7 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
                      └─轉檔失敗／24 小時沒完成／不是直式／超過 120 秒──→ failed
 ```
 
-- **建立**：`POST /v1/me/works` 在交易裡建立作品（`processing`）和標籤，再呼叫 `CreateUpload`；`CreateUpload` 失敗時整筆回滾。
+- **建立**：`POST /v1/me/works` 先檢查設計師和服務，再呼叫 `CreateUpload`（交易裡不呼叫外部服務），最後在交易裡建立標籤和作品（`processing`）。`CreateUpload` 失敗時不留下作品和新標籤。交易失敗時不刪影片：上傳網址沒有交給 App，Cloudflare 預扣的儲存額度（`maxDurationSeconds`）在網址過期時退回，不計費。
 - **影片事件**：`work.Service.HandleVideoEvent(ctx, cloudflare.Event)` 處理轉檔結果。webhook 和對帳工作都呼叫它，所以同一個事件來兩次也安全。
   - 找不到影片 id、或作品已經不是 `processing` → 什麼都不做。
   - 失敗事件 → `failed`（`transcode_failed`）。
@@ -186,14 +187,14 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 | `GET /v1/designers/{userId}/works?cursor=` | 已發布、`owner_hidden_at` 是 NULL 的作品，格式同上 |
 | `GET /v1/works/{workId}` | 已發布作品的詳細資料；其他狀態或找不到 → 404 `WORK_NOT_FOUND` |
 
-作品的欄位：`id`、`status`、`description`、`tags`（`id`、`name`，依 `position`）、`service?`（`id`、`name`、`price`、`priceIsStarting`、`durationMinutes?`）、`coverUrl?`、`playbackUrl?`（只有 `published` 才有）、`durationMs?`、`failureReason?`、`hiddenReason?`、`createdAt`、`publishedAt?`、`designer`（`userId`、`displayName`）。
+作品的欄位：`id`、`status`、`description`、`tags`（`id`、`name`，依設計師填寫的順序）、`service?`（`id`、`name`、`price`、`priceIsStarting`、`durationMinutes?`）、`coverUrl?`、`playbackUrl?`（只有 `published` 才有）、`durationMs?`、`failureReason?`、`hiddenReason?`、`createdAt`、`publishedAt?`、`designer`（`userId`、`displayName`）。
 
 `coverUrl` 用 `ThumbnailURL(videoID, coverTime)`，只有 `published` 才有：Cloudflare 的「需要簽章」也套用在縮圖上，簽章網址留到下一輪，所以已下架的作品也沒有封面。規格只新增，向下相容。
 
 ### 刪除帳號
 
 - 照 `CLAUDE.md`「刪除中帳號的隱藏」：`work` 提供 `HideUser`、`UnhideUser`（設定或清除 `owner_hidden_at`）。`flow/account` 把傳給 `auth` 的函式改成依序呼叫 `designer` 和 `work` 的版本。
-- 到期刪除時，`flow/account` 依依賴方向先呼叫 `work.DeleteUserData`：對每支作品呼叫 `Delete`（任何一支失敗就回傳錯誤，留到下次重試），全部成功後刪除作品；然後才是 `designer.DeleteUserData`。
+- 到期刪除時，`flow/account` 依依賴方向先呼叫 `work.DeleteUserData`：在 auth 的交易裡刪除作品，並用 `InsertTx` 為每支影片排一個 `work_delete_video` 工作；然後才是 `designer.DeleteUserData`。交易 commit 之後由 worker 呼叫 `Delete`，失敗由 River 重試；交易 rollback 時工作一起取消，作品和影片都還在。
 - 設計師自己建立的標籤不刪（其他人可能也在用，標籤也沒有記錄建立者）。
 
 ## App

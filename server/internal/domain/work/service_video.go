@@ -31,6 +31,14 @@ type ModerateArgs struct {
 // Kind 實作 river.JobArgs。
 func (ModerateArgs) Kind() string { return "work_moderate" }
 
+// DeleteVideoArgs 是刪除影片的 River 工作參數；在刪除作品資料的交易裡排，commit 之後才執行。
+type DeleteVideoArgs struct {
+	VideoID string `json:"video_id"`
+}
+
+// Kind 實作 river.JobArgs。
+func (DeleteVideoArgs) Kind() string { return "work_delete_video" }
+
 // ReconcileArgs 是向影片服務對帳的 River 工作參數。
 type ReconcileArgs struct{}
 

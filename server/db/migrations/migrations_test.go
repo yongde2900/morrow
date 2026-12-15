@@ -133,14 +133,13 @@ func TestDesignerServicesCascadeAndIndex(t *testing.T) {
 	}
 }
 
-// 作品的外鍵：標籤跟著作品刪、服務刪掉作品保留、設計師是跨領域不能 cascade。
+// 作品的外鍵：服務刪掉作品保留、設計師是跨領域不能 cascade。
 func TestWorksForeignKeyActions(t *testing.T) {
 	d := dbtest.New(t)
 
 	for name, want := range map[string]string{
-		"work_style_tags_work_id_fkey": "c",
-		"works_service_id_fkey":        "n",
-		"works_designer_id_fkey":       "a",
+		"works_service_id_fkey":  "n",
+		"works_designer_id_fkey": "a",
 	} {
 		var got string
 		err := d.Bun().QueryRowContext(context.Background(),
@@ -161,7 +160,7 @@ func TestWorkTablesIndexes(t *testing.T) {
 	for _, c := range []struct{ table, column string }{
 		{"works", "designer_id"},
 		{"works", "service_id"},
-		{"work_style_tags", "tag_id"},
+		{"works", "tag_ids"},
 		{"style_tags", "category_id"},
 		{"moderation_actions", "target_type"},
 	} {

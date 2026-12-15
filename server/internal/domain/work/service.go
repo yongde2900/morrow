@@ -49,7 +49,9 @@ type Detail struct {
 
 // Create 建立一支處理中的作品，並向影片服務取得上傳網址。
 // 不是設計師或已隱藏時回傳 designer.ErrNotDesigner，服務不是自己的或不存在時回傳 designer.ErrServiceNotFound。
-// 向影片服務取得網址失敗時整筆回滾，不留下作品和新標籤。
+// 先檢查設計師和服務，再向影片服務取得網址（在交易外，不讓交易和鎖等外部呼叫），最後在交易裡建立標籤和作品。
+// 取得網址失敗時不留下作品和新標籤。交易失敗時不刪影片：網址沒有交給 App，不會有人上傳，
+// Cloudflare 預扣的儲存額度在網址過期（6 小時）時退回，也不計費。
 func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInput) (*Detail, string, error) {
 	description, err := normalizeDescription(in.Description)
 	if err != nil {
@@ -70,35 +72,36 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 		return nil, "", err
 	}
 
-	var (
-		detail    *Detail
-		uploadURL string
-	)
-	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
-		d, err := s.designer.ActiveDesigner(ctx, designerID)
+	d, err := s.designer.ActiveDesigner(ctx, designerID)
+	if err != nil {
+		return nil, "", err
+	}
+	var item *designer.ServiceItem
+	if in.ServiceID != nil {
+		items, err := s.designer.ServiceItemsByID(ctx, []uuid.UUID{*in.ServiceID})
 		if err != nil {
-			return err
+			return nil, "", err
 		}
-		var item *designer.ServiceItem
-		if in.ServiceID != nil {
-			items, err := s.designer.ServiceItemsByID(ctx, []uuid.UUID{*in.ServiceID})
-			if err != nil {
-				return err
-			}
-			found, ok := items[*in.ServiceID]
-			if !ok || found.DesignerID != designerID {
-				return designer.ErrServiceNotFound
-			}
-			item = &found
+		found, ok := items[*in.ServiceID]
+		if !ok || found.DesignerID != designerID {
+			return nil, "", designer.ErrServiceNotFound
 		}
+		item = &found
+	}
 
+	videoID, uploadURL, err := s.video.CreateUpload(ctx, in.SizeBytes, MaxDuration)
+	if err != nil {
+		return nil, "", err
+	}
+	var detail *Detail
+	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
 		tags, err := s.store.ensureTags(ctx, tagNames)
 		if err != nil {
 			return err
 		}
-		videoID, url, err := s.video.CreateUpload(ctx, in.SizeBytes, MaxDuration)
-		if err != nil {
-			return err
+		tagIDs := make([]uuid.UUID, len(tags))
+		for i, tag := range tags {
+			tagIDs[i] = tag.ID
 		}
 		w := Work{
 			ID:          id,
@@ -107,14 +110,14 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 			Status:      StatusProcessing,
 			Description: description,
 			ServiceID:   in.ServiceID,
+			TagIDs:      tagIDs,
 			CoverTimeMS: in.CoverTimeMS,
 			CreatedAt:   time.Now().UTC().Truncate(time.Microsecond),
 		}
-		if err := s.store.insertWork(ctx, &w, tags); err != nil {
+		if err := s.store.insertWork(ctx, &w); err != nil {
 			return err
 		}
 		detail = &Detail{Work: w, Tags: tags, Service: item, Designer: *d}
-		uploadURL = url
 		return nil
 	})
 	if err != nil {

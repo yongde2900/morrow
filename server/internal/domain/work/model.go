@@ -59,7 +59,9 @@ type Work struct {
 	Status      Status     `bun:"status,notnull"`
 	Description string     `bun:"description,notnull"`
 	ServiceID   *uuid.UUID `bun:"service_id,type:uuid"`
-	CoverTimeMS int        `bun:"cover_time_ms,notnull"`
+	// TagIDs 是風格標籤的 id，依設計師填寫的順序。
+	TagIDs      []uuid.UUID `bun:"tag_ids,array,type:uuid[],notnull"`
+	CoverTimeMS int         `bun:"cover_time_ms,notnull"`
 	// DurationMS、Width、Height 在轉檔完成時填入。
 	DurationMS    *int           `bun:"duration_ms"`
 	Width         *int           `bun:"width"`
@@ -81,13 +83,4 @@ type StyleTag struct {
 	CategoryID string    `bun:"category_id,notnull"`
 	Name       string    `bun:"name,notnull"`
 	CreatedAt  time.Time `bun:"created_at,notnull"`
-}
-
-// workStyleTag 是作品和標籤的關聯；Position 是設計師填寫的順序。
-type workStyleTag struct {
-	bun.BaseModel `bun:"table:work_style_tags"`
-
-	WorkID   uuid.UUID `bun:"work_id,pk,type:uuid"`
-	TagID    uuid.UUID `bun:"tag_id,pk,type:uuid"`
-	Position int       `bun:"position,notnull"`
 }

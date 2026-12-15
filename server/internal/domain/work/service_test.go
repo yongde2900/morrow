@@ -133,17 +133,15 @@ func TestCreateSucceeds(t *testing.T) {
 		t.Errorf("Detail.Tags = %v, want %v", gotTags, want)
 	}
 
-	var rows []struct {
-		Name     string
-		Position int
-	}
-	err = d.Bun().NewRaw(`SELECT t.name, wt.position FROM work_style_tags wt JOIN style_tags t ON t.id = wt.tag_id
-		WHERE wt.work_id = ? ORDER BY wt.position`, w.ID).Scan(ctx, &rows)
+	var stored []string
+	err = d.Bun().NewRaw(`SELECT t.name FROM works AS w, unnest(w.tag_ids) WITH ORDINALITY AS u(tag_id, ord)
+		JOIN style_tags AS t ON t.id = u.tag_id
+		WHERE w.id = ? ORDER BY u.ord`, w.ID).Scan(ctx, &stored)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 || rows[0].Name != "層次剪" || rows[0].Position != 0 || rows[1].Name != "新風格" || rows[1].Position != 1 {
-		t.Errorf("work_style_tags = %+v", rows)
+	if want := []string{"層次剪", "新風格"}; !reflect.DeepEqual(stored, want) {
+		t.Errorf("works.tag_ids names = %v, want %v", stored, want)
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM style_tags WHERE name = '層次剪'"); n != 1 {
 		t.Errorf("層次剪 rows = %d, want 1 (existing tag reused)", n)
@@ -349,9 +347,6 @@ func TestCancelUpload(t *testing.T) {
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM works WHERE id = ?", detail.Work.ID); n != 0 {
 		t.Errorf("work still exists")
-	}
-	if n := countRows(t, d, "SELECT count(*) FROM work_style_tags WHERE work_id = ?", detail.Work.ID); n != 0 {
-		t.Errorf("work_style_tags rows = %d, want 0", n)
 	}
 	if want := []string{detail.Work.VideoID}; !reflect.DeepEqual(fake.deleted, want) {
 		t.Errorf("Delete calls = %v, want %v", fake.deleted, want)

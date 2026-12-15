@@ -534,11 +534,10 @@ func TestApprovingDuringDeletionHidesDesignerUntilCancelled(t *testing.T) {
 func (f fixture) addWork(t *testing.T, designerID uuid.UUID) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	f.exec(t, `INSERT INTO works (id, designer_id, video_id, status, cover_time_ms, published_at)
-		VALUES (?, ?, ?, 'published', 0, now())`, id, designerID, "v-"+id.String())
 	f.exec(t, `INSERT INTO style_tags (id, category_id, name) VALUES (?, 'hair', ?) ON CONFLICT DO NOTHING`, uuid.New(), "bob")
-	f.exec(t, `INSERT INTO work_style_tags (work_id, tag_id, position)
-		SELECT ?, id, 0 FROM style_tags WHERE category_id = 'hair' AND name = 'bob'`, id)
+	f.exec(t, `INSERT INTO works (id, designer_id, video_id, status, tag_ids, cover_time_ms, published_at)
+		VALUES (?, ?, ?, 'published', ARRAY(SELECT id FROM style_tags WHERE category_id = 'hair' AND name = 'bob'), 0, now())`,
+		id, designerID, "v-"+id.String())
 	return id
 }
 
@@ -601,30 +600,12 @@ func TestPurgeDeletesWorksOfDueDesigner(t *testing.T) {
 	if n := f.count(t, "SELECT count(*) FROM works WHERE designer_id = ?", reg.User.ID); n != 0 {
 		t.Errorf("works left = %d, want 0", n)
 	}
-	if n := f.count(t, "SELECT count(*) FROM work_style_tags WHERE work_id = ?", workID); n != 0 {
-		t.Errorf("work_style_tags left = %d, want 0", n)
+	// 刪除帳號的交易裡不呼叫影片服務：影片交給 commit 之後執行的工作刪除。
+	if len(f.video.deleted) != 0 {
+		t.Errorf("videos deleted inside the purge transaction: %v", f.video.deleted)
 	}
-	if want := []string{"v-" + workID.String()}; !slices.Equal(f.video.deleted, want) {
-		t.Errorf("deleted videos = %v, want %v", f.video.deleted, want)
-	}
-}
-
-func TestPurgeKeepsAccountWhenVideoDeleteFails(t *testing.T) {
-	f := newFixture(t, redistest.New(t))
-	logtest.Capture(t)
-	reg := f.register(t, testEmail)
-	f.becomeDesigner(t, reg.User.ID)
-	f.addWork(t, reg.User.ID)
-	f.setPending(t, reg.User.ID, time.Now().Add(-time.Hour))
-	f.video.deleteErr = errors.New("cloudflare down")
-
-	res, err := f.purge(t)
-	if res != (PurgeResult{Failed: 1}) || err == nil {
-		t.Fatalf("Purge() = %+v, %v; want 1 failed and an error", res, err)
-	}
-	f.assertKept(t, reg.User.ID)
-	if n := f.count(t, "SELECT count(*) FROM works WHERE designer_id = ?", reg.User.ID); n != 1 {
-		t.Errorf("works = %d, want 1", n)
+	if n := f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'work_delete_video' AND args->>'video_id' = ?", "v-"+workID.String()); n != 1 {
+		t.Errorf("work_delete_video jobs = %d, want 1", n)
 	}
 }
 

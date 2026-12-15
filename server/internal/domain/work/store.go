@@ -59,16 +59,9 @@ func (s *store) ensureTags(ctx context.Context, names []string) ([]StyleTag, err
 	return tags, nil
 }
 
-// insertWork 新增作品和它的標籤關聯；標籤的 position 依 tags 的順序。
-func (s *store) insertWork(ctx context.Context, w *Work, tags []StyleTag) error {
-	if _, err := s.db.Conn(ctx).NewInsert().Model(w).Exec(ctx); err != nil {
-		return err
-	}
-	links := make([]workStyleTag, len(tags))
-	for i, tag := range tags {
-		links[i] = workStyleTag{WorkID: w.ID, TagID: tag.ID, Position: i}
-	}
-	_, err := s.db.Conn(ctx).NewInsert().Model(&links).Exec(ctx)
+// insertWork 新增作品。
+func (s *store) insertWork(ctx context.Context, w *Work) error {
+	_, err := s.db.Conn(ctx).NewInsert().Model(w).Exec(ctx)
 	return err
 }
 
@@ -90,7 +83,7 @@ func (s *store) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID) (
 	return w, nil
 }
 
-// deleteWork 刪除作品；標籤關聯隨外鍵一起刪除。
+// deleteWork 刪除作品。
 func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	_, err := s.db.Conn(ctx).NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
@@ -211,27 +204,20 @@ func (s *store) publishedWork(ctx context.Context, id uuid.UUID) (*Work, error) 
 	return w, nil
 }
 
-// tagsByWork 一次取出 workIDs 的標籤，每支作品的標籤依 position 排序。
-func (s *store) tagsByWork(ctx context.Context, workIDs []uuid.UUID) (map[uuid.UUID][]StyleTag, error) {
-	var rows []struct {
-		WorkID uuid.UUID `bun:"work_id"`
-		StyleTag
+// tagsByID 一次取出 ids 的標籤；沒有 ids 時不查詢。
+func (s *store) tagsByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]StyleTag, error) {
+	byID := make(map[uuid.UUID]StyleTag, len(ids))
+	if len(ids) == 0 {
+		return byID, nil
 	}
-	err := s.db.Conn(ctx).NewSelect().
-		TableExpr("work_style_tags AS wt").
-		Join("JOIN style_tags AS t ON t.id = wt.tag_id").
-		ColumnExpr("wt.work_id, t.id, t.category_id, t.name, t.created_at").
-		Where("wt.work_id IN (?)", bun.In(workIDs)).
-		OrderExpr("wt.work_id, wt.position").
-		Scan(ctx, &rows)
-	if err != nil {
+	var tags []StyleTag
+	if err := s.db.Conn(ctx).NewSelect().Model(&tags).Where("id IN (?)", bun.In(ids)).Scan(ctx); err != nil {
 		return nil, err
 	}
-	byWork := make(map[uuid.UUID][]StyleTag, len(workIDs))
-	for _, r := range rows {
-		byWork[r.WorkID] = append(byWork[r.WorkID], r.StyleTag)
+	for _, tag := range tags {
+		byID[tag.ID] = tag
 	}
-	return byWork, nil
+	return byID, nil
 }
 
 // searchTags 回傳 category 裡名稱含 q 的標籤和它們的已發布作品數。
@@ -245,8 +231,7 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 		TableExpr("style_tags AS t").
 		ColumnExpr("t.id, t.category_id, t.name, t.created_at").
 		ColumnExpr("count(w.id) AS work_count").
-		Join("LEFT JOIN work_style_tags AS wt ON wt.tag_id = t.id").
-		Join("LEFT JOIN works AS w ON w.id = wt.work_id AND w.status = ? AND w.owner_hidden_at IS NULL", StatusPublished).
+		Join("LEFT JOIN works AS w ON w.tag_ids @> ARRAY[t.id] AND w.status = ? AND w.owner_hidden_at IS NULL", StatusPublished).
 		Where("t.category_id = ?", category).
 		GroupExpr("t.id").
 		Limit(int64(limit))

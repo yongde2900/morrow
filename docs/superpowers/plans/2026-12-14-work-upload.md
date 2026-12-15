@@ -22,7 +22,7 @@
 - 請求本文上限 1 MiB（413 `PAYLOAD_TOO_LARGE`，problem+json），`/dev/video/uploads/` 不套用。
 - 規格只新增，向下相容。除了 `POST /webhooks/video` 和 `/dev/video/*`，新 API 都要登入。
 - 分層以 `CLAUDE.md` 為準：`work` 只能 import `designer`、`auth`、`moderation`、`platform/*`；`moderation` 不 import 任何領域；`VideoHost` 的方法只用標準型別和 `cloudflare.Event`；`JobArgs` 放在 `work`，`Worker` 放在 `worker`。
-- 外鍵：`works.designer_id` → `designers(user_id)` 不寫 `ON DELETE`；`works.service_id` → `designer_services(id)` `ON DELETE SET NULL`；`work_style_tags.work_id` `ON DELETE CASCADE`；外鍵欄位都要有索引。
+- 外鍵：`works.designer_id` → `designers(user_id)` 不寫 `ON DELETE`；`works.service_id` → `designer_services(id)` `ON DELETE SET NULL`；外鍵欄位都要有索引。標籤存在 `works.tag_ids uuid[]`（依填寫順序），不另建關聯表。
 - App 依賴方向：`features/work` 不 import `features/designer`，反之亦然；設計師頁的作品分頁由 `app/designers/[id].tsx` 組合。
 - 一個 PR 只改一端：Task 1–11 是 server PR（含 `.gitignore`、`Makefile`、`.env.example`、`docs/tech-stack.md`、`docs/cloudflare-stream.md`），Task 12–15 是 App PR。
 - commit 訊息只寫變更內容，不加署名行。
@@ -35,7 +35,7 @@
 - `CreateUpload` 失敗時作品和新建的標籤都不留下（Task 5）。
 - webhook 的狀態更新和排工作在同一個交易：排工作失敗時狀態不變（Task 1、6）。
 - 已下架、處理中、失敗的作品不出現在 `GET /v1/designers/{id}/works`、`GET /v1/works/{id}`，也不給 `coverUrl`、`playbackUrl`（Task 7、8）。
-- 刪除中帳號的作品從公開清單消失，取消刪除後恢復；到期刪除時任何一支影片刪除失敗，整個帳號留到下次（Task 11）。
+- 刪除中帳號的作品從公開清單消失，取消刪除後恢復；到期刪除時作品隨帳號刪除，影片由 commit 之後的 `work_delete_video` 工作刪除並重試（Task 11）。
 - 簽章：錯誤的 secret、過期時間、缺 header、格式錯誤都回 401；不洩漏 secret 到 log（Task 3、8）。
 
 ---
@@ -139,7 +139,6 @@
   - `type FailureReason string`：`FailureTranscodeFailed`、`FailureUploadExpired`、`FailureNotVertical`、`FailureTooLong`
   - `type Work struct`（`bun:"table:works"`）：`ID`、`DesignerID uuid.UUID`、`VideoID string`、`Status Status`、`Description string`、`ServiceID *uuid.UUID`、`CoverTimeMS int`、`DurationMS, Width, Height *int`、`FailureReason *FailureReason`、`HiddenReason *string`、`OwnerHiddenAt *time.Time`、`CreatedAt time.Time`、`PublishedAt *time.Time`
   - `type StyleTag struct`（`bun:"table:style_tags"`）：`ID uuid.UUID`、`CategoryID string`、`Name string`、`CreatedAt time.Time`
-  - `type workStyleTag struct`（`bun:"table:work_style_tags"`）：`WorkID`、`TagID uuid.UUID`、`Position int`
   - `const CategoryHair = "hair"`
   - 錯誤：`ErrInvalidDescription`、`ErrInvalidTags`、`ErrInvalidTag`、`ErrInvalidCoverTime`（422）、`ErrVideoTooLarge`（413）、`ErrWorkNotFound`（404）、`ErrWorkNotCancellable`、`ErrWorkStatusConflict`（409），文字照 Global Constraints 的錯誤碼
   - `func normalizeDescription(s string) (string, error)`
@@ -152,9 +151,9 @@
     - 描述：`""` 合法；`"  第一行\n第二行  "` → `"第一行\n第二行"`；300 字合法、301 字 → `ErrInvalidDescription`；11 行 → 錯；含 `\t` 或 `\x00` → 錯；含零寬字元的行去掉零寬字元。
     - 標籤：`["#層次剪", "層次剪"]` → `["層次剪"]`；`["ＡＢＣ"]`（全形）→ `["abc"]`；`["#Korean"]` → `["korean"]`；`[]` → `ErrInvalidTags`；6 個不同標籤 → `ErrInvalidTags`；`["層次 剪"]`、`["a#b"]`、`["#"]`、21 字 → `ErrInvalidTag` 且 `detail` 是原本那個字串；6 個但去重後 5 個 → 合法。
     - `coverTimeMs`：0、120000 合法；-1、120001 → `ErrInvalidCoverTime`。`sizeBytes`：1、1<<30 合法；0、1<<30+1 → `ErrVideoTooLarge`。
-  - `migrations_test.go`：`work_style_tags_work_id_fkey` 是 CASCADE（`c`）；`works_service_id_fkey` 是 SET NULL（`n`）；`works_designer_id_fkey` 是 NO ACTION（`a`）；`works` 的 `designer_id`、`service_id`、`work_style_tags.tag_id`、`style_tags.category_id` 都有以它開頭的索引；`style_categories` 有 `hair`；`style_tags` 至少 15 個 `hair` 標籤；`works.status = 'draft'` 違反 CHECK（23514）；`moderation_actions` 存在且有 `(target_type, target_id)` 索引。原有的往返測試照樣通過。
+  - `migrations_test.go`：`works_service_id_fkey` 是 SET NULL（`n`）；`works_designer_id_fkey` 是 NO ACTION（`a`）；`works` 的 `designer_id`、`service_id`、`tag_ids`、`style_tags.category_id` 都有以它開頭的索引；`style_categories` 有 `hair`；`style_tags` 至少 15 個 `hair` 標籤；`works.status = 'draft'` 違反 CHECK（23514）；`moderation_actions` 存在且有 `(target_type, target_id)` 索引。原有的往返測試照樣通過。
 - [x] **Step 2:** 確認失敗。
-- [x] **Step 3:** 實作。migration 依 spec「資料」（`style_categories`、`style_tags`、`works`、`work_style_tags`；`works` 的索引 `(designer_id, created_at DESC, id DESC)`、`service_id`、`(status, created_at)`；`failure_reason` 加 CHECK）。初始標籤約 15 個台灣髮廊常見說法（層次剪、鎖骨髮、奶茶棕、霧感、挑染、羊毛捲、韓系、空氣瀏海……），名稱要符合 `normalizeTags` 的規則。`moderation_actions`（spec「下架和恢復」）放在自己的 migration：`id uuid PK`、`target_type text NOT NULL CHECK (target_type IN ('work'))`、`target_id uuid NOT NULL`（不設外鍵）、`action text NOT NULL CHECK (action IN ('hide','unhide'))`、`reason text`、`created_at timestamptz NOT NULL DEFAULT now()`。
+- [x] **Step 3:** 實作。migration 依 spec「資料」（`style_categories`、`style_tags`、`works`；`works` 的索引 `(designer_id, created_at DESC, id DESC)`、`service_id`、`(status, created_at)`、`tag_ids` 的 GIN 索引；`failure_reason` 加 CHECK）。初始標籤約 15 個台灣髮廊常見說法（層次剪、鎖骨髮、奶茶棕、霧感、挑染、羊毛捲、韓系、空氣瀏海……），名稱要符合 `normalizeTags` 的規則。`moderation_actions`（spec「下架和恢復」）放在自己的 migration：`id uuid PK`、`target_type text NOT NULL CHECK (target_type IN ('work'))`、`target_id uuid NOT NULL`（不設外鍵）、`action text NOT NULL CHECK (action IN ('hide','unhide'))`、`reason text`、`created_at timestamptz NOT NULL DEFAULT now()`。
 - [x] **Step 4:** `make db-up && make migrate && cd server && go vet ./... && go test -count=1 ./db/... ./internal/domain/work/...` 通過。
 - [x] **Step 5:** Commit：`Add the works, style tags and moderation actions tables`
 
@@ -174,7 +173,7 @@
   - `const MaxDuration = 120 * time.Second`
   - `func NewService(d *db.DB, designerSvc *designer.Service, video VideoHost, inserter *river.Inserter) *Service`
   - `type CreateInput struct { Description string; Tags []string; ServiceID *uuid.UUID; CoverTimeMS int; SizeBytes int64 }`
-  - `type Detail struct { Work Work; Tags []StyleTag; Service *designer.ServiceItem; Designer designer.Designer }`（`Tags` 依 `position`）
+  - `type Detail struct { Work Work; Tags []StyleTag; Service *designer.ServiceItem; Designer designer.Designer }`（`Tags` 依 `Work.TagIDs` 的順序）
   - `func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInput) (detail *Detail, uploadURL string, err error)`
   - `func (s *Service) CancelUpload(ctx context.Context, designerID, workID uuid.UUID) error`
   - `fake_test.go`：`type fakeVideo struct`（記錄呼叫；可設定 `createErr`、`deleteErr`、`setPublicErr`、`statuses map[string]cloudflare.Event`）。Task 6、7、11 的測試共用它。
@@ -182,14 +181,14 @@
 - [x] **Step 1:** 測試：
   - designer：`ActiveDesigner` 對設計師回傳資料、非設計師和 `HideUser` 後 → `ErrNotDesigner`；`ServiceItemsByID` 回傳存在的、略過不存在的、空 slice 回空 map。
   - work `Create`：
-    - 成功：作品 `processing`、`video_id` 是 fake 回傳的、`uploadURL` 原樣回傳；fake 收到 `sizeBytes` 和 `MaxDuration`；標籤 `["層次剪", "新風格"]` → `層次剪` 用既有的、`新風格` 新建在 `hair`，`work_style_tags.position` 是 0、1；回傳的 `Detail` 有標籤、服務、設計師。
+    - 成功：作品 `processing`、`video_id` 是 fake 回傳的、`uploadURL` 原樣回傳；fake 收到 `sizeBytes` 和 `MaxDuration`；標籤 `["層次剪", "新風格"]` → `層次剪` 用既有的、`新風格` 新建在 `hair`，`works.tag_ids` 依序是這兩個標籤；回傳的 `Detail` 有標籤、服務、設計師。
     - 每一條驗證錯誤各一個案例（描述、標籤、封面、大小），fake 沒被呼叫。
     - 非設計師、隱藏的設計師 → `designer.ErrNotDesigner`；別人的服務、不存在的服務 → `designer.ErrServiceNotFound`。
     - fake `createErr` → 回傳錯誤，`works` 沒有列，`新風格` 沒有被建立。
     - 兩個 goroutine 同時用同一個新標籤建立作品 → 都成功，`style_tags` 只有一列（`INSERT … ON CONFLICT (category_id, name) DO NOTHING` 再查）。
   - work `CancelUpload`：自己的 `processing` 作品 → 刪除，fake `Delete` 被呼叫；fake `deleteErr` → 仍然刪除作品、回傳 `nil`；`published` → `ErrWorkNotCancellable`；別人的、不存在的 → `ErrWorkNotFound`。
 - [x] **Step 2:** 確認失敗。
-- [x] **Step 3:** 實作。`Create` 在 `RunInTx` 裡：`ActiveDesigner` → 驗證服務 → 建立標籤和作品 → 呼叫 `CreateUpload`（失敗回傳錯誤讓交易回滾）。作品 id 用 `uuid.NewV7()`；交易外不再查一次。`CancelUpload` 先在交易裡刪除再呼叫 `Delete`，`Delete` 失敗只 `slog.WarnContext`。
+- [x] **Step 3:** 實作。`Create`：`ActiveDesigner` → 驗證服務 → 呼叫 `CreateUpload`（在交易外）→ `RunInTx` 裡建立標籤和作品；交易失敗時不刪影片（網址沒交給 App，預扣的額度過期退回）。作品 id 用 `uuid.NewV7()`。`CancelUpload` 先在交易裡刪除再呼叫 `Delete`，`Delete` 失敗只 `slog.WarnContext`。
 - [x] **Step 4:** `cd server && go vet ./... && go test -count=1 ./internal/domain/...` 通過。
 - [x] **Step 5:** Commit：`Create works and cancel unfinished uploads`
 
@@ -258,7 +257,7 @@
   - cursor：編碼再解碼相同；亂碼、空的 base64 → 錯誤。
   - `ListMine`：35 支作品 → 第一頁 30 支新的在前、`NextCursor` 非空；第二頁 5 支、`NextCursor` 空；兩支 `created_at` 相同時依 id 排序不重複不遺漏；四種狀態都出現；別人的不出現；壞的 cursor → `ErrInvalidCursor`。
   - `ListPublished`：只有 `published`；`owner_hidden_at` 有值的不出現。
-  - `Get`：`published` 回傳標籤（依 position）、服務、設計師；服務被刪掉（`service_id` 變 NULL）→ `Service == nil`；`processing`、`hidden`、`failed`、隱藏帳號、不存在 → `ErrWorkNotFound`。
+  - `Get`：`published` 回傳標籤（依填寫順序）、服務、設計師；服務被刪掉（`service_id` 變 NULL）→ `Service == nil`；`processing`、`hidden`、`failed`、隱藏帳號、不存在 → `ErrWorkNotFound`。
   - `SearchTags`：`q` 空白 → 依 `workCount` 由多到少、同數量依名稱；`workCount` 只算 `published` 且沒隱藏的作品；`q = "剪"` → 名稱含「剪」的，以「剪」開頭的排前面；`q = "#ＫＯＲＥＡＮ"` 找得到 `korean`；`q` 含 `%`、`_` 時當成一般字元（用 `strpos` 或跳脫 LIKE）；最多 20 個。
 - [x] **Step 2:** 確認失敗。
 - [x] **Step 3:** 實作。清單查詢用 `(created_at, id) < (?, ?)` 搭配 `ORDER BY created_at DESC, id DESC LIMIT 31`；標籤用一次查詢取出這一頁所有作品的標籤，服務用 `ServiceItemsByID` 一次取，設計師用 `designer.Service.Designer` 取一次（同一頁都是同一位設計師）；不直接查 `designers` 表（跨領域）。
@@ -362,12 +361,12 @@
 **Interfaces:**
 - Produces（`domain/work`）：
   - `func (s *Service) HideUser(ctx context.Context, userID uuid.UUID) error`、`UnhideUser`：設定／清除該設計師所有作品的 `owner_hidden_at`
-  - `func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error`：對每支作品呼叫 `Delete`，任何一支失敗就回傳錯誤（不刪任何作品）；全部成功後刪除作品（`work_style_tags` CASCADE）；標籤不刪；不自己開交易
+  - `func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error`：刪除作品，並用 `InsertTx` 為每支影片排 `DeleteVideoArgs{VideoID}`（kind `work_delete_video`）；標籤不刪；必須在呼叫者的交易裡執行。`DeleteVideo(ctx, videoID) error` 給 `worker.WorkDeleteVideo` 呼叫 `Delete`
 - Produces（`flow/account`）：`func NewService(authSvc *auth.Service, designerSvc *designer.Service, workSvc *work.Service, pause time.Duration) *Service`；`RequestDeletion` 傳給 `auth` 的 `hide` 依序呼叫 `designer.HideUser`、`work.HideUser`；`CancelDeletion` 對稱；`Purge` 的 `deleteData` 先 `work.DeleteUserData` 再 `designer.DeleteUserData`
 
 - [x] **Step 1:** 測試：
-  - work：`HideUser` 後 `ListPublished`、`Get`、`SearchTags` 的 `workCount` 都看不到；`UnhideUser` 恢復；`ListMine` 不受影響。`DeleteUserData`：兩支作品都呼叫 `Delete`，作品和 `work_style_tags` 刪除，標籤還在；fake `deleteErr` → 回傳錯誤、作品都還在。
-  - account：申請刪除後作品 `owner_hidden_at` 非 NULL（和帳號狀態同一個交易）；取消後 NULL；到期刪除有作品的設計師 → 作品、設計師、帳號都刪除；`Delete` 失敗 → 帳號留著，`PurgeResult.Failed == 1`。
+  - work：`HideUser` 後 `ListPublished`、`Get`、`SearchTags` 的 `workCount` 都看不到；`UnhideUser` 恢復；`ListMine` 不受影響。`DeleteUserData`（在 `RunInTx` 裡）：作品刪除，兩支影片各排一個 `work_delete_video` 工作，fake `Delete` 沒被呼叫，標籤還在；外層交易 rollback → 作品都還在、沒有工作。`DeleteVideo`：fake `deleteErr` 原樣回傳。
+  - account：申請刪除後作品 `owner_hidden_at` 非 NULL（和帳號狀態同一個交易）；取消後 NULL；到期刪除有作品的設計師 → 作品、設計師、帳號都刪除，交易裡沒有呼叫 `Delete`，排了一個 `work_delete_video` 工作。
   - 所有 `account.NewService` 的呼叫端（`cmd/apisrv`、`cmd/worker`、handler 測試、worker 測試）改用新簽名後 `go test ./...` 通過。
 - [x] **Step 2:** 確認失敗。
 - [x] **Step 3:** 實作。

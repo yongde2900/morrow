@@ -29,6 +29,8 @@ CREATE TABLE works (
     status text NOT NULL,
     description text NOT NULL DEFAULT '',
     service_id uuid REFERENCES designer_services (id) ON DELETE SET NULL,
+    -- 風格標籤（style_tags 的 id），依設計師填寫的順序。
+    tag_ids uuid[] NOT NULL DEFAULT '{}',
     cover_time_ms integer NOT NULL,
     duration_ms integer,
     width integer,
@@ -48,11 +50,4 @@ CREATE INDEX works_service_id ON works (service_id);
 
 CREATE INDEX works_status_created ON works (status, created_at);
 
-CREATE TABLE work_style_tags (
-    work_id uuid NOT NULL REFERENCES works (id) ON DELETE CASCADE,
-    tag_id uuid NOT NULL REFERENCES style_tags (id),
-    position integer NOT NULL,
-    PRIMARY KEY (work_id, tag_id)
-);
-
-CREATE INDEX work_style_tags_tag_id ON work_style_tags (tag_id);
+CREATE INDEX works_tag_ids ON works USING gin (tag_ids);

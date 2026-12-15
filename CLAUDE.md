@@ -90,6 +90,7 @@
 - **和領域無關的工具**：其他領域也可能用到的工具，一開始就放在 `internal/` 下依內容命名的共用 package（例如 `textutil`：移除零寬字元、檢查控制字元的 `Normalize`），不放在領域 package 裡；不建立 `util`、`common` 這類說不出內容的 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
 - **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。`platform/river` 的 `Inserter` 在 `RunInTx` 的交易裡排工作（`InsertTx`，ctx 裡沒有交易會回傳錯誤，工作隨交易 commit 或 rollback）。
+- **交易裡不呼叫外部服務**（Cloudflare 等第三方 API）：外部呼叫會讓交易和它持有的鎖跟著等，而且交易 rollback 時外部的變更收不回來。需要外部服務的結果才能寫入時，先在交易外呼叫，再開交易寫入，交易失敗時視需要在交易外補償（例如刪掉會持續計費的資源）；寫入之後才需要通知外部時，在交易裡用 `InsertTx` 排 River 工作，commit 之後由 worker 呼叫並重試。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
 - **log**：正式執行的 log 是 JSON（`logctx.New`）。請求內的 log 一律用 `slog.*Context` 傳入請求的 context，`request_id` 由 `platform/logctx` 自動加上；每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時），不記 query、header、body；panic 由 `handler` 的 `recoverPanic` 記錄。耗時一律記毫秒，欄位名 duration_ms。
 - **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；cache 的測試用 `redistest`；handler 用 `httptest`。

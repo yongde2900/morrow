@@ -96,6 +96,7 @@ func newClient(database *db.DB, rdb *redis.Client, video work.VideoHost) (*upstr
 	upstream.AddWorker(workers, worker.NewAccountPurge(account.NewService(authSvc, designerSvc, workSvc, purgePause)))
 	upstream.AddWorker(workers, worker.NewWorkModerate(workSvc))
 	upstream.AddWorker(workers, worker.NewWorkReconcile(workSvc))
+	upstream.AddWorker(workers, worker.NewWorkDeleteVideo(workSvc))
 	return river.NewClient(database, workers, worker.PeriodicJobs())
 }
 

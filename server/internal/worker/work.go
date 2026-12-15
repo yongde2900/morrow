@@ -31,6 +31,22 @@ func (w *WorkModerate) Work(ctx context.Context, job *river.Job[work.ModerateArg
 	return w.work.Moderate(ctx, job.Args.WorkID)
 }
 
+// WorkDeleteVideo 請影片服務刪除已經沒有作品指向的影片。
+type WorkDeleteVideo struct {
+	river.WorkerDefaults[work.DeleteVideoArgs]
+	work *work.Service
+}
+
+// NewWorkDeleteVideo 建立 WorkDeleteVideo。
+func NewWorkDeleteVideo(workSvc *work.Service) *WorkDeleteVideo {
+	return &WorkDeleteVideo{work: workSvc}
+}
+
+// Work 實作 river.Worker。回傳錯誤時由 River 重試。
+func (w *WorkDeleteVideo) Work(ctx context.Context, job *river.Job[work.DeleteVideoArgs]) error {
+	return w.work.DeleteVideo(ctx, job.Args.VideoID)
+}
+
 // WorkReconcile 向影片服務對帳，補上漏掉的 webhook。
 type WorkReconcile struct {
 	river.WorkerDefaults[work.ReconcileArgs]
