@@ -37,6 +37,8 @@ function RootNavigator() {
         <Stack.Screen name="designer/contact" />
         <Stack.Screen name="designer/services" />
         <Stack.Screen name="designers/[id]" />
+        <Stack.Screen name="works/new" />
+        <Stack.Screen name="works/[id]" />
         <Stack.Screen name="account/delete" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
