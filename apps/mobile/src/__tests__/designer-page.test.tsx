@@ -18,9 +18,10 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 // 走真的 hooks 和 fetcher，只換掉 fetch。
 const respond = (designer: () => Response, meId = 'u1') => {
-  global.fetch = jest.fn(async (url: string) =>
-    url.endsWith('/v1/me') ? json(200, { id: meId, email: 'a@example.com', isDesigner: true }) : designer(),
-  ) as unknown as typeof fetch;
+  global.fetch = jest.fn(async (url: string) => {
+    if (url.endsWith('/v1/me')) return json(200, { id: meId, email: 'a@example.com', isDesigner: true });
+    return /\/works(\?|$)/.test(url) ? json(200, { items: [] }) : designer();
+  }) as unknown as typeof fetch;
 };
 
 const renderPage = (page = <DesignerPage />) =>

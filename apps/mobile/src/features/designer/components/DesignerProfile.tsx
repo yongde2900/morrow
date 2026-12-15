@@ -12,6 +12,8 @@ import { ContactBar, hasContactBar } from './ContactBar';
 type Props = {
   header?: ReactNode; // 標題列左側：頁面放返回鍵
   profile: Profile;
+  works: ReactNode; // 作品分頁的內容：由頁面組合，designer 不 import work
+  onWorksEndReached?: () => void; // 作品分頁捲到底
   isOwner: boolean;
   onEditContact: () => void;
   onManageServices: () => void;
@@ -23,7 +25,7 @@ const tabs = [
 ] as const;
 
 // DesignerProfile 是設計師頁（M3）。
-export function DesignerProfile({ header, profile, isOwner, onEditContact, onManageServices }: Props) {
+export function DesignerProfile({ header, profile, works, onWorksEndReached, isOwner, onEditContact, onManageServices }: Props) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<(typeof tabs)[number]['value']>('works');
   const { displayName, instagram, services } = profile;
@@ -44,6 +46,12 @@ export function DesignerProfile({ header, profile, isOwner, onEditContact, onMan
       {/* 聯繫列顯示時它自己避開底部 safe area。 */}
       <ScrollView
         testID="profile-content"
+        scrollEventThrottle={100}
+        onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+          if (tab === 'works' && contentOffset.y + layoutMeasurement.height >= contentSize.height - 200) {
+            onWorksEndReached?.();
+          }
+        }}
         contentContainerStyle={[styles.content, { paddingBottom: (hasContactBar(profile, isOwner) ? 0 : insets.bottom) + 16 }]}>
         <View style={styles.identity}>
           <View style={styles.avatar}>
@@ -76,7 +84,7 @@ export function DesignerProfile({ header, profile, isOwner, onEditContact, onMan
         </View>
 
         {tab === 'works' ? (
-          <Text style={styles.empty}>還沒有作品</Text>
+          works
         ) : (
           <View style={styles.services}>
             {isOwner ? (
