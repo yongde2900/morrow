@@ -414,16 +414,16 @@
 **Interfaces:**
 - Consumes: orval 的 `useListMyWorksInfinite`／`useListDesignerWorksInfinite`（orval 沒產生 infinite 版時，用 `useInfiniteQuery` 包產生的 `listMyWorks`、`listDesignerWorks` 函式和 query key）
 - Produces:
-  - `useWorkList(designerId: string, isOwner: boolean)`：回傳 `{ works: Work[]; fetchNextPage; hasNextPage; isLoading }`；自己的頁面有一小時內建立的 `processing` 作品時每 5 秒重新整理（`refetchInterval`），沒有就不重新整理
-  - `WorkGrid` props：`{ works: Work[]; isOwner: boolean; onOpen: (id: string) => void; onUpload: () => void; onEndReached: () => void }`
-  - `DesignerProfile` props 加 `works: ReactNode`
+  - `useWorkList(designerId: string, isOwner: boolean)`：回傳 `{ works: Work[]; fetchNextPage; hasNextPage; isFetchingNextPage; isLoading }`；自己的頁面有一小時內建立的 `processing` 作品時每 5 秒重新整理（`refetchInterval`），沒有就不重新整理
+  - `WorkGrid` props：`{ works: Work[]; isOwner: boolean; onOpen: (id: string) => void; onUpload: () => void }`
+  - `DesignerProfile` props 加 `works: ReactNode` 和選用的 `onWorksEndReached: () => void`（作品分頁捲到離底部 200pt 以內時呼叫）。作品格放在設計師頁的 ScrollView 裡，巢狀 FlatList 會一次載完所有頁，所以由外層的 ScrollView 判斷捲到底，不放在 `WorkGrid`
 
 - [ ] **Step 1:** 測試：
   - `WorkGrid`：三欄、9:16 封面；`published` 按下呼叫 `onOpen`；「處理中」顯示轉圈、沒有封面；「處理失敗」顯示 `failureReasonText`；「已下架」顯示 `hiddenReason`；這三種按下不呼叫 `onOpen`；沒有作品時別人的頁面「還沒有作品」，自己的「這裡還沒有作品」和「上傳第一支作品」（呼叫 `onUpload`）；自己的頁面有作品時也有「上傳作品」按鈕。
   - `useWorkList`：自己的頁面打 `/v1/me/works`、別人的打 `/v1/designers/{id}/works`；有 10 分鐘前的 `processing` → 5 秒後再打一次（fake timers）；只有 2 小時前的 `processing` → 不再打；捲到底載入 `nextCursor` 那一頁。
   - `DesignerProfile`：作品分頁顯示傳進來的 `works`。
 - [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。`app/designers/[id].tsx` 用 `useWorkList` + `WorkGrid` 組出 `works` 傳給 `DesignerProfile`，`onOpen` → `/works/<id>`，`onUpload` → `/works/new`。
+- [ ] **Step 3:** 實作。`app/designers/[id].tsx` 用 `useWorkList` + `WorkGrid` 組出 `works` 傳給 `DesignerProfile`，`onOpen` → `/works/<id>`，`onUpload` → `/works/new`，`onWorksEndReached` → `hasNextPage && !isFetchingNextPage && fetchNextPage()`。
 - [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
 - [ ] **Step 5:** Commit：`Show works on the designer page`
 
