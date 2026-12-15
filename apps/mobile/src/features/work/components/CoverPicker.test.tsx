@@ -16,8 +16,8 @@ beforeEach(() => {
   }));
 });
 
-const layout = (width = 200) => fireEvent(screen.getByTestId('cover-slider'), 'layout', { nativeEvent: { layout: { width, height: 40 } } });
-const release = (x: number) => fireEvent(screen.getByTestId('cover-slider'), 'responderRelease', { nativeEvent: { locationX: x } });
+const slider = () => screen.getByTestId('cover-slider');
+const release = (ms: number) => fireEvent(slider(), 'slidingComplete', ms);
 
 describe('CoverPicker', () => {
   it('shows the frame at 1 second by default', async () => {
@@ -34,35 +34,22 @@ describe('CoverPicker', () => {
   it('generates the frame and reports the time when the slider is released', async () => {
     const onChange = jest.fn();
     await render(<CoverPicker video={video} onChange={onChange} />);
-    await layout(200);
-    await release(100);
+    await release(5000);
     expect(onChange).toHaveBeenCalledWith(5000);
     await waitFor(() => expect(screen.getByTestId('cover-preview').props.source).toEqual({ uri: 'file:///thumb-5000.jpg' }));
     expect(getThumbnailAsync).toHaveBeenLastCalledWith('file:///v.mp4', { time: 5000 });
   });
 
-  it('keeps the time within the video when released outside the track', async () => {
+  it('only moves the label while dragging', async () => {
     const onChange = jest.fn();
     await render(<CoverPicker video={video} onChange={onChange} />);
-    await layout(200);
-    await release(260);
-    expect(onChange).toHaveBeenLastCalledWith(10_000);
-    await release(-20);
-    expect(onChange).toHaveBeenLastCalledWith(0);
-  });
-
-  it('moves by one second with the accessibility actions', async () => {
-    const onChange = jest.fn();
-    await render(<CoverPicker video={video} onChange={onChange} />);
-    await fireEvent(screen.getByTestId('cover-slider'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-    expect(onChange).toHaveBeenCalledWith(2000);
-  });
-
-  it('ignores the slider while disabled', async () => {
-    const onChange = jest.fn();
-    await render(<CoverPicker video={video} disabled onChange={onChange} />);
-    await layout(200);
-    await release(100);
+    await fireEvent(slider(), 'valueChange', 7000);
+    expect(screen.getByText('封面 0:07 / 0:10')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('disables the slider', async () => {
+    await render(<CoverPicker video={video} disabled onChange={jest.fn()} />);
+    expect(slider().props.disabled).toBe(true);
   });
 });

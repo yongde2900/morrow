@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 import { getThumbnailAsync } from 'expo-video-thumbnails';
 
 import { pickVideo, type PickedVideo } from '../pickVideo';
@@ -58,6 +59,51 @@ describe('UploadForm', () => {
     await press('選擇影片');
     expect(await screen.findByText('影片要是 120 秒以內的直式影片')).toBeTruthy();
     expect(screen.queryByLabelText('作品描述')).toBeNull();
+  });
+
+  it.each([
+    ['unreadable', '影片讀取失敗，請再試一次'],
+    ['too-large', '影片檔案需要在 1 GiB 以內'],
+  ] as const)('shows the message for %s', async (result, message) => {
+    jest.mocked(pickVideo).mockResolvedValue(result);
+    await renderForm();
+    await press('選擇影片');
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByLabelText('作品描述')).toBeNull();
+  });
+
+  it('shows a read failure when the picker rejects', async () => {
+    jest.mocked(pickVideo).mockRejectedValue(new Error('export failed'));
+    await renderForm();
+    await press('選擇影片');
+    expect(await screen.findByText('影片讀取失敗，請再試一次')).toBeTruthy();
+  });
+
+  it('resets the cover when the same video is picked again', async () => {
+    await renderForm();
+    await choose();
+    await fireEvent(screen.getByTestId('cover-slider'), 'slidingComplete', 5000);
+    await press('更換影片');
+    await waitFor(() => expect(getThumbnailAsync).toHaveBeenLastCalledWith('file:///v.mp4', { time: 1000 }));
+    expect(screen.getByText('封面 0:01 / 0:30')).toBeTruthy();
+  });
+
+  it('clears the missing-tags error once a tag is picked', async () => {
+    await renderForm();
+    await choose();
+    await press('發布作品');
+    expect(screen.getByText('請選 1 到 5 個風格標籤')).toBeTruthy();
+    await pickTag();
+    expect(screen.queryByText('請選 1 到 5 個風格標籤')).toBeNull();
+  });
+
+  it('dismisses the keyboard before opening the service sheet', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    await renderForm({ services });
+    await choose();
+    await press(/關聯服務/);
+    expect(dismiss).toHaveBeenCalled();
+    dismiss.mockRestore();
   });
 
   it('stays on the choose-video button when the picker is cancelled', async () => {

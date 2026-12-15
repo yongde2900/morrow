@@ -38,6 +38,20 @@ describe('pickVideo', () => {
     expect(await pickVideo()).toBe('invalid');
   });
 
+  it('reports a video whose size is unknown', async () => {
+    pick({ ...asset, fileSize: undefined });
+    expect(await pickVideo()).toBe('unreadable');
+    pick({ ...asset, fileSize: 0 });
+    expect(await pickVideo()).toBe('unreadable');
+  });
+
+  it('rejects a video over 1 GiB but accepts exactly 1 GiB', async () => {
+    pick({ ...asset, fileSize: 1024 ** 3 + 1 });
+    expect(await pickVideo()).toBe('too-large');
+    pick({ ...asset, fileSize: 1024 ** 3 });
+    expect(await pickVideo()).toMatchObject({ sizeBytes: 1024 ** 3 });
+  });
+
   it('returns the fields of a valid video, including exactly 120 seconds', async () => {
     pick({ ...asset, duration: 120_000 });
     expect(await pickVideo()).toEqual({ uri: 'file:///v.mp4', durationMs: 120_000, width: 1080, height: 1920, sizeBytes: 5_000_000 });

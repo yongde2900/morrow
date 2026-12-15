@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
 
 import { TagPicker } from './TagPicker';
@@ -95,11 +95,29 @@ describe('TagPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith(['短髮']);
   });
 
-  it('removes a leading # from the input', async () => {
-    await renderPicker();
-    await fireEvent.changeText(input(), '#剪');
-    expect(input().props.value).toBe('剪');
-    expect(await screen.findByText('新增「剪」')).toBeTruthy();
+  it('keeps what was typed but searches and adds without # and spaces', async () => {
+    const onChange = jest.fn();
+    await renderPicker({ onChange });
+    await fireEvent.changeText(input(), '#剪 a#b');
+    expect(input().props.value).toBe('#剪 a#b');
+    await waitFor(() => expect(requestedQueries()).toContain('剪ab'));
+    await fireEvent.press(screen.getByRole('button', { name: '新增「剪ab」' }));
+    expect(onChange).toHaveBeenLastCalledWith(['剪ab']);
+  });
+
+  it('waits 300ms after the last keystroke before searching', async () => {
+    jest.useFakeTimers();
+    try {
+      await renderPicker();
+      await fireEvent.changeText(input(), '剪');
+      await fireEvent.changeText(input(), '剪髮');
+      await act(async () => jest.advanceTimersByTime(299));
+      expect(requestedQueries()).toEqual([null]);
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(requestedQueries()).toEqual([null, '剪髮']);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('does not offer a tag that is already selected', async () => {

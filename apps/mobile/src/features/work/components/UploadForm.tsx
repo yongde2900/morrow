@@ -26,12 +26,17 @@ type Props = {
 
 const maxDescription = 300;
 const maxLines = 10;
-const invalidVideoMessage = '影片要是 120 秒以內的直式影片';
+const pickErrors = {
+  invalid: '影片要是 120 秒以內的直式影片',
+  unreadable: '影片讀取失敗，請再試一次',
+  'too-large': '影片檔案需要在 1 GiB 以內',
+} as const;
 
 // UploadForm 是上傳作品表單（D3 刪減版），只負責畫面和輸入，不呼叫上傳 API。
 export function UploadForm({ header, services, submitting, error, onSubmit }: Props) {
   const [video, setVideo] = useState<PickedVideo>();
-  const [videoInvalid, setVideoInvalid] = useState(false);
+  const [pickError, setPickError] = useState<keyof typeof pickErrors>();
+  const [pickCount, setPickCount] = useState(0);
   const [coverTimeMs, setCoverTimeMs] = useState(0);
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -42,15 +47,19 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
   const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
 
   const choose = async () => {
-    const picked = await pickVideo();
+    // picker 匯出或下載失敗時會 reject。
+    const picked = await pickVideo().catch(() => 'unreadable' as const);
     if (picked === 'cancelled') {
       return;
     }
-    setVideoInvalid(picked === 'invalid');
-    if (picked !== 'invalid') {
-      setVideo(picked);
-      setCoverTimeMs(defaultCoverTimeMs(picked.durationMs));
+    if (typeof picked === 'string') {
+      setPickError(picked);
+      return;
     }
+    setPickError(undefined);
+    setVideo(picked);
+    setPickCount((count) => count + 1);
+    setCoverTimeMs(defaultCoverTimeMs(picked.durationMs));
   };
 
   const submit = () => {
@@ -88,8 +97,8 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
           {video ? (
             <View style={styles.form}>
               <View style={styles.videoRow}>
-                {/* key：換影片時重新建立，封面回到預設秒數。 */}
-                <CoverPicker key={video.uri} video={video} disabled={submitting} onChange={setCoverTimeMs} />
+                {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
+                <CoverPicker key={pickCount} video={video} disabled={submitting} onChange={setCoverTimeMs} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: submitting }}
@@ -99,7 +108,7 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
                   <Text style={styles.changeText}>更換影片</Text>
                 </Pressable>
               </View>
-              {videoInvalid ? <ErrorText>{invalidVideoMessage}</ErrorText> : null}
+              {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
 
               <View style={styles.field}>
                 <Text style={styles.label}>作品描述</Text>
@@ -119,7 +128,14 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
                 </Text>
               </View>
 
-              <TagPicker value={tags} disabled={submitting} onChange={setTags} />
+              <TagPicker
+                value={tags}
+                disabled={submitting}
+                onChange={(next) => {
+                  setTags(next);
+                  setTagsMissing(false);
+                }}
+              />
 
               {services.length > 0 ? (
                 <Pressable
@@ -128,7 +144,10 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
                   accessibilityState={{ disabled: submitting }}
                   disabled={submitting}
                   style={styles.serviceRow}
-                  onPress={() => setChoosingService(true)}>
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setChoosingService(true);
+                  }}>
                   <Text style={styles.label}>關聯服務（選填）</Text>
                   <Text style={styles.serviceValue}>
                     {service ? `${service.name}　${formatWorkPrice(service.price, service.priceIsStarting)}` : '不關聯'}
@@ -140,7 +159,7 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
             <View style={styles.form}>
               <Text style={styles.hint}>選一支 120 秒以內的直式影片。</Text>
               <PrimaryButton label="選擇影片" disabled={submitting} onPress={choose} />
-              {videoInvalid ? <ErrorText>{invalidVideoMessage}</ErrorText> : null}
+              {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
             </View>
           )}
         </ScrollView>

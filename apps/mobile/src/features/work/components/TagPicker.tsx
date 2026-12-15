@@ -13,10 +13,12 @@ const maxTags = 5;
 // 輸入時是相符的標籤加上最後一項「新增」。
 export function TagPicker({ value, onChange, disabled }: Props) {
   const [text, setText] = useState('');
-  const { data } = useStyleTags(text);
+  // 輸入框保留原文（改寫會干擾中文輸入法組字）；查詢和新增時才去掉 # 和空白。
+  const name = text.replace(/[#\s]/g, '');
+  const { data } = useStyleTags(name);
   const full = value.length >= maxTags;
   const suggestions = (data?.status === 200 ? data.data.items : []).filter((tag) => !value.includes(tag.name));
-  const canAdd = text !== '' && !value.includes(text);
+  const canAdd = name !== '' && !value.includes(name);
 
   const add = (name: string) => {
     onChange([...value, name]);
@@ -55,9 +57,8 @@ export function TagPicker({ value, onChange, disabled }: Props) {
         autoCorrect={false}
         returnKeyType="done"
         value={text}
-        // 標籤不含空白，開頭的 # 去掉。
-        onChangeText={(next) => setText(next.replace(/^#+/, '').replace(/\s/g, ''))}
-        onSubmitEditing={() => canAdd && add(text)}
+        onChangeText={setText}
+        onSubmitEditing={() => canAdd && add(name)}
       />
       <Text style={styles.count}>已選 {value.length} 個，最多 {maxTags} 個</Text>
       {full || disabled ? null : (
@@ -69,8 +70,8 @@ export function TagPicker({ value, onChange, disabled }: Props) {
             </Pressable>
           ))}
           {canAdd ? (
-            <Pressable accessibilityRole="button" style={styles.row} onPress={() => add(text)}>
-              <Text style={styles.add}>新增「{text}」</Text>
+            <Pressable accessibilityRole="button" style={styles.row} onPress={() => add(name)}>
+              <Text style={styles.add}>新增「{name}」</Text>
             </Pressable>
           ) : null}
         </View>
