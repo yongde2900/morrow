@@ -241,18 +241,22 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 		StyleTag
 		WorkCount int `bun:"work_count"`
 	}
-	err := s.db.Conn(ctx).NewRaw(`
-		SELECT t.id, t.category_id, t.name, t.created_at, count(w.id) AS work_count
-		FROM style_tags AS t
-		LEFT JOIN work_style_tags AS wt ON wt.tag_id = t.id
-		LEFT JOIN works AS w ON w.id = wt.work_id AND w.status = ? AND w.owner_hidden_at IS NULL
-		WHERE t.category_id = ? AND (? = '' OR strpos(t.name, ?) > 0)
-		GROUP BY t.id
-		ORDER BY (? <> '' AND starts_with(t.name, ?)) DESC, work_count DESC, t.name ASC
-		LIMIT ?`,
-		StatusPublished, category, q, q, q, q, limit,
-	).Scan(ctx, &rows)
-	if err != nil {
+	query := s.db.Conn(ctx).NewSelect().
+		TableExpr("style_tags AS t").
+		ColumnExpr("t.id, t.category_id, t.name, t.created_at").
+		ColumnExpr("count(w.id) AS work_count").
+		Join("LEFT JOIN work_style_tags AS wt ON wt.tag_id = t.id").
+		Join("LEFT JOIN works AS w ON w.id = wt.work_id AND w.status = ? AND w.owner_hidden_at IS NULL", StatusPublished).
+		Where("t.category_id = ?", category).
+		GroupExpr("t.id").
+		Limit(int64(limit))
+	// 有 q 時才篩選，名稱以 q 開頭的排前面。
+	if q != "" {
+		query = query.
+			Where("strpos(t.name, ?) > 0", q).
+			OrderExpr("starts_with(t.name, ?) DESC", q)
+	}
+	if err := query.OrderExpr("work_count DESC, t.name ASC").Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
 	out := make([]TagSuggestion, len(rows))
