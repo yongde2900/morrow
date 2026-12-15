@@ -29,7 +29,8 @@ export const ListStyleTagsResponse = zod.object({
 })
 
 /**
- * 建立一支處理中的作品。App 把影片以 multipart/form-data（欄位名稱 file）POST 到 uploadUrl；
+ * 建立一支處理中的作品。App 用 tus 1.0.0 把影片上傳到 uploadUrl（上傳已經建立好，直接從
+ * offset 0 開始 PATCH，不用再 POST 建立；網路中斷時用 HEAD 查 offset 續傳）；
  * 轉檔完成並通過審核後作品自動發布。
  * @summary 建立作品並取得影片上傳網址
  */
@@ -69,7 +70,7 @@ export const CreateMyWorkResponse = zod.object({
   "displayName": zod.string()
 })
 }),
-  "uploadUrl": zod.string().describe('一次性的影片上傳網址')
+  "uploadUrl": zod.string().describe('一次性的 tus 上傳網址，大小是 sizeBytes，6 小時後失效')
 })
 
 /**

@@ -11,6 +11,6 @@ import type { Work } from './work';
 
 export interface CreatedWork {
   work: Work;
-  /** 一次性的影片上傳網址 */
+  /** 一次性的 tus 上傳網址，大小是 sizeBytes，6 小時後失效 */
   uploadUrl: string;
 }
