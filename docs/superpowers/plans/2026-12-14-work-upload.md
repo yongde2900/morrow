@@ -477,6 +477,28 @@
 - [x] **Step 5:** 模擬器（iPhone 17 Pro；`VIDEO_HOST=local`，API、Metro 用不衝突的 port，不動 8080、8081；需要 development build，因為新增了有原生程式的套件）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中關掉網路再打開會續傳；`make work-hide` 後顧客看不到、設計師看到原因。截圖：上傳表單、標籤建議、進度、作品分頁（各種狀態）、播放頁。結束後停掉自己啟動的程式。
 - [x] **Step 6:** Commit：`Upload works from the app`
 
+### Task 16: 用播放器的進度條選封面
+
+使用者覺得滑桿不好看，改成畫布 M12：預覽就是影片本身，拖進度條選封面。
+
+**Files:**
+- Modify: `apps/mobile/src/features/work/components/CoverPicker.tsx`、`CoverPicker.test.tsx`、`UploadForm.tsx`（版面照 M12：「更換影片」移到標題右邊，預覽置中）、`UploadForm.test.tsx`、`apps/mobile/src/__tests__/work-upload.test.tsx`、`apps/mobile/package.json`、`pnpm-lock.yaml`（移除 `@react-native-community/slider`、`expo-video-thumbnails`）、`docs/android.md`（影片格式那一項不再提 `expo-video-thumbnails`）
+
+**Interfaces:**
+- Consumes: `expo-video` 的 `useVideoPlayer`、`VideoView`；`expo` 的 `useEvent`
+- Produces: `CoverPicker` props 不變：`{ video: PickedVideo; disabled?: boolean; onChange: (coverTimeMs: number) => void }`；`defaultCoverTimeMs` 不變
+
+- [ ] **Step 1:** 測試（mock `expo-video` 的 player：`currentTime`、`duration`、`play`、`pause`、事件）：
+  - 一開始 player 停在 `defaultCoverTimeMs` 那一格（`currentTime` 設成秒），靜音、不重播；顯示「封面 0:01」、左邊目前時間、右邊影片長度。
+  - 在進度條上按下或拖到 50% → `currentTime` 設成影片長度的一半，`onChange` 收到對應的毫秒，時間文字跟著變；拖到軌道外會限制在 0 到影片長度之間。
+  - 播放鍵（`accessibilityLabel` 「播放」）→ `play`；播放中變成「暫停」→ `pause`，`onChange` 收到暫停那一刻的 `currentTime`。
+  - `disabled` 時進度條和播放鍵都沒有反應。
+  - 進度條有 `accessibilityRole="adjustable"`、`accessibilityLabel="封面時間"` 和 `accessibilityValue`，`increment`／`decrement` 動作各移動 1 秒。
+- [ ] **Step 2:** 確認失敗。
+- [ ] **Step 3:** 實作。進度條用 RN 的 responder（`onStartShouldSetResponder`、`onResponderGrant`、`onResponderMove`，用 `onLayout` 量到的寬度換算），不新增套件；觸控區高 44pt，軌道 4pt、圓點 22pt。播放中用 `timeUpdate` 事件更新時間。預覽寬 180、9:16，置中。
+- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過；`npx expo-doctor` 沒有新的問題；`grep -r "expo-video-thumbnails\|community/slider" apps/mobile/src apps/mobile/package.json` 沒有結果。
+- [ ] **Step 5:** Commit：`Pick the cover by scrubbing the video`
+
 ### App 收尾（協調者）
 
 - [ ] reviewer 審查 App 分支相對於 server 分支的 diff。

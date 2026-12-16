@@ -201,18 +201,18 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 
 ### 套件
 
-`expo-image-picker`（選影片）、`expo-video`（播放）、`expo-video-thumbnails`（封面預覽）、`tus-js-client`（上傳）。`docs/android.md` 記下 Android 要另外處理的地方（Photo Picker、影片格式）。
+`expo-image-picker`（選影片）、`expo-video`（播放、選封面）、`tus-js-client`（上傳）。`docs/android.md` 記下 Android 要另外處理的地方（Photo Picker、影片格式）。
 
 ### 路由與入口
 
 - 首頁的設計師區塊加「上傳作品」，和「我的設計師頁」並列。自己的設計師頁的作品分頁也有「上傳作品」按鈕。
-- `app/works/new.tsx`：上傳作品（D3 刪減版）。
+- `app/works/new.tsx`：上傳作品（畫布 M12）。
 - `app/works/[id].tsx`：作品播放頁。
 
 ### 上傳作品
 
 - **選影片**：用相簿選一支影片（iOS 匯出 H.264 1080p）。長度超過 120 秒、或不是直式，直接提示「影片要是 120 秒以內的直式影片」，不進入表單。
-- **預覽和封面**：左邊 9:16 預覽顯示目前選的封面畫面；下面一條滑桿選秒數，放開時用 `expo-video-thumbnails` 產生那一秒的畫面。預設第 1 秒（影片不到 1 秒時用 0）。「更換影片」重新選。
+- **預覽和封面**（畫布 M12）：置中的 9:16 預覽就是選好的影片本身（`expo-video`，靜音、不重播），一開始停在封面那一格，中間有播放／暫停鍵，左下角標「封面 0:10」。預覽下方是自己畫的全寬進度條（細軌道、accent 色的圓點），左邊是目前時間、右邊是影片長度。拖進度條時影片跟著跳到那一格；播放後暫停，停在哪一格也算。封面就是影片目前停的位置，預設第 1 秒（影片不到 1 秒時用 0）。上傳中進度條和播放鍵停用。「更換影片」在標題右邊，重新選。
 - **作品描述**：多行輸入，最多 300 字。
 - **風格標籤**：輸入框加建議清單。還沒輸入時顯示最常用的標籤；輸入時顯示相符的標籤和使用次數，最後一項是「新增「<輸入的文字>」」。已選的標籤顯示在上面，可以移除；顯示「已選 N 個，最多 5 個」。
 - **關聯服務**（選填）：點了開 bottom sheet，列出自己的服務，也可以選「不關聯」。沒有服務時這一列不顯示。
@@ -242,7 +242,6 @@ Rekognition 的成本：每支抽 8 張畫面，每張 $0.001（前 12 個月每
 
 - Cloudflare API 的細節（`expiry` 的格式和上限、影片物件的其他欄位）照官方文件，有疑問時在程式註解寫出依據的文件網址。webhook 的限制和本機測試：https://developers.cloudflare.com/stream/manage-video-library/using-webhooks/、https://developers.cloudflare.com/stream/examples/test-webhooks-locally/。
 - 初始標籤的完整清單。
-- 封面滑桿的產生頻率（放開時產生，或拖曳時節流產生）。
 - `failureReason` 對應的白話文。
 
 以下是寫設計文件時由我（Claude）決定、沒有和使用者逐一確認的地方：取消上傳的 `DELETE` 端點、下架走 `flow/enforcement` 和 `moderation_actions`、已下架作品不給封面、處理中作品超過一小時停止自動重新整理。
