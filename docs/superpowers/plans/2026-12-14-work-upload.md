@@ -488,16 +488,16 @@
 - Consumes: `expo-video` 的 `useVideoPlayer`、`VideoView`；`expo` 的 `useEvent`
 - Produces: `CoverPicker` props 不變：`{ video: PickedVideo; disabled?: boolean; onChange: (coverTimeMs: number) => void }`；`defaultCoverTimeMs` 不變
 
-- [ ] **Step 1:** 測試（mock `expo-video` 的 player：`currentTime`、`duration`、`play`、`pause`、事件）：
+- [x] **Step 1:** 測試（mock `expo-video` 的 player：`currentTime`、`duration`、`play`、`pause`、事件）：
   - 一開始 player 停在 `defaultCoverTimeMs` 那一格（`currentTime` 設成秒），靜音、不重播；顯示「封面 0:01」、左邊目前時間、右邊影片長度。
   - 在進度條上按下或拖到 50% → `currentTime` 設成影片長度的一半，`onChange` 收到對應的毫秒，時間文字跟著變；拖到軌道外會限制在 0 到影片長度之間。
   - 播放鍵（`accessibilityLabel` 「播放」）→ `play`；播放中變成「暫停」→ `pause`，`onChange` 收到暫停那一刻的 `currentTime`。
   - `disabled` 時進度條和播放鍵都沒有反應。
   - 進度條有 `accessibilityRole="adjustable"`、`accessibilityLabel="封面時間"` 和 `accessibilityValue`，`increment`／`decrement` 動作各移動 1 秒。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。進度條用 RN 的 responder（`onStartShouldSetResponder`、`onResponderGrant`、`onResponderMove`，用 `onLayout` 量到的寬度換算），不新增套件；觸控區高 44pt，軌道 4pt、圓點 22pt。播放中用 `timeUpdate` 事件更新時間。預覽寬 180、9:16，置中。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過；`npx expo-doctor` 沒有新的問題；`grep -r "expo-video-thumbnails\|community/slider" apps/mobile/src apps/mobile/package.json` 沒有結果。
-- [ ] **Step 5:** Commit：`Pick the cover by scrubbing the video`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。進度條用 RN 的 responder（`onStartShouldSetResponder`、`onResponderGrant`、`onResponderMove`，用 `onLayout` 量到的寬度換算），不新增套件；觸控區高 44pt，軌道 4pt、圓點 22pt。播放中用 `timeUpdate` 事件更新時間。預覽寬 180、9:16，置中。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過；`npx expo-doctor` 沒有新的問題；`grep -r "expo-video-thumbnails\|community/slider" apps/mobile/src apps/mobile/package.json` 沒有結果。
+- [x] **Step 5:** Commit：`Pick the cover by scrubbing the video`
 
 ### App 收尾（協調者）
 
