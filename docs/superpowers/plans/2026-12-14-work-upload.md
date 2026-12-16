@@ -474,7 +474,7 @@
 - [x] **Step 2:** 確認失敗。
 - [x] **Step 3:** 實作。
 - [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
-- [ ] **Step 5:** 模擬器（iPhone 17 Pro；`VIDEO_HOST=local`，API、Metro 用不衝突的 port，不動 8080、8081；需要 development build，因為新增了有原生程式的套件）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中關掉網路再打開會續傳；`make work-hide` 後顧客看不到、設計師看到原因。截圖：上傳表單、標籤建議、進度、作品分頁（各種狀態）、播放頁。結束後停掉自己啟動的程式。
+- [x] **Step 5:** 模擬器（iPhone 17 Pro；`VIDEO_HOST=local`，API、Metro 用不衝突的 port，不動 8080、8081；需要 development build，因為新增了有原生程式的套件）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中關掉網路再打開會續傳；`make work-hide` 後顧客看不到、設計師看到原因。截圖：上傳表單、標籤建議、進度、作品分頁（各種狀態）、播放頁。結束後停掉自己啟動的程式。
 - [x] **Step 6:** Commit：`Upload works from the app`
 
 ### App 收尾（協調者）
