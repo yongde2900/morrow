@@ -37,7 +37,8 @@ function RootNavigator() {
         <Stack.Screen name="designer/contact" />
         <Stack.Screen name="designer/services" />
         <Stack.Screen name="designers/[id]" />
-        <Stack.Screen name="works/new" />
+        {/* iOS 26 的整頁滑動返回會搶走封面進度條往右的拖曳；左緣滑動返回仍然可用。 */}
+        <Stack.Screen name="works/new" options={{ fullScreenGestureEnabled: false }} />
         <Stack.Screen name="works/[id]" />
         <Stack.Screen name="account/delete" />
       </Stack.Protected>

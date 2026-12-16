@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +10,7 @@ import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 import { tagsMessage } from '../errors';
 import { formatWorkPrice } from '../format';
 import { pickVideo, type PickedVideo } from '../pickVideo';
-import { CoverPicker, defaultCoverTimeMs } from './CoverPicker';
+import { CoverPicker, defaultCoverTimeMs, type CoverPickerHandle } from './CoverPicker';
 import { ServicePickerSheet, type PickableService } from './ServicePickerSheet';
 import { TagPicker } from './TagPicker';
 
@@ -39,6 +39,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   const [pickError, setPickError] = useState<keyof typeof pickErrors>();
   const [pickCount, setPickCount] = useState(0);
   const [coverTimeMs, setCoverTimeMs] = useState(0);
+  const coverPicker = useRef<CoverPickerHandle>(null);
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [serviceId, setServiceId] = useState<string>();
@@ -69,7 +70,9 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
     }
     setTagsMissing(tags.length === 0);
     if (tags.length > 0) {
-      onSubmit({ video, coverTimeMs, description, tags, serviceId });
+      // 影片還在播就停在當下那一格當封面。
+      const cover = coverPicker.current?.stopPlayback() ?? coverTimeMs;
+      onSubmit({ video, coverTimeMs: cover, description, tags, serviceId });
     }
   };
 
@@ -111,7 +114,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
             <View style={[styles.form, styles.videoForm]}>
               <Text style={styles.hint}>拖曳進度條選封面，停在哪一格就用哪一格。</Text>
               {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
-              <CoverPicker key={pickCount} video={video} disabled={submitting} onChange={setCoverTimeMs} />
+              <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
               {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
 
               <View style={styles.field}>

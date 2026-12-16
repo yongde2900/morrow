@@ -118,6 +118,21 @@ it('publishes a work from the home screen and shows it as processing', async () 
   expect(screen.queryByLabelText('作品描述')).toBeNull();
 });
 
+// iOS 26 的整頁滑動返回會搶走進度條往右的拖曳；左緣滑動返回保留。
+it('turns off the full screen swipe back on the upload screen only', async () => {
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await screen.findByText('已登入：amber@example.com');
+  // react-native-screens 傳給原生元件的是字串。
+  const swipeOff = () => screen.container.queryAll((node) => node.props.fullScreenSwipeEnabled === 'false');
+  expect(swipeOff()).toHaveLength(0);
+
+  await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
+  await screen.findByRole('button', { name: '選擇影片' });
+
+  expect(swipeOff().length).toBeGreaterThan(0);
+  expect(swipeOff().every((node) => node.props.gestureEnabled !== false)).toBe(true);
+});
+
 it('asks before leaving during an upload and cancels only when confirmed', async () => {
   const alert = spyAlert();
   await publish();

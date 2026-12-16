@@ -1,13 +1,23 @@
 import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { colors, fonts } from '@/ui/theme';
 
 import type { PickedVideo } from '../pickVideo';
 
-type Props = { video: PickedVideo; disabled?: boolean; onChange: (coverTimeMs: number) => void };
+export type CoverPickerHandle = {
+  // 播放中就停下，回傳停住的位置；沒在播放時回傳 undefined（封面已經用 onChange 回報過）。
+  stopPlayback: () => number | undefined;
+};
+
+type Props = {
+  video: PickedVideo;
+  disabled?: boolean;
+  onChange: (coverTimeMs: number) => void;
+  ref?: Ref<CoverPickerHandle>;
+};
 
 // 預設封面是第 1 秒；影片不到 1 秒時用 0。
 export const defaultCoverTimeMs = (durationMs: number) => (durationMs < 1000 ? 0 : 1000);
@@ -20,8 +30,10 @@ const seekTo = (player: VideoPlayer, ms: number) => {
 };
 
 // CoverPicker 是影片預覽和進度條：封面就是影片目前停的位置。
-export function CoverPicker({ video, disabled, onChange }: Props) {
+export function CoverPicker({ video, disabled, onChange, ref }: Props) {
   const { durationMs } = video;
+  // 封面要比影片長度小：server 遇到等於長度的值會改截倒數 1 秒。
+  const lastMs = Math.max(Math.floor(durationMs) - 1, 0);
   const [timeMs, setTimeMs] = useState(defaultCoverTimeMs(durationMs));
   const [barWidth, setBarWidth] = useState(0);
   // 播放中（還沒被暫停、拖曳或停用）：只有這時 player 回報的時間才算數，避免拖曳後晚到的事件蓋掉選的位置。
@@ -34,7 +46,7 @@ export function CoverPicker({ video, disabled, onChange }: Props) {
   });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
 
-  const clamp = (ms: number) => Math.min(Math.max(Math.round(ms), 0), durationMs);
+  const clamp = (ms: number) => Math.min(Math.max(Math.round(ms), 0), lastMs);
   const report = (ms: number) => {
     setTimeMs(ms);
     onChange(ms);
@@ -44,10 +56,19 @@ export function CoverPicker({ video, disabled, onChange }: Props) {
     player.pause();
   };
 
-  // 播放中就持續回報，沒暫停就按發布時，封面是當下播到的位置。
+  const stopAndReport = () => {
+    stop();
+    const at = clamp(player.currentTime * 1000);
+    report(at);
+    return at;
+  };
+  const stopPlayback = () => (following.current ? stopAndReport() : undefined);
+  useImperativeHandle(ref, () => ({ stopPlayback }));
+
+  // 播放中只更新自己的畫面；停下時才回報，整張表單不必每 100ms 重畫。
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     if (following.current) {
-      report(clamp(currentTime * 1000));
+      setTimeMs(clamp(currentTime * 1000));
     }
   });
   // 播到結尾，或被系統中斷。
@@ -58,12 +79,12 @@ export function CoverPicker({ video, disabled, onChange }: Props) {
     }
   });
 
+  const stopOnDisable = useEffectEvent(stopPlayback);
   useEffect(() => {
     if (disabled) {
-      following.current = false;
-      player.pause();
+      stopOnDisable();
     }
-  }, [disabled, player]);
+  }, [disabled]);
 
   const seek = (ms: number) => {
     if (disabled) {
@@ -83,12 +104,12 @@ export function CoverPicker({ video, disabled, onChange }: Props) {
 
   const toggle = () => {
     if (isPlaying) {
-      stop();
-      report(clamp(player.currentTime * 1000));
+      stopAndReport();
       return;
     }
-    // 停在結尾時 play() 沒有作用，從頭播。
-    if (timeMs >= durationMs - 100) {
+    // 停在結尾時 play() 沒有作用，從頭播。以 player 量到的長度為準，還沒有值時用選影片時的長度。
+    const endMs = player.duration > 0 ? player.duration * 1000 : durationMs;
+    if (player.currentTime * 1000 >= endMs - 100) {
       seekTo(player, 0);
     }
     following.current = true;
@@ -100,7 +121,14 @@ export function CoverPicker({ video, disabled, onChange }: Props) {
   return (
     <View style={styles.container}>
       <View testID="cover-preview" style={styles.preview}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+        {/* allowsVideoFrameAnalysis：暫停時 iOS 的「原況文字」按鈕會蓋住預覽。 */}
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          nativeControls={false}
+          allowsVideoFrameAnalysis={false}
+        />
         <View style={styles.badge}>
           <Text style={styles.badgeText}>封面 {formatTime(timeMs)}</Text>
         </View>

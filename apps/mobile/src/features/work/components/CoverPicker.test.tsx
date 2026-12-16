@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { createRef } from 'react';
+
 import type { PickedVideo } from '../pickVideo';
-import { CoverPicker } from './CoverPicker';
+import { CoverPicker, type CoverPickerHandle } from './CoverPicker';
 
 // 假的 player：play/pause 像真的一樣發出 playingChange。
 const mockCreatePlayer = () => {
@@ -106,9 +108,11 @@ describe('CoverPicker', () => {
     expect(mockPlayer.currentTime).toBe(0);
     expect(onChange).toHaveBeenLastCalledWith(0);
 
+    // 上限比影片長度小 1ms：等於長度的話 server 會改截倒數 1 秒。
     await touch(500, 'responderMove');
-    expect(mockPlayer.currentTime).toBe(10);
-    expect(onChange).toHaveBeenLastCalledWith(10_000);
+    expect(mockPlayer.currentTime).toBe(9.999);
+    expect(onChange).toHaveBeenLastCalledWith(9999);
+    expect(screen.getByText('封面 0:09')).toBeTruthy();
   });
 
   it('plays, follows the playback time, and takes the frame it is paused on', async () => {
@@ -118,8 +122,8 @@ describe('CoverPicker', () => {
     expect(mockPlayer.play).toHaveBeenCalled();
     await playTo(3);
     expect(screen.getByText('封面 0:03')).toBeTruthy();
-    // 播放中按發布時，封面是目前播到的位置。
-    expect(onChange).toHaveBeenLastCalledWith(3000);
+    // 播放中只更新自己的畫面，不讓整張表單每 100ms 重畫。
+    expect(onChange).not.toHaveBeenCalled();
 
     mockPlayer.currentTime = 4.2504;
     await press('暫停');
@@ -138,7 +142,7 @@ describe('CoverPicker', () => {
       mockPlayer.playing = false;
       mockPlayer.emit('playingChange', { isPlaying: false });
     });
-    expect(onChange).toHaveBeenLastCalledWith(10_000);
+    expect(onChange).toHaveBeenLastCalledWith(9999);
 
     await press('播放');
     expect(mockPlayer.currentTime).toBe(0);
@@ -177,10 +181,62 @@ describe('CoverPicker', () => {
     await press('播放');
     await playTo(3);
 
+    expect(onChange).not.toHaveBeenCalled();
+
     await view.rerender(<CoverPicker video={video} disabled onChange={onChange} />);
 
     expect(mockPlayer.pause).toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith(3000);
+  });
+
+  it('does not report again when disabled while paused', async () => {
+    const { view, onChange } = await renderPicker();
+
+    await view.rerender(<CoverPicker video={video} disabled onChange={onChange} />);
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('lets the form stop playback and take the current position right away', async () => {
+    const ref = createRef<CoverPickerHandle>();
+    const { onChange } = await renderPicker({ ref });
+    let taken: number | undefined;
+
+    await act(() => {
+      taken = ref.current?.stopPlayback();
+    });
+    expect(taken).toBeUndefined();
+
+    await press('播放');
+    mockPlayer.currentTime = 3;
+    await act(() => {
+      taken = ref.current?.stopPlayback();
+    });
+    expect(taken).toBe(3000);
+    expect(mockPlayer.pause).toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith(3000);
+  });
+
+  // E：影片實際長度和選影片時拿到的長度可能不同。
+  it.each([
+    ['shorter', 9.8, 9.8, 0],
+    ['longer', 10.4, 10, 10],
+    ['unknown', 0, 10, 0],
+  ])('replays only at the real end when the player length is %s', async (_name, duration, at, expected) => {
+    await renderPicker();
+    mockPlayer.duration = duration;
+    mockPlayer.currentTime = at;
+
+    await press('播放');
+
+    expect(mockPlayer.currentTime).toBe(expected);
+  });
+
+  // B：暫停時 iOS 的「原況文字」按鈕會蓋住預覽。
+  it('turns off video frame analysis', async () => {
+    await renderPicker();
+    expect(screen.getByTestId('video').props.allowsVideoFrameAnalysis).toBe(false);
   });
 
   it('is adjustable by 1 second steps with VoiceOver', async () => {

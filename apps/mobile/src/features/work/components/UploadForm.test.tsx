@@ -8,13 +8,16 @@ import { UploadForm } from './UploadForm';
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 // 記下每個 player 開的檔案；封面的互動在 CoverPicker.test.tsx 測。
 const mockSources: string[] = [];
+let mockPlayer: { currentTime: number };
 jest.mock('expo-video', () => {
   const { useState } = require('react');
   return {
     useVideoPlayer: (source: string) =>
       useState(() => {
         mockSources.push(source);
-        return { playing: false, addListener: () => ({ remove: () => {} }), pause: () => {} };
+        const player = { playing: false, currentTime: 0, duration: 30, addListener: () => ({ remove: () => {} }), play: () => {}, pause: () => {} };
+        mockPlayer = player;
+        return player;
       })[0],
     VideoView: () => null,
   };
@@ -193,6 +196,16 @@ describe('UploadForm', () => {
     await pickTag();
     await press('發布作品');
     expect(onSubmit).toHaveBeenCalledWith({ video, coverTimeMs: 1000, description: '剛做完的層次剪', tags: ['層次剪'] });
+  });
+
+  it('submits the current position when published during playback', async () => {
+    const { onSubmit } = await renderForm();
+    await choose();
+    await pickTag();
+    await press('播放');
+    mockPlayer.currentTime = 12;
+    await press('發布作品');
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ coverTimeMs: 12_000 }));
   });
 
   it('asks for at least one tag before submitting', async () => {
