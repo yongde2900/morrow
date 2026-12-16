@@ -93,22 +93,25 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           alwaysBounceVertical={false}
           onContentSizeChange={onContentSizeChange}>
           {header ? <View style={styles.header}>{header}</View> : null}
-          <Text style={styles.title}>上傳作品</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>上傳作品</Text>
+            {video ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: submitting }}
+                disabled={submitting}
+                style={styles.change}
+                onPress={choose}>
+                <Text style={styles.changeText}>更換影片</Text>
+              </Pressable>
+            ) : null}
+          </View>
 
           {video ? (
-            <View style={styles.form}>
-              <View style={styles.videoRow}>
-                {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
-                <CoverPicker key={pickCount} video={video} disabled={submitting} onChange={setCoverTimeMs} />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: submitting }}
-                  disabled={submitting}
-                  style={styles.change}
-                  onPress={choose}>
-                  <Text style={styles.changeText}>更換影片</Text>
-                </Pressable>
-              </View>
+            <View style={[styles.form, styles.videoForm]}>
+              <Text style={styles.hint}>拖曳進度條選封面，停在哪一格就用哪一格。</Text>
+              {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
+              <CoverPicker key={pickCount} video={video} disabled={submitting} onChange={setCoverTimeMs} />
               {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
 
               <View style={styles.field}>
@@ -195,11 +198,12 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingTop: 16, paddingHorizontal: 24, paddingBottom: 16 },
   header: { alignItems: 'flex-start' },
-  title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 36, color: colors.ink, marginTop: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 12 },
+  title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 36, color: colors.ink },
   form: { marginTop: 24, gap: 16 },
+  videoForm: { marginTop: 8 },
   hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.muted },
-  videoRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
-  change: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
+  change: { minHeight: 44, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center' },
   changeText: { fontFamily: fonts.medium, fontSize: 14, color: colors.accent },
   field: { gap: 6 },
   label: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.ink },

@@ -21,7 +21,11 @@ jest.mock('expo-image-picker', () => ({
     assets: [{ uri: 'file:///v.mp4', duration: 30_000, width: 1080, height: 1920, fileSize: 500 }],
   })),
 }));
-jest.mock('expo-video-thumbnails', () => ({ getThumbnailAsync: jest.fn(async () => ({ uri: 'file:///thumb.jpg' })) }));
+// player 只需要能掛事件；封面的互動在 CoverPicker.test.tsx 測。
+jest.mock('expo-video', () => ({
+  useVideoPlayer: () => ({ playing: false, addListener: () => ({ remove: () => {} }), pause: () => {} }),
+  VideoView: () => null,
+}));
 jest.mock('@/features/work/upload', () => ({ startUpload: jest.fn() }));
 
 const json = (status: number, body: unknown) =>

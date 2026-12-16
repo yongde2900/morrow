@@ -1,13 +1,24 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
-import { getThumbnailAsync } from 'expo-video-thumbnails';
 
 import { pickVideo, type PickedVideo } from '../pickVideo';
 import { UploadForm } from './UploadForm';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
-jest.mock('expo-video-thumbnails', () => ({ getThumbnailAsync: jest.fn() }));
+// 記下每個 player 開的檔案；封面的互動在 CoverPicker.test.tsx 測。
+const mockSources: string[] = [];
+jest.mock('expo-video', () => {
+  const { useState } = require('react');
+  return {
+    useVideoPlayer: (source: string) =>
+      useState(() => {
+        mockSources.push(source);
+        return { playing: false, addListener: () => ({ remove: () => {} }), pause: () => {} };
+      })[0],
+    VideoView: () => null,
+  };
+});
 jest.mock('../pickVideo', () => ({ pickVideo: jest.fn() }));
 
 const video: PickedVideo = { uri: 'file:///v.mp4', durationMs: 30_000, width: 1080, height: 1920, sizeBytes: 5_000_000 };
@@ -16,7 +27,7 @@ const services = [{ id: 's1', name: '染髮', price: 3200, priceIsStarting: true
 const originalFetch = global.fetch;
 beforeEach(() => {
   jest.mocked(pickVideo).mockResolvedValue(video);
-  jest.mocked(getThumbnailAsync).mockImplementation(async (_uri, options) => ({ uri: `file:///thumb-${options?.time}.jpg`, width: 1, height: 1 }));
+  mockSources.length = 0;
   global.fetch = jest.fn(async () =>
     new Response(JSON.stringify({ items: [{ id: 't1', name: '層次剪', workCount: 3 }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
   ) as unknown as typeof fetch;
@@ -80,12 +91,16 @@ describe('UploadForm', () => {
   });
 
   it('resets the cover when the same video is picked again', async () => {
-    await renderForm();
+    const { onSubmit } = await renderForm();
     await choose();
-    await fireEvent(screen.getByTestId('cover-slider'), 'slidingComplete', 5000);
+    await fireEvent(screen.getByLabelText('封面時間'), 'layout', { nativeEvent: { layout: { width: 200 } } });
+    await fireEvent(screen.getByLabelText('封面時間'), 'responderGrant', { nativeEvent: { locationX: 100 } });
+    expect(screen.getByText('封面 0:15')).toBeTruthy();
     await press('更換影片');
-    await waitFor(() => expect(getThumbnailAsync).toHaveBeenLastCalledWith('file:///v.mp4', { time: 1000 }));
-    expect(screen.getByText('封面 0:01 / 0:30')).toBeTruthy();
+    expect(await screen.findByText('封面 0:01')).toBeTruthy();
+    await pickTag();
+    await press('發布作品');
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ coverTimeMs: 1000 }));
   });
 
   it('clears the missing-tags error once a tag is picked', async () => {
@@ -115,10 +130,12 @@ describe('UploadForm', () => {
     expect(screen.queryByText('影片要是 120 秒以內的直式影片')).toBeNull();
   });
 
-  it('previews the frame at 1 second once a video is chosen', async () => {
+  it('previews the chosen video with the cover at 1 second', async () => {
     await renderForm();
     await choose();
-    await waitFor(() => expect(screen.getByTestId('cover-preview').props.source).toEqual({ uri: 'file:///thumb-1000.jpg' }));
+    expect(mockSources).toEqual(['file:///v.mp4']);
+    expect(screen.getByText('封面 0:01')).toBeTruthy();
+    expect(screen.getByText('拖曳進度條選封面，停在哪一格就用哪一格。')).toBeTruthy();
     expect(screen.getByLabelText('作品描述')).toBeTruthy();
   });
 
@@ -131,7 +148,7 @@ describe('UploadForm', () => {
     expect(screen.getByTestId('cover-preview')).toBeTruthy();
     jest.mocked(pickVideo).mockResolvedValueOnce({ ...video, uri: 'file:///w.mp4' });
     await press('更換影片');
-    await waitFor(() => expect(getThumbnailAsync).toHaveBeenCalledWith('file:///w.mp4', { time: 1000 }));
+    await waitFor(() => expect(mockSources.at(-1)).toBe('file:///w.mp4'));
     expect(screen.queryByText('影片要是 120 秒以內的直式影片')).toBeNull();
   });
 
@@ -208,7 +225,7 @@ describe('UploadForm', () => {
     await rerender({ submitting: true });
     expect(screen.getByLabelText('作品描述').props.editable).toBe(false);
     expect(screen.getByLabelText('風格標籤').props.editable).toBe(false);
-    for (const name of ['更換影片', '發布作品', /關聯服務/, /移除 層次剪/]) {
+    for (const name of ['更換影片', '播放', '發布作品', /關聯服務/, /移除 層次剪/]) {
       expect(screen.getByRole('button', { name }).props.accessibilityState).toMatchObject({ disabled: true });
     }
   });

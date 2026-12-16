@@ -1,7 +1,7 @@
-import Slider from '@react-native-community/slider';
-import { getThumbnailAsync } from 'expo-video-thumbnails';
+import { useEvent, useEventListener } from 'expo';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { colors, fonts } from '@/ui/theme';
 
@@ -14,68 +14,166 @@ export const defaultCoverTimeMs = (durationMs: number) => (durationMs < 1000 ? 0
 
 const formatTime = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
-// CoverPicker 是封面預覽和選秒數的滑桿，只在放開時產生那一秒的畫面。
-export function CoverPicker({ video, disabled, onChange }: Props) {
-  const [timeMs, setTimeMs] = useState(defaultCoverTimeMs(video.durationMs));
-  const [frame, setFrame] = useState<string>();
-  const latest = useRef(0);
+// 跳到那一格。寫在元件外：React Compiler 的 lint 不允許在元件裡直接改 hook 回傳的物件。
+const seekTo = (player: VideoPlayer, ms: number) => {
+  player.currentTime = ms / 1000;
+};
 
-  const show = async (time: number) => {
-    const request = ++latest.current;
-    try {
-      const { uri } = await getThumbnailAsync(video.uri, { time });
-      if (request === latest.current) {
-        setFrame(uri);
-      }
-    } catch {
-      // 產生失敗時保留上一張畫面；選的秒數照常回報，封面由 server 依秒數截取。
+// CoverPicker 是影片預覽和進度條：封面就是影片目前停的位置。
+export function CoverPicker({ video, disabled, onChange }: Props) {
+  const { durationMs } = video;
+  const [timeMs, setTimeMs] = useState(defaultCoverTimeMs(durationMs));
+  const [barWidth, setBarWidth] = useState(0);
+  // 播放中（還沒被暫停、拖曳或停用）：只有這時 player 回報的時間才算數，避免拖曳後晚到的事件蓋掉選的位置。
+  const following = useRef(false);
+  const player = useVideoPlayer(video.uri, (p) => {
+    p.muted = true;
+    p.loop = false;
+    p.timeUpdateEventInterval = 0.1;
+    p.currentTime = defaultCoverTimeMs(durationMs) / 1000;
+  });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+
+  const clamp = (ms: number) => Math.min(Math.max(Math.round(ms), 0), durationMs);
+  const report = (ms: number) => {
+    setTimeMs(ms);
+    onChange(ms);
+  };
+  const stop = () => {
+    following.current = false;
+    player.pause();
+  };
+
+  // 播放中就持續回報，沒暫停就按發布時，封面是當下播到的位置。
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    if (following.current) {
+      report(clamp(currentTime * 1000));
+    }
+  });
+  // 播到結尾，或被系統中斷。
+  useEventListener(player, 'playingChange', (event) => {
+    if (!event.isPlaying && following.current) {
+      following.current = false;
+      report(clamp(player.currentTime * 1000));
+    }
+  });
+
+  useEffect(() => {
+    if (disabled) {
+      following.current = false;
+      player.pause();
+    }
+  }, [disabled, player]);
+
+  const seek = (ms: number) => {
+    if (disabled) {
+      return;
+    }
+    const next = clamp(ms);
+    stop();
+    seekTo(player, next);
+    report(next);
+  };
+
+  const drag = (event: GestureResponderEvent) => {
+    if (barWidth > 0) {
+      seek((event.nativeEvent.locationX / barWidth) * durationMs);
     }
   };
 
-  // 換影片時產生預設那一秒的畫面；之後由 commit 負責。
-  useEffect(() => {
-    const request = ++latest.current;
-    getThumbnailAsync(video.uri, { time: defaultCoverTimeMs(video.durationMs) })
-      .then(({ uri }) => request === latest.current && setFrame(uri))
-      .catch(() => {});
-  }, [video.uri, video.durationMs]);
-
-  const commit = (ms: number) => {
-    setTimeMs(ms);
-    onChange(ms);
-    show(ms);
+  const toggle = () => {
+    if (isPlaying) {
+      stop();
+      report(clamp(player.currentTime * 1000));
+      return;
+    }
+    // 停在結尾時 play() 沒有作用，從頭播。
+    if (timeMs >= durationMs - 100) {
+      seekTo(player, 0);
+    }
+    following.current = true;
+    player.play();
   };
+
+  const progress = `${durationMs > 0 ? (timeMs / durationMs) * 100 : 0}%` as const;
 
   return (
     <View style={styles.container}>
-      <View style={styles.preview}>
-        {frame ? <Image testID="cover-preview" source={{ uri: frame }} style={styles.image} /> : null}
+      <View testID="cover-preview" style={styles.preview}>
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>封面 {formatTime(timeMs)}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? '暫停' : '播放'}
+          accessibilityState={{ disabled: !!disabled }}
+          disabled={disabled}
+          style={[styles.play, disabled && styles.dimmed]}
+          onPress={toggle}>
+          {isPlaying ? (
+            <View style={styles.pauseIcon}>
+              <View style={styles.pauseBar} />
+              <View style={styles.pauseBar} />
+            </View>
+          ) : (
+            <View style={styles.playIcon} />
+          )}
+        </Pressable>
       </View>
-      <Text style={styles.time}>
-        封面 {formatTime(timeMs)} / {formatTime(video.durationMs)}
-      </Text>
-      <Slider
-        testID="cover-slider"
-        accessibilityLabel="封面時間"
-        style={styles.slider}
-        minimumValue={0}
-        maximumValue={video.durationMs}
-        value={timeMs}
-        disabled={disabled}
-        minimumTrackTintColor={colors.accent}
-        maximumTrackTintColor={colors.border}
-        thumbTintColor={colors.accent}
-        onValueChange={(value) => setTimeMs(Math.round(value))}
-        onSlidingComplete={(value) => commit(Math.round(value))}
-      />
+
+      <View style={styles.progress}>
+        <Text style={[styles.time, styles.current]}>{formatTime(timeMs)}</Text>
+        <View
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel="封面時間"
+          accessibilityState={{ disabled: !!disabled }}
+          accessibilityValue={{
+            min: 0,
+            max: Math.floor(durationMs / 1000),
+            now: Math.floor(timeMs / 1000),
+            text: formatTime(timeMs),
+          }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(event) => seek(timeMs + (event.nativeEvent.actionName === 'increment' ? 1000 : -1000))}
+          style={[styles.bar, disabled && styles.dimmed]}
+          onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+          onStartShouldSetResponder={() => !disabled}
+          onResponderGrant={drag}
+          onResponderMove={drag}
+          // 拖曳中不讓外層的 ScrollView 搶走手勢。
+          onResponderTerminationRequest={() => false}>
+          {/* pointerEvents="none"：locationX 一律相對於進度條本身。 */}
+          <View pointerEvents="none" style={styles.fill}>
+            <View style={styles.track} />
+            <View style={[styles.played, { width: progress }]} />
+            <View style={[styles.thumb, { left: progress }]} />
+          </View>
+        </View>
+        <Text style={[styles.time, styles.total]}>{formatTime(durationMs)}</Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  preview: { width: 120, aspectRatio: 9 / 16, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.divider },
-  image: { width: '100%', height: '100%' },
-  time: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted },
-  slider: { height: 44 },
+  preview: { alignSelf: 'center', width: 180, aspectRatio: 9 / 16, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.ink },
+  badge: { position: 'absolute', left: 10, bottom: 10, height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center', backgroundColor: colors.surface, opacity: 0.9 },
+  badgeText: { fontFamily: fonts.regular, fontSize: 12, color: colors.ink },
+  play: { position: 'absolute', left: '50%', top: '50%', width: 56, height: 56, marginLeft: -28, marginTop: -28, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, opacity: 0.9 },
+  playIcon: { marginLeft: 4, borderTopWidth: 9, borderBottomWidth: 9, borderLeftWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: colors.ink },
+  pauseIcon: { flexDirection: 'row', gap: 4 },
+  pauseBar: { width: 5, height: 18, borderRadius: 1, backgroundColor: colors.ink },
+  dimmed: { opacity: 0.5 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  time: { width: 36, fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  current: { color: colors.ink },
+  total: { textAlign: 'right', color: colors.muted },
+  bar: { flex: 1, height: 44 },
+  fill: { flex: 1 },
+  track: { position: 'absolute', left: 0, right: 0, top: 20, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  played: { position: 'absolute', left: 0, top: 20, height: 4, borderRadius: 2, backgroundColor: colors.accent },
+  thumb: { position: 'absolute', top: 11, width: 22, height: 22, marginLeft: -11, borderRadius: 11, borderWidth: 3, borderColor: colors.surface, backgroundColor: colors.accent },
 });
