@@ -72,7 +72,13 @@ export const useUploadWork = () => {
     job.current = current;
     setProgress(0);
     setStatus({ state: 'creating', canRetry: false });
-    create(current, draft).catch((error: unknown) => {
+    create(current, draft).catch(async (error: unknown) => {
+      // 作品已經建立但上傳開不起來：先刪掉，重新發布才不會多一支。
+      const { workId } = current;
+      if (workId && job.current === current) {
+        current.workId = undefined;
+        await discard(workId);
+      }
       if (job.current === current) {
         job.current = undefined;
         setStatus({ state: 'failed', error: workErrorMessage(error), canRetry: false });

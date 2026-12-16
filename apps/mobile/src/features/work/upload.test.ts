@@ -39,10 +39,16 @@ describe('startUpload', () => {
     expect(h.onError).toHaveBeenCalledWith(error);
   });
 
-  it('resumes by starting the same upload again', () => {
+  // 新的 Upload 物件，自動重試次數才會重新計算；同一個 uploadUrl，tus 會先問 offset 再續傳。
+  it('resumes with a new upload to the same URL', () => {
     startUpload(file, 'https://upload.test/1', handlers()).resume();
 
-    expect(Upload).toHaveBeenCalledTimes(1);
+    expect(Upload).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(Upload).mock.calls[1][1]).toMatchObject({
+      uploadUrl: 'https://upload.test/1',
+      uploadSize: 500,
+      retryDelays: [0, 1000, 3000, 5000, 10000],
+    });
     expect(mockStart).toHaveBeenCalledTimes(2);
   });
 

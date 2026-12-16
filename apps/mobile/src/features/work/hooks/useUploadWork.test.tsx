@@ -106,6 +106,19 @@ describe('useUploadWork', () => {
     expect(result.current.error).toBeUndefined();
   });
 
+  it('deletes the work when the upload cannot start', async () => {
+    jest.mocked(startUpload).mockImplementationOnce(() => {
+      throw new Error('tus: unsupported environment');
+    });
+    const { result } = await setup();
+
+    await act(() => result.current.submit(draft));
+    await waitFor(() => expect(result.current.state).toBe('failed'));
+
+    expect(requests()).toEqual(['POST /v1/me/works', 'DELETE /v1/me/works/w1']);
+    expect(result.current.canRetry).toBe(false);
+  });
+
   it('resumes the same upload after it fails', async () => {
     const { result } = await submitted();
 
