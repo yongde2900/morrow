@@ -21,6 +21,7 @@ type Props = {
   services: PickableService[];
   submitting: boolean;
   error?: string;
+  progress?: ReactNode; // 上傳中取代底部的錯誤訊息和發布按鈕
   onSubmit: (draft: UploadDraft) => void;
 };
 
@@ -33,7 +34,7 @@ const pickErrors = {
 } as const;
 
 // UploadForm 是上傳作品表單（D3 刪減版），只負責畫面和輸入，不呼叫上傳 API。
-export function UploadForm({ header, services, submitting, error, onSubmit }: Props) {
+export function UploadForm({ header, services, submitting, error, progress, onSubmit }: Props) {
   const [video, setVideo] = useState<PickedVideo>();
   const [pickError, setPickError] = useState<keyof typeof pickErrors>();
   const [pickCount, setPickCount] = useState(0);
@@ -165,8 +166,12 @@ export function UploadForm({ header, services, submitting, error, onSubmit }: Pr
         </ScrollView>
         {video ? (
           <View style={[styles.bottom, { paddingBottom: bottomPadding }]}>
-            <ErrorText alert>{error ?? (tagsMissing ? tagsMessage : undefined)}</ErrorText>
-            <PrimaryButton label="發布作品" disabled={submitting} onPress={submit} />
+            {progress ?? (
+              <>
+                <ErrorText alert>{error ?? (tagsMissing ? tagsMessage : undefined)}</ErrorText>
+                <PrimaryButton label="發布作品" disabled={submitting} onPress={submit} />
+              </>
+            )}
           </View>
         ) : null}
       </Pressable>

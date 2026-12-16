@@ -464,17 +464,17 @@
   - `startUpload(file: { uri: string; sizeBytes: number }, uploadUrl: string, handlers: { onProgress: (ratio: number) => void; onSuccess: () => void; onError: (e: Error) => void }): { abort: () => Promise<void>; resume: () => void }`：用 `tus-js-client` 的 `uploadUrl` 選項、`retryDelays: [0, 1000, 3000, 5000, 10000]`
   - `useUploadWork()`：`{ state: 'idle' | 'creating' | 'uploading' | 'failed' | 'done'; progress: number; error?: string; submit: (draft: UploadDraft) => void; retry: () => void; cancel: () => Promise<void> }`；`cancel` 會 `abort` 並呼叫 `DELETE /v1/me/works/{id}`；`done` 時讓 `/v1/me/works` 的查詢失效
 
-- [ ] **Step 1:** 測試（mock `tus-js-client`）：
+- [x] **Step 1:** 測試（mock `tus-js-client`）：
   - `upload.ts`：建立 `Upload` 時帶 `uploadUrl`、`retryDelays`；進度回報 `bytesUploaded / bytesTotal`；`resume` 再呼叫 `start`。
   - `useUploadWork`：`submit` → `POST /v1/me/works`（本文 `sizeBytes`、`coverTimeMs`、`tags`、`description`、`serviceId`）→ 用回傳的 `uploadUrl` 上傳；建立失敗（422）→ `failed`、`error` 是 `workErrorMessage` 的文字、沒有開始上傳；上傳 `onError`（重試用完）→ `failed`、`error` 是「上傳沒有完成，請確認網路後再試一次」；`retry` 從斷掉的地方續傳（同一個 `Upload` 物件再 `start`）；`cancel` → `abort` 並送出 `DELETE`。
   - 頁面 `works/new`：上傳中按返回 → 確認「離開會取消上傳」，按確定才 `cancel` 並離開；上傳中表單停用並顯示進度；`done` → 回到自己的設計師頁（`/designers/<自己的 id>`）。
   - 整合（真的路由）：首頁「上傳作品」→ 選影片 → 填描述和標籤 → 發布 → 進度 → 完成後回到設計師頁，作品分頁出現「處理中」的卡片。
   - `DesignerEntry`：設計師顯示「上傳作品」並呼叫 `onUpload`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
 - [ ] **Step 5:** 模擬器（iPhone 17 Pro；`VIDEO_HOST=local`，API、Metro 用不衝突的 port，不動 8080、8081；需要 development build，因為新增了有原生程式的套件）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中關掉網路再打開會續傳；`make work-hide` 後顧客看不到、設計師看到原因。截圖：上傳表單、標籤建議、進度、作品分頁（各種狀態）、播放頁。結束後停掉自己啟動的程式。
-- [ ] **Step 6:** Commit：`Upload works from the app`
+- [x] **Step 6:** Commit：`Upload works from the app`
 
 ### App 收尾（協調者）
 
