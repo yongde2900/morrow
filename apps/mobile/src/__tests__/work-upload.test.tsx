@@ -102,7 +102,7 @@ const spyAlert = () => jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 const alertButton = (alert: ReturnType<typeof spyAlert>, text: string) =>
   (alert.mock.calls.at(-1)![2] as AlertButton[]).find((button) => button.text === text)!;
 
-it('publishes a work from the home screen and shows it as processing', async () => {
+it('publishes a work from the Me tab and shows it as processing', async () => {
   await publish();
 
   expect(bodies).toEqual([{ sizeBytes: 500, coverTimeMs: 1000, tags: ['層次剪'], description: '夏天的顏色' }]);

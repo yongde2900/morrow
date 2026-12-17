@@ -55,6 +55,17 @@ describe('useFeed', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it('keeps the works array stable when rerendered without new data', async () => {
+    mockGetFeed.mockResolvedValue({ status: 200, data: { items: [work('w1')] } });
+    const { result, rerender } = await renderHook(() => useFeed(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.works).toHaveLength(1));
+
+    const before = result.current.works;
+    await rerender({});
+
+    expect(result.current.works).toBe(before);
+  });
+
   it('reports an error when the first page fails', async () => {
     mockGetFeed.mockResolvedValue({ status: 500, data: { code: 'INTERNAL' } });
     const { result } = await renderHook(() => useFeed(), { wrapper: wrapper() });

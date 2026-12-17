@@ -13,7 +13,7 @@ export default function MeScreen() {
   const router = useRouter();
   const { application, refetch } = useMyDesignerApplication();
 
-  // 回到首頁時重新取得：上次載入失敗，或申請剛被指令審核。
+  // 回到「我的」時重新取得：上次載入失敗，或申請剛被指令審核。
   useFocusEffect(refetch);
 
   return (

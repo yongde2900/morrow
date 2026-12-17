@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { getFeed, getGetFeedQueryKey } from '@/api/gen/endpoints/feed/feed';
@@ -15,8 +16,10 @@ export const useFeed = () => {
     },
     getNextPageParam: (last) => last.nextCursor,
   });
+  // 用 data?.pages 當依賴，讓 works 在沒有新資料時維持同一個陣列，下游的 effect 才不會每次 render 都重跑。
+  const works = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data?.pages]);
   return {
-    works: data?.pages.flatMap((page) => page.items) ?? [],
+    works,
     fetchNextPage: () => void fetchNextPage(),
     hasNextPage,
     isFetchingNextPage,
