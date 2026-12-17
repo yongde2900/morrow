@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import type { DesignerProfile as Profile } from '@/api/gen/models';
@@ -20,7 +20,7 @@ const profile: Profile = {
 
 const renderProfile = (props: { profile?: Profile; isOwner?: boolean } = {}) => {
   const handlers = { onEditContact: jest.fn(), onManageServices: jest.fn() };
-  return render(<DesignerProfile profile={profile} isOwner={false} {...handlers} {...props} />).then(() => handlers);
+  return render(<DesignerProfile profile={profile} isOwner={false} works={<Text>作品清單</Text>} {...handlers} {...props} />).then(() => handlers);
 };
 
 const openServices = () => fireEvent.press(screen.getByRole('tab', { name: '服務價目' }));
@@ -44,8 +44,28 @@ describe('DesignerProfile', () => {
     await renderProfile();
 
     expect(screen.getByRole('tab', { name: '作品' }).props.accessibilityState.selected).toBe(true);
-    expect(screen.getByText('還沒有作品')).toBeTruthy();
+    expect(screen.getByText('作品清單')).toBeTruthy();
     expect(screen.queryByText('染髮')).toBeNull();
+  });
+
+  it('reports scrolling near the bottom of the works tab only', async () => {
+    const onWorksEndReached = jest.fn();
+    await render(
+      <DesignerProfile profile={profile} works={null} isOwner={false} onWorksEndReached={onWorksEndReached} onEditContact={jest.fn()} onManageServices={jest.fn()} />,
+    );
+    const scroll = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('profile-content'), {
+        nativeEvent: { contentOffset: { y }, contentSize: { height: 2000 }, layoutMeasurement: { height: 800 } },
+      });
+
+    await scroll(100);
+    expect(onWorksEndReached).not.toHaveBeenCalled();
+    await scroll(1100);
+    expect(onWorksEndReached).toHaveBeenCalledTimes(1);
+
+    await openServices();
+    await scroll(1100);
+    expect(onWorksEndReached).toHaveBeenCalledTimes(1);
   });
 
   it('shows the service cards', async () => {
@@ -55,7 +75,7 @@ describe('DesignerProfile', () => {
 
     expect(screen.getByText('染髮')).toBeTruthy();
     expect(screen.getByText('約 150 分鐘 · NT$ 3,200 起')).toBeTruthy();
-    expect(screen.queryByText('還沒有作品')).toBeNull();
+    expect(screen.queryByText('作品清單')).toBeNull();
   });
 
   it('says so when there are no services', async () => {
@@ -72,7 +92,7 @@ describe('DesignerProfile', () => {
   ])('pads the bottom of the content once when %s', async (_, shown, paddingBottom) => {
     await render(
       <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 34, left: 0 }}>
-        <DesignerProfile profile={shown} isOwner={false} onEditContact={jest.fn()} onManageServices={jest.fn()} />
+        <DesignerProfile profile={shown} works={null} isOwner={false} onEditContact={jest.fn()} onManageServices={jest.fn()} />
       </SafeAreaInsetsContext.Provider>,
     );
 
