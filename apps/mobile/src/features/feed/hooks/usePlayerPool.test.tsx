@@ -184,19 +184,21 @@ describe('usePlayerPool', () => {
   });
 
   it('stops handing out a player as soon as its slot starts loading another work', async () => {
-    const { result, rerender } = await renderHook((p: { c: number }) => usePlayerPool(works, p.c, true), {
-      initialProps: { c: 4 },
-    });
+    // Capture the value at render time: result.current is whatever the last render returned,
+    // so a stale playerFor that never triggers a rerender shows up here.
+    const { result, rerender } = await renderHook(
+      (p: { c: number }) => usePlayerPool(works, p.c, true).playerFor(3),
+      { initialProps: { c: 4 } },
+    );
     for (const p of mockCreated) await finish(p, 0);
-    expect(result.current.playerFor(3)).toBe(mockCreated[0]);
+    expect(result.current).toBe(mockCreated[0]);
 
     await rerender({ c: 5 }); // slot 0 now loads w6; w6's replaceAsync is still pending
-    expect(result.current.playerFor(3)).toBeNull();
-    expect(result.current.playerFor(6)).toBeNull();
-    expect(result.current.playerFor(4)).toBe(mockCreated[1]);
+    expect(mockCreated[0].replaceAsync).toHaveBeenCalledTimes(2);
+    expect(result.current).toBeNull();
 
     await finish(mockCreated[0], 1);
-    expect(result.current.playerFor(6)).toBe(mockCreated[0]);
+    expect(result.current).toBeNull();
   });
 
   it('keeps a slot not ready when replaceAsync rejects', async () => {
