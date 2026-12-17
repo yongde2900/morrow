@@ -13,6 +13,7 @@ import { FeedItem } from './FeedItem';
 
 type Props = {
   active: boolean; // 首頁分頁在前景
+  header?: ReactNode; // 疊在深色畫面上的左上角內容；載入失敗的淺色畫面不顯示
   bottomInset: number; // 分頁列高度，傳給 renderOverlay
   renderOverlay: (work: Work, state: { expanded: boolean; onToggleExpanded: () => void; bottomInset: number }) => ReactNode;
 };
@@ -21,7 +22,7 @@ const END = 'end';
 const prefetchAhead = 5; // 停在倒數第 5 支就載下一頁
 
 // FeedPager 是一次一支的上下滑影片流。current 只在滑動停下來時更新，拖曳途中不換。
-export function FeedPager({ active, bottomInset, renderOverlay }: Props) {
+export function FeedPager({ active, header, bottomInset, renderOverlay }: Props) {
   const { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch } = useFeed();
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState(0);
@@ -104,6 +105,7 @@ export function FeedPager({ active, bottomInset, renderOverlay }: Props) {
   return (
     <View testID="feed-pager" style={styles.pager} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
       {content}
+      {height > 0 && !isError ? header : null}
     </View>
   );
 }

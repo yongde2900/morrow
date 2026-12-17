@@ -18,6 +18,11 @@ export default function FeedScreen() {
     <View style={styles.screen}>
       <FeedPager
         active={active}
+        header={
+          <Text pointerEvents="none" style={[styles.brand, { top: insets.top + 8 }]}>
+            Morrow
+          </Text>
+        }
         bottomInset={insets.bottom + tabBarHeight}
         renderOverlay={(work, { expanded, onToggleExpanded, bottomInset }) => {
           const open = () => router.push(`/designers/${work.designer.userId}`);
@@ -33,9 +38,6 @@ export default function FeedScreen() {
           );
         }}
       />
-      <Text pointerEvents="none" style={[styles.brand, { top: insets.top + 8 }]}>
-        Morrow
-      </Text>
     </View>
   );
 }

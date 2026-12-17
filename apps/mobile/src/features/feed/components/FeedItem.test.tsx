@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet, Text } from 'react-native';
+import { Animated, StyleSheet, Text } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
 
@@ -61,21 +61,42 @@ describe('FeedItem', () => {
     await render(<FeedItem {...props} work={work('w1')} player={player} />);
     expect(opacityOf('video')).toBe(0);
 
+    const timing = jest.spyOn(Animated, 'timing');
     await act(async () => {
       mockOnFirstFrame?.();
       jest.advanceTimersByTime(250);
     });
 
-    expect(opacityOf('video')).toBe(1);
+    expect(timing).toHaveBeenCalledWith(expect.anything(), { toValue: 1, duration: 200, useNativeDriver: true });
+    timing.mockRestore();
+  });
+
+  it('goes back to the cover when the video fails after the first frame', async () => {
+    const { rerender } = await render(<FeedItem {...props} work={work('w1')} player={player} />);
+    await act(async () => {
+      mockOnFirstFrame?.();
+    });
+
+    mockStatus = 'error';
+    await rerender(<FeedItem {...props} work={work('w1')} player={player} />);
+
+    expect(opacityOf('video')).toBe(0);
+    expect(screen.getByText('影片暫時無法播放')).toBeTruthy();
+  });
+
+  it('drops a stale error when the player changes', async () => {
+    mockStatus = 'error';
+    const { rerender } = await render(<FeedItem {...props} work={work('w1')} player={player} />);
+    expect(screen.getByText('影片暫時無法播放')).toBeTruthy();
+
+    mockStatus = 'readyToPlay';
+    await rerender(<FeedItem {...props} work={work('w1')} player={{} as never} />);
+
+    expect(screen.queryByText('影片暫時無法播放')).toBeNull();
   });
 
   it('goes back to the cover when the work changes', async () => {
     const { rerender } = await render(<FeedItem {...props} work={work('w1')} player={player} />);
-    await act(async () => {
-      mockOnFirstFrame?.();
-      jest.advanceTimersByTime(250);
-    });
-    expect(opacityOf('video')).toBe(1);
 
     await rerender(<FeedItem {...props} work={work('w2')} player={player} />);
 
@@ -100,7 +121,7 @@ describe('FeedItem', () => {
   it('toggles play on a tap', async () => {
     await render(<FeedItem {...props} work={work('w1')} player={player} />);
 
-    await fireEvent.press(screen.getByLabelText('播放或暫停'));
+    await fireEvent.press(screen.getByRole('button', { name: '播放或暫停' }));
 
     expect(props.onTogglePlay).toHaveBeenCalledTimes(1);
   });

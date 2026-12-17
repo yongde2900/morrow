@@ -211,6 +211,16 @@ describe('FeedPager', () => {
     expect(value.refetch).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the header over the feed but not over the error screen', async () => {
+    const { rerender } = await render(<FeedPager active bottomInset={49} header={<Text>brand</Text>} renderOverlay={renderOverlay} />);
+    await fireEvent(screen.getByTestId('feed-pager'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    expect(screen.getByText('brand')).toBeTruthy();
+
+    mockUseFeed.mockReturnValue(feed({ works: [], isError: true }));
+    await rerender(<FeedPager active bottomInset={49} header={<Text>brand</Text>} renderOverlay={renderOverlay} />);
+    expect(screen.queryByText('brand')).toBeNull();
+  });
+
   it('tells the overlay whether the current video is expanded, and collapses on a new current', async () => {
     await renderPager();
     expect(screen.getByText('w0:false')).toBeTruthy();

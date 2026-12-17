@@ -62,4 +62,21 @@ describe('useFeed', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.works).toEqual([]);
   });
+
+  it('keeps the works and no error when the second page fails', async () => {
+    mockGetFeed
+      .mockResolvedValueOnce({ status: 200, data: { items: [work('w1')], nextCursor: 'c1' } })
+      .mockResolvedValueOnce({ status: 500, data: { code: 'INTERNAL' } });
+    const { result } = await renderHook(() => useFeed(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+
+    await act(async () => {
+      result.current.fetchNextPage();
+    });
+
+    await waitFor(() => expect(mockGetFeed).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(false));
+    expect(result.current.isError).toBe(false);
+    expect(result.current.works.map((w) => w.id)).toEqual(['w1']);
+  });
 });
