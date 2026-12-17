@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 // DeletionGracePeriod 是申請刪除到永久刪除之間保留帳號的時間。
@@ -23,9 +24,9 @@ const DeletionGracePeriod = 14 * 24 * time.Hour
 // 密碼嘗試次數和 Login 共用。已經是刪除中時維持原本的時間。
 // 提交之後撤銷 session 失敗時回傳錯誤，這時帳號已經是刪除中；使用者重試是安全的，時間不變，session 會再撤銷一次。
 //
-// hide 在交易裡、鎖住使用者並寫入刪除欄位之後、提交之前呼叫，ctx 帶著這個交易。
+// hide 在交易裡、鎖住使用者並寫入刪除欄位之後、提交之前呼叫，收到的 tx 就是這個交易。
 // hide 回傳錯誤時整個交易回滾，錯誤原樣回傳。
-func (s *Service) RequestDeletion(ctx context.Context, password string, hide func(ctx context.Context, userID uuid.UUID) error) (time.Time, error) {
+func (s *Service) RequestDeletion(ctx context.Context, password string, hide func(ctx context.Context, tx bun.Tx, userID uuid.UUID) error) (time.Time, error) {
 	u, err := s.Me(ctx)
 	if err != nil {
 		return time.Time{}, err
@@ -35,8 +36,9 @@ func (s *Service) RequestDeletion(ctx context.Context, password string, hide fun
 	}
 
 	var scheduled time.Time
-	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
-		locked, err := s.store.lockUserByID(ctx, u.ID)
+	err = s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		locked, err := st.lockUserByID(ctx, u.ID)
 		if errors.Is(err, errUserNotFound) {
 			return ErrUnauthenticated
 		}
@@ -47,12 +49,12 @@ func (s *Service) RequestDeletion(ctx context.Context, password string, hide fun
 			now := time.Now().UTC().Truncate(time.Microsecond)
 			due := now.Add(DeletionGracePeriod)
 			locked.DeletionRequestedAt, locked.DeletionScheduledAt, locked.UpdatedAt = &now, &due, now
-			if err := s.store.updateDeletion(ctx, locked); err != nil {
+			if err := st.updateDeletion(ctx, locked); err != nil {
 				return err
 			}
 		}
 		scheduled = *locked.DeletionScheduledAt
-		return hide(ctx, locked.ID)
+		return hide(ctx, tx, locked.ID)
 	})
 	if err != nil {
 		return time.Time{}, err
@@ -67,18 +69,19 @@ func (s *Service) RequestDeletion(ctx context.Context, password string, hide fun
 // CancelDeletion 用 Login 給的取消憑證取消刪除並登入。憑證只能用一次。
 // 憑證有效但帳號已經不是刪除中時一樣登入；憑證無效或帳號已刪除時回傳 ErrInvalidCancelToken。
 //
-// unhide 在交易裡、鎖住使用者並清掉刪除欄位之後、提交之前呼叫，ctx 帶著這個交易。
+// unhide 在交易裡、鎖住使用者並清掉刪除欄位之後、提交之前呼叫，收到的 tx 就是這個交易。
 // unhide 回傳錯誤時整個交易回滾，錯誤原樣回傳，不建立 session；憑證已經作廢，要重新登入取得新的。
-func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide func(ctx context.Context, userID uuid.UUID) error) (*AuthResult, error) {
+func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide func(ctx context.Context, tx bun.Tx, userID uuid.UUID) error) (*AuthResult, error) {
 	userID, err := s.consumeCancelToken(ctx, cancelToken)
 	if err != nil {
 		return nil, err
 	}
 
 	var u *User
-	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
+	err = s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
 		var err error
-		u, err = s.store.lockUserByID(ctx, userID)
+		u, err = st.lockUserByID(ctx, userID)
 		if errors.Is(err, errUserNotFound) {
 			return ErrInvalidCancelToken
 		}
@@ -88,11 +91,11 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide
 		if u.DeletionScheduledAt != nil {
 			u.DeletionRequestedAt, u.DeletionScheduledAt = nil, nil
 			u.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
-			if err := s.store.updateDeletion(ctx, u); err != nil {
+			if err := st.updateDeletion(ctx, u); err != nil {
 				return err
 			}
 		}
-		return unhide(ctx, userID)
+		return unhide(ctx, tx, userID)
 	})
 	if err != nil {
 		return nil, err
@@ -100,12 +103,12 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide
 	return s.newAuthResult(ctx, u)
 }
 
-// LockDeletionState 鎖住使用者那一列直到目前的交易結束，回傳帳號是不是刪除中。
-// 給其他領域在寫入前確認帳號狀態用。必須在 RunInTx 裡呼叫，否則鎖在查詢完就釋放。
+// LockDeletionState 在 tx 裡鎖住使用者那一列直到交易結束，回傳帳號是不是刪除中。
+// 給其他領域在寫入前確認帳號狀態用。
 // 鎖的順序和刪除流程一致：要先呼叫它，才能取得呼叫方自己的鎖。
 // 使用者不存在時回傳 ErrUnauthenticated。
-func (s *Service) LockDeletionState(ctx context.Context, userID uuid.UUID) (pendingDeletion bool, err error) {
-	u, err := s.store.lockUserByID(ctx, userID)
+func (s *Service) LockDeletionState(ctx context.Context, tx bun.Tx, userID uuid.UUID) (pendingDeletion bool, err error) {
+	u, err := s.store.withTx(tx).lockUserByID(ctx, userID)
 	if errors.Is(err, errUserNotFound) {
 		return false, ErrUnauthenticated
 	}
@@ -129,12 +132,13 @@ func (s *Service) UsersDueForDeletion(ctx context.Context, now time.Time, after 
 // 使用者不存在、不是刪除中（例如剛取消）或還沒到期時回傳 false。
 // 回傳 true 和錯誤表示帳號已刪除，但撤銷 session 失敗。
 //
-// deleteData 在交易裡、鎖住使用者並確認到期之後、刪除 users 那一列之前呼叫，ctx 帶著這個交易，
+// deleteData 在交易裡、鎖住使用者並確認到期之後、刪除 users 那一列之前呼叫，收到的 tx 就是這個交易，
 // 讓呼叫的人刪除其他領域的資料。deleteData 回傳錯誤時整個交易回滾，錯誤原樣回傳。
-func (s *Service) PurgeIfDue(ctx context.Context, userID uuid.UUID, now time.Time, deleteData func(ctx context.Context) error) (bool, error) {
+func (s *Service) PurgeIfDue(ctx context.Context, userID uuid.UUID, now time.Time, deleteData func(ctx context.Context, tx bun.Tx) error) (bool, error) {
 	purged := false
-	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
-		u, err := s.store.lockUserByID(ctx, userID)
+	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		u, err := st.lockUserByID(ctx, userID)
 		if errors.Is(err, errUserNotFound) {
 			return nil
 		}
@@ -144,10 +148,10 @@ func (s *Service) PurgeIfDue(ctx context.Context, userID uuid.UUID, now time.Tim
 		if u.DeletionScheduledAt == nil || u.DeletionScheduledAt.After(now) {
 			return nil
 		}
-		if err := deleteData(ctx); err != nil {
+		if err := deleteData(ctx, tx); err != nil {
 			return err
 		}
-		if err := s.store.deleteUser(ctx, userID); err != nil {
+		if err := st.deleteUser(ctx, userID); err != nil {
 			return err
 		}
 		purged = true

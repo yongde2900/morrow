@@ -6,27 +6,29 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
 
 // Service 是 moderation 領域對外的入口。
 type Service struct {
+	db    *db.DB
 	store *store
 }
 
 // NewService 建立 moderation.Service。
 func NewService(d *db.DB) *Service {
-	return &Service{store: &store{db: d}}
+	return &Service{db: d, store: &store{db: d.Bun()}}
 }
 
-// Record 新增一筆審核紀錄；在 RunInTx 的 ctx 裡呼叫時，跟著呼叫者的交易。
-func (s *Service) Record(ctx context.Context, targetType string, targetID uuid.UUID, action string, reason *string) error {
+// Record 在 tx 裡新增一筆審核紀錄。紀錄要和它記錄的動作（例如下架作品）一起提交，所以由呼叫者傳入交易。
+func (s *Service) Record(ctx context.Context, tx bun.Tx, targetType string, targetID uuid.UUID, action string, reason *string) error {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return err
 	}
-	return s.store.insert(ctx, &Action{
+	return s.store.withTx(tx).insert(ctx, &Action{
 		ID:         id,
 		TargetType: targetType,
 		TargetID:   targetID,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/cloudflare"
 )
@@ -57,8 +58,9 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 	if !ev.Ready && !ev.Failed {
 		return nil
 	}
-	return s.db.RunInTx(ctx, func(ctx context.Context) error {
-		w, err := s.store.lockAwaitingVideo(ctx, ev.VideoID)
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		w, err := st.lockAwaitingVideo(ctx, ev.VideoID)
 		if err != nil || w == nil {
 			return err
 		}
@@ -66,7 +68,7 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 			if ev.Failed {
 				slog.WarnContext(ctx, "video transcode failed", "work_id", w.ID, "video_id", ev.VideoID)
 			}
-			_, err := s.store.failProcessing(ctx, w.ID, reason)
+			_, err := st.failProcessing(ctx, w.ID, reason)
 			return err
 		}
 
@@ -75,10 +77,10 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 		if coverMS >= durationMS {
 			coverMS = max(durationMS-1000, 0)
 		}
-		if err := s.store.setTranscoded(ctx, w.ID, durationMS, ev.Width, ev.Height, coverMS); err != nil {
+		if err := st.setTranscoded(ctx, w.ID, durationMS, ev.Width, ev.Height, coverMS); err != nil {
 			return err
 		}
-		return s.inserter.InsertTx(ctx, ModerateArgs{WorkID: w.ID}, nil)
+		return s.inserter.InsertTx(ctx, tx, ModerateArgs{WorkID: w.ID}, nil)
 	})
 }
 
@@ -150,12 +152,13 @@ func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 // 先在交易裡重新確認作品還在等轉檔結果，webhook 剛處理完的作品不動、也不刪影片。
 func (s *Service) expire(ctx context.Context, w Work) {
 	var changed bool
-	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
-		locked, err := s.store.lockAwaitingVideo(ctx, w.VideoID)
+	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		locked, err := st.lockAwaitingVideo(ctx, w.VideoID)
 		if err != nil || locked == nil {
 			return err
 		}
-		changed, err = s.store.failProcessing(ctx, locked.ID, FailureUploadExpired)
+		changed, err = st.failProcessing(ctx, locked.ID, FailureUploadExpired)
 		return err
 	})
 	if err != nil {

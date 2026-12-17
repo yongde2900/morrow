@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
@@ -65,28 +66,28 @@ func (s *Service) RequestDeletion(ctx context.Context, password string) (time.Ti
 	return s.auth.RequestDeletion(ctx, password, s.hideUser)
 }
 
-// hideUser 隱藏刪除中帳號的設計師資料和作品，在 auth 開的交易裡執行。
-func (s *Service) hideUser(ctx context.Context, userID uuid.UUID) error {
-	if err := s.designer.HideUser(ctx, userID); err != nil {
+// hideUser 隱藏刪除中帳號的設計師資料和作品；tx 是 auth 開的交易。
+func (s *Service) hideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
+	if err := s.designer.HideUser(ctx, tx, userID); err != nil {
 		return err
 	}
-	return s.work.HideUser(ctx, userID)
+	return s.work.HideUser(ctx, tx, userID)
 }
 
 // unhideUser 取消 hideUser。
-func (s *Service) unhideUser(ctx context.Context, userID uuid.UUID) error {
-	if err := s.designer.UnhideUser(ctx, userID); err != nil {
+func (s *Service) unhideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
+	if err := s.designer.UnhideUser(ctx, tx, userID); err != nil {
 		return err
 	}
-	return s.work.UnhideUser(ctx, userID)
+	return s.work.UnhideUser(ctx, tx, userID)
 }
 
 // deleteUserData 刪除帳號的作品和設計師資料；作品參照設計師，所以先刪作品。
-func (s *Service) deleteUserData(ctx context.Context, userID uuid.UUID) error {
-	if err := s.work.DeleteUserData(ctx, userID); err != nil {
+func (s *Service) deleteUserData(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
+	if err := s.work.DeleteUserData(ctx, tx, userID); err != nil {
 		return err
 	}
-	return s.designer.DeleteUserData(ctx, userID)
+	return s.designer.DeleteUserData(ctx, tx, userID)
 }
 
 // CancelDeletion 用取消憑證取消刪除並登入。見 auth.Service.CancelDeletion。
@@ -122,8 +123,8 @@ func (s *Service) Purge(ctx context.Context, now time.Time) (PurgeResult, error)
 			if err := ctx.Err(); err != nil {
 				return res, errors.Join(append(errs, err)...)
 			}
-			ok, err := s.auth.PurgeIfDue(ctx, id, now, func(ctx context.Context) error {
-				return s.deleteUserData(ctx, id)
+			ok, err := s.auth.PurgeIfDue(ctx, id, now, func(ctx context.Context, tx bun.Tx) error {
+				return s.deleteUserData(ctx, tx, id)
 			})
 			// ok 而且 err 不是 nil：帳號已刪除，但撤銷 session 失敗。
 			if ok {

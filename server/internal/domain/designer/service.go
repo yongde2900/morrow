@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
@@ -35,7 +36,7 @@ type Service struct {
 
 // NewService 建立 designer.Service。
 func NewService(d *db.DB, authSvc *auth.Service) *Service {
-	return &Service{db: d, auth: authSvc, store: &store{db: d}}
+	return &Service{db: d, auth: authSvc, store: &store{db: d.Bun()}}
 }
 
 // Apply 送出一筆設計師申請。
@@ -51,12 +52,13 @@ func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplicationInp
 	}
 
 	var a *Application
-	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
+	err = s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
 		// 和同一個人的核准依序執行，避免已是設計師卻又多一筆審核中的申請。
-		if err := s.store.lockUser(ctx, userID); err != nil {
+		if err := st.lockUser(ctx, userID); err != nil {
 			return err
 		}
-		exists, err := s.store.designerExists(ctx, userID)
+		exists, err := st.designerExists(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -76,7 +78,7 @@ func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplicationInp
 			CreatedAt:   now,
 			UpdatedAt:   now,
 		}
-		return s.store.insertApplication(ctx, a)
+		return st.insertApplication(ctx, a)
 	})
 	if err != nil {
 		return nil, err
@@ -98,22 +100,23 @@ func (s *Service) ListPending(ctx context.Context) ([]Application, error) {
 // 申請不存在時回傳 ErrApplicationNotFound，已審核過時回傳 ErrApplicationNotPending。
 func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Application, error) {
 	var a *Application
-	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
-		found, err := s.store.findApplication(ctx, applicationID)
+	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		found, err := st.findApplication(ctx, applicationID)
 		if err != nil {
 			return err
 		}
 		// 和帳號刪除、取消刪除依序執行；要在 lockUser 之前，鎖的順序才和刪除流程一致。
-		pendingDeletion, err := s.auth.LockDeletionState(ctx, found.UserID)
+		pendingDeletion, err := s.auth.LockDeletionState(ctx, tx, found.UserID)
 		if err != nil {
 			return err
 		}
 		// 和同一個人的 Apply 依序執行。
-		if err := s.store.lockUser(ctx, found.UserID); err != nil {
+		if err := st.lockUser(ctx, found.UserID); err != nil {
 			return err
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
-		a, err = s.store.reviewApplication(ctx, applicationID, StatusApproved, nil, now)
+		a, err = st.reviewApplication(ctx, applicationID, StatusApproved, nil, now)
 		if err != nil {
 			return err
 		}
@@ -121,7 +124,7 @@ func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Applic
 		if pendingDeletion {
 			hiddenAt = &now
 		}
-		return s.store.insertDesigner(ctx, &Designer{
+		return st.insertDesigner(ctx, &Designer{
 			HiddenAt:      hiddenAt,
 			UserID:        a.UserID,
 			ApplicationID: a.ID,
@@ -169,25 +172,26 @@ func (s *Service) IsDesigner(ctx context.Context, userID uuid.UUID) (bool, error
 //   - 服務項目（由 designer_services 的 ON DELETE CASCADE 跟著 designers 一起刪）
 //   - 所有申請（designer_applications）
 //
-// 不自己開交易，呼叫者負責用 RunInTx 包起來。
-func (s *Service) DeleteUserData(ctx context.Context, userID uuid.UUID) error {
+// 在呼叫者的 tx 裡執行，和呼叫者的寫入一起提交。
+func (s *Service) DeleteUserData(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
+	st := s.store.withTx(tx)
 	// designers 參照 designer_applications，要先刪。
-	if err := s.store.deleteDesigner(ctx, userID); err != nil {
+	if err := st.deleteDesigner(ctx, userID); err != nil {
 		return err
 	}
-	return s.store.deleteApplications(ctx, userID)
+	return st.deleteApplications(ctx, userID)
 }
 
 // HideUser 在帳號刪除中隱藏使用者的設計師資料；不是設計師時什麼都不做。
-// 必須在 auth 鎖住使用者列的交易裡呼叫，才不會和 Approve 交錯而漏掉剛建立的設計師。
-func (s *Service) HideUser(ctx context.Context, userID uuid.UUID) error {
+// tx 必須是 auth 鎖住使用者列的交易，才不會和 Approve 交錯而漏掉剛建立的設計師。
+func (s *Service) HideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	return s.store.setHiddenAt(ctx, userID, &now)
+	return s.store.withTx(tx).setHiddenAt(ctx, userID, &now)
 }
 
-// UnhideUser 取消 HideUser 的隱藏；不是設計師時什麼都不做。
-func (s *Service) UnhideUser(ctx context.Context, userID uuid.UUID) error {
-	return s.store.setHiddenAt(ctx, userID, nil)
+// UnhideUser 取消 HideUser 的隱藏；不是設計師時什麼都不做。tx 和 HideUser 一樣必須是 auth 的交易。
+func (s *Service) UnhideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
+	return s.store.withTx(tx).setHiddenAt(ctx, userID, nil)
 }
 
 // ActiveDesigner 回傳目前可以操作的設計師；不是設計師或帳號刪除中（hidden_at 有值）時回傳 ErrNotDesigner。

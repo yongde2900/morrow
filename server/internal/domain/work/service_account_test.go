@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
@@ -24,7 +25,7 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 		tagWork(t, d, id, "bob")
 	}
 
-	if err := s.HideUser(ctx, me); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, me) }); err != nil {
 		t.Fatalf("HideUser() error = %v", err)
 	}
 	if p, err := s.ListPublished(ctx, me, ""); err != nil || len(p.Items) != 0 {
@@ -47,7 +48,7 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 		t.Errorf("other designer's work was hidden")
 	}
 
-	if err := s.UnhideUser(ctx, me); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, me) }); err != nil {
 		t.Fatalf("UnhideUser() error = %v", err)
 	}
 	if _, err := s.Get(ctx, mine); err != nil {
@@ -72,7 +73,7 @@ func TestDeleteUserDataDeletesWorksAndKeepsTags(t *testing.T) {
 	tagWork(t, d, theirs, "bob")
 	tagsBefore := countRows(t, d, "SELECT count(*) FROM style_tags")
 
-	if err := d.RunInTx(ctx, func(ctx context.Context) error { return s.DeleteUserData(ctx, me) }); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.DeleteUserData(ctx, tx, me) }); err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
 	}
 	if len(fake.deleted) != 0 {
@@ -103,8 +104,8 @@ func TestDeleteUserDataRollsBackWithTheTransaction(t *testing.T) {
 	insertWorkRow(t, d, me, "processing", now)
 	errLater := errors.New("later step failed")
 
-	err := d.RunInTx(context.Background(), func(ctx context.Context) error {
-		if err := s.DeleteUserData(ctx, me); err != nil {
+	err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		if err := s.DeleteUserData(ctx, tx, me); err != nil {
 			return err
 		}
 		return errLater
@@ -150,7 +151,7 @@ func deleteVideoJobs(t *testing.T, d *db.DB) []string {
 
 func TestDeleteUserDataWithoutWorksIsNotAnError(t *testing.T) {
 	s, d, fake := newTestService(t)
-	err := d.RunInTx(context.Background(), func(ctx context.Context) error { return s.DeleteUserData(ctx, newDesigner(t, d)) })
+	err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.DeleteUserData(ctx, tx, newDesigner(t, d)) })
 	if err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
 	}

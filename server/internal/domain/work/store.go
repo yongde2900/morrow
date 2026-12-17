@@ -10,12 +10,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
-
-	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
 
-type store struct {
-	db *db.DB
+type store struct{ db bun.IDB }
+
+type txStore struct {
+	store
+	tx bun.Tx
+}
+
+func (s *store) withTx(tx bun.Tx) *txStore {
+	return &txStore{store: store{db: tx}, tx: tx}
 }
 
 // ensureTags 確保 hair 類別有 names 這些標籤，回傳和 names 同順序的標籤。
@@ -32,12 +37,12 @@ func (s *store) ensureTags(ctx context.Context, names []string) ([]StyleTag, err
 		}
 		fresh[i] = StyleTag{ID: id, CategoryID: CategoryHair, Name: name, CreatedAt: now}
 	}
-	if _, err := s.db.Conn(ctx).NewInsert().Model(&fresh).On("CONFLICT (category_id, name) DO NOTHING").Exec(ctx); err != nil {
+	if _, err := s.db.NewInsert().Model(&fresh).On("CONFLICT (category_id, name) DO NOTHING").Exec(ctx); err != nil {
 		return nil, err
 	}
 
 	var found []StyleTag
-	err := s.db.Conn(ctx).NewSelect().Model(&found).
+	err := s.db.NewSelect().Model(&found).
 		Where("category_id = ?", CategoryHair).
 		Where("name IN (?)", bun.In(names)).
 		Scan(ctx)
@@ -61,15 +66,15 @@ func (s *store) ensureTags(ctx context.Context, names []string) ([]StyleTag, err
 
 // insertWork 新增作品。
 func (s *store) insertWork(ctx context.Context, w *Work) error {
-	_, err := s.db.Conn(ctx).NewInsert().Model(w).Exec(ctx)
+	_, err := s.db.NewInsert().Model(w).Exec(ctx)
 	return err
 }
 
 // lockOwnWork 鎖住設計師自己的作品並回傳；不存在或不是自己的時回傳 ErrWorkNotFound。
-// 必須在 RunInTx 裡呼叫。
-func (s *store) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID) (*Work, error) {
+// 鎖到 tx 結束。
+func (s *txStore) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID) (*Work, error) {
 	w := new(Work)
-	err := s.db.Conn(ctx).NewSelect().Model(w).
+	err := s.tx.NewSelect().Model(w).
 		Where("id = ?", workID).
 		Where("designer_id = ?", designerID).
 		For("UPDATE").
@@ -85,15 +90,15 @@ func (s *store) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID) (
 
 // deleteWork 刪除作品。
 func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
-	_, err := s.db.Conn(ctx).NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
+	_, err := s.db.NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
 }
 
 // lockAwaitingVideo 鎖住影片 id 對應、還在等轉檔結果的作品（processing 且還沒填長度）並回傳；
-// 沒有時回傳 nil。必須在 RunInTx 裡呼叫。
-func (s *store) lockAwaitingVideo(ctx context.Context, videoID string) (*Work, error) {
+// 沒有時回傳 nil。鎖到 tx 結束。
+func (s *txStore) lockAwaitingVideo(ctx context.Context, videoID string) (*Work, error) {
 	w := new(Work)
-	err := s.db.Conn(ctx).NewSelect().Model(w).
+	err := s.tx.NewSelect().Model(w).
 		Where("video_id = ?", videoID).
 		Where("status = ?", StatusProcessing).
 		Where("duration_ms IS NULL").
@@ -110,7 +115,7 @@ func (s *store) lockAwaitingVideo(ctx context.Context, videoID string) (*Work, e
 
 // setTranscoded 填入轉檔結果；作品仍是 processing，等審核工作發布。
 func (s *store) setTranscoded(ctx context.Context, id uuid.UUID, durationMS, width, height, coverTimeMS int) error {
-	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+	_, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("duration_ms = ?", durationMS).
 		Set("width = ?", width).
 		Set("height = ?", height).
@@ -122,7 +127,7 @@ func (s *store) setTranscoded(ctx context.Context, id uuid.UUID, durationMS, wid
 
 // failProcessing 把處理中的作品改成 failed；作品已經不是 processing 時回傳 false。
 func (s *store) failProcessing(ctx context.Context, id uuid.UUID, reason FailureReason) (bool, error) {
-	res, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+	res, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("status = ?", StatusFailed).
 		Set("failure_reason = ?", reason).
 		Where("id = ?", id).
@@ -137,7 +142,7 @@ func (s *store) failProcessing(ctx context.Context, id uuid.UUID, reason Failure
 
 // publishProcessing 把處理中的作品改成 published；作品已經不是 processing 時不做事。
 func (s *store) publishProcessing(ctx context.Context, id uuid.UUID, now time.Time) error {
-	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+	_, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("status = ?", StatusPublished).
 		Set("published_at = ?", now).
 		Where("id = ?", id).
@@ -149,7 +154,7 @@ func (s *store) publishProcessing(ctx context.Context, id uuid.UUID, now time.Ti
 // workByID 回傳作品；不存在時回傳 nil。
 func (s *store) workByID(ctx context.Context, id uuid.UUID) (*Work, error) {
 	w := new(Work)
-	err := s.db.Conn(ctx).NewSelect().Model(w).Where("id = ?", id).Scan(ctx)
+	err := s.db.NewSelect().Model(w).Where("id = ?", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -162,7 +167,7 @@ func (s *store) workByID(ctx context.Context, id uuid.UUID) (*Work, error) {
 // staleProcessing 回傳 createdBefore 之前建立、還在等轉檔結果（processing 且還沒填長度）的作品，由舊到新最多 limit 個。
 func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, limit int) ([]Work, error) {
 	var works []Work
-	err := s.db.Conn(ctx).NewSelect().Model(&works).
+	err := s.db.NewSelect().Model(&works).
 		Where("status = ?", StatusProcessing).
 		Where("duration_ms IS NULL").
 		Where("created_at <= ?", createdBefore).
@@ -176,7 +181,7 @@ func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, li
 // publishedOnly 時只回傳已發布且 owner_hidden_at 為空的。
 func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOnly, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
 	var works []Work
-	q := s.db.Conn(ctx).NewSelect().Model(&works).Where("designer_id = ?", designerID)
+	q := s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID)
 	if publishedOnly {
 		q = q.Where("status = ?", StatusPublished).Where("owner_hidden_at IS NULL")
 	}
@@ -190,7 +195,7 @@ func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOn
 // publishedWork 回傳已發布且 owner_hidden_at 為空的作品；沒有時回傳 ErrWorkNotFound。
 func (s *store) publishedWork(ctx context.Context, id uuid.UUID) (*Work, error) {
 	w := new(Work)
-	err := s.db.Conn(ctx).NewSelect().Model(w).
+	err := s.db.NewSelect().Model(w).
 		Where("id = ?", id).
 		Where("status = ?", StatusPublished).
 		Where("owner_hidden_at IS NULL").
@@ -211,7 +216,7 @@ func (s *store) tagsByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]St
 		return byID, nil
 	}
 	var tags []StyleTag
-	if err := s.db.Conn(ctx).NewSelect().Model(&tags).Where("id IN (?)", bun.In(ids)).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&tags).Where("id IN (?)", bun.In(ids)).Scan(ctx); err != nil {
 		return nil, err
 	}
 	for _, tag := range tags {
@@ -227,7 +232,7 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 		StyleTag
 		WorkCount int `bun:"work_count"`
 	}
-	query := s.db.Conn(ctx).NewSelect().
+	query := s.db.NewSelect().
 		TableExpr("style_tags AS t").
 		ColumnExpr("t.id, t.category_id, t.name, t.created_at").
 		ColumnExpr("count(w.id) AS work_count").
@@ -251,10 +256,10 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 	return out, nil
 }
 
-// lockWork 鎖住作品並回傳；不存在時回傳 ErrWorkNotFound。必須在 RunInTx 裡呼叫。
-func (s *store) lockWork(ctx context.Context, id uuid.UUID) (*Work, error) {
+// lockWork 鎖住作品並回傳；不存在時回傳 ErrWorkNotFound。鎖到 tx 結束。
+func (s *txStore) lockWork(ctx context.Context, id uuid.UUID) (*Work, error) {
 	w := new(Work)
-	err := s.db.Conn(ctx).NewSelect().Model(w).Where("id = ?", id).For("UPDATE").Scan(ctx)
+	err := s.tx.NewSelect().Model(w).Where("id = ?", id).For("UPDATE").Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrWorkNotFound
 	}
@@ -266,7 +271,7 @@ func (s *store) lockWork(ctx context.Context, id uuid.UUID) (*Work, error) {
 
 // setStatus 改作品的狀態和下架原因（reason 為 nil 時清掉）。
 func (s *store) setStatus(ctx context.Context, id uuid.UUID, status Status, reason *string) error {
-	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+	_, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("status = ?", status).
 		Set("hidden_reason = ?", reason).
 		Where("id = ?", id).
@@ -276,7 +281,7 @@ func (s *store) setStatus(ctx context.Context, id uuid.UUID, status Status, reas
 
 // setOwnerHiddenAt 設定（或用 nil 清除）設計師所有作品的 owner_hidden_at。
 func (s *store) setOwnerHiddenAt(ctx context.Context, designerID uuid.UUID, at *time.Time) error {
-	_, err := s.db.Conn(ctx).NewUpdate().Model((*Work)(nil)).
+	_, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("owner_hidden_at = ?", at).
 		Where("designer_id = ?", designerID).
 		Exec(ctx)
@@ -286,7 +291,7 @@ func (s *store) setOwnerHiddenAt(ctx context.Context, designerID uuid.UUID, at *
 // videoIDsByDesigner 回傳設計師所有作品的影片 id。
 func (s *store) videoIDsByDesigner(ctx context.Context, designerID uuid.UUID) ([]string, error) {
 	var ids []string
-	err := s.db.Conn(ctx).NewSelect().Model((*Work)(nil)).
+	err := s.db.NewSelect().Model((*Work)(nil)).
 		Column("video_id").
 		Where("designer_id = ?", designerID).
 		Scan(ctx, &ids)
@@ -295,6 +300,6 @@ func (s *store) videoIDsByDesigner(ctx context.Context, designerID uuid.UUID) ([
 
 // deleteWorksByDesigner 刪除設計師所有作品；標籤關聯隨外鍵一起刪除。
 func (s *store) deleteWorksByDesigner(ctx context.Context, designerID uuid.UUID) error {
-	_, err := s.db.Conn(ctx).NewDelete().Model((*Work)(nil)).Where("designer_id = ?", designerID).Exec(ctx)
+	_, err := s.db.NewDelete().Model((*Work)(nil)).Where("designer_id = ?", designerID).Exec(ctx)
 	return err
 }

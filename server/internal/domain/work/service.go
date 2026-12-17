@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
@@ -27,7 +28,7 @@ type Service struct {
 
 // NewService 建立 work.Service。
 func NewService(d *db.DB, designerSvc *designer.Service, video VideoHost, inserter *river.Inserter) *Service {
-	return &Service{db: d, designer: designerSvc, video: video, inserter: inserter, store: &store{db: d}}
+	return &Service{db: d, designer: designerSvc, video: video, inserter: inserter, store: &store{db: d.Bun()}}
 }
 
 // CreateInput 是設計師建立作品時填寫的內容。
@@ -94,8 +95,9 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 		return nil, "", err
 	}
 	var detail *Detail
-	err = s.db.RunInTx(ctx, func(ctx context.Context) error {
-		tags, err := s.store.ensureTags(ctx, tagNames)
+	err = s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		tags, err := st.ensureTags(ctx, tagNames)
 		if err != nil {
 			return err
 		}
@@ -114,7 +116,7 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 			CoverTimeMS: in.CoverTimeMS,
 			CreatedAt:   time.Now().UTC().Truncate(time.Microsecond),
 		}
-		if err := s.store.insertWork(ctx, &w); err != nil {
+		if err := st.insertWork(ctx, &w); err != nil {
 			return err
 		}
 		detail = &Detail{Work: w, Tags: tags, Service: item, Designer: *d}
@@ -131,8 +133,9 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 // 影片服務刪除失敗只記 log；沒有作品指向的影片，之後也不會有人使用。
 func (s *Service) CancelUpload(ctx context.Context, designerID, workID uuid.UUID) error {
 	var videoID string
-	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
-		w, err := s.store.lockOwnWork(ctx, designerID, workID)
+	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		w, err := st.lockOwnWork(ctx, designerID, workID)
 		if err != nil {
 			return err
 		}
@@ -140,7 +143,7 @@ func (s *Service) CancelUpload(ctx context.Context, designerID, workID uuid.UUID
 			return ErrWorkNotCancellable
 		}
 		videoID = w.VideoID
-		return s.store.deleteWork(ctx, workID)
+		return st.deleteWork(ctx, workID)
 	})
 	if err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	upstream "github.com/riverqueue/river"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
@@ -88,8 +89,8 @@ func TestInsertTxCommitsWithTheTransaction(t *testing.T) {
 		t.Fatalf("NewInserter() error = %v", err)
 	}
 
-	err = d.RunInTx(context.Background(), func(ctx context.Context) error {
-		return inserter.InsertTx(ctx, testArgs{}, nil)
+	err = d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return inserter.InsertTx(ctx, tx, testArgs{}, nil)
 	})
 	if err != nil {
 		t.Fatalf("RunInTx() error = %v", err)
@@ -106,29 +107,14 @@ func TestInsertTxRollsBackWithTheTransaction(t *testing.T) {
 		t.Fatalf("NewInserter() error = %v", err)
 	}
 
-	err = d.RunInTx(context.Background(), func(ctx context.Context) error {
-		if err := inserter.InsertTx(ctx, testArgs{}, nil); err != nil {
+	err = d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		if err := inserter.InsertTx(ctx, tx, testArgs{}, nil); err != nil {
 			return err
 		}
 		return errRollback
 	})
 	if !errors.Is(err, errRollback) {
 		t.Fatalf("RunInTx() error = %v, want %v", err, errRollback)
-	}
-	if n := countTestJobs(t, d); n != 0 {
-		t.Fatalf("jobs = %d, want 0", n)
-	}
-}
-
-func TestInsertTxWithoutTransactionFails(t *testing.T) {
-	d := dbtest.New(t)
-	inserter, err := river.NewInserter(d)
-	if err != nil {
-		t.Fatalf("NewInserter() error = %v", err)
-	}
-
-	if err := inserter.InsertTx(context.Background(), testArgs{}, nil); err == nil {
-		t.Fatal("InsertTx() outside a transaction error = nil, want error")
 	}
 	if n := countTestJobs(t, d); n != 0 {
 		t.Fatalf("jobs = %d, want 0", n)

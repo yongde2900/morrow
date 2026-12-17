@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 func validItem(name string) ServiceItemInput {
@@ -265,7 +266,7 @@ func TestDeleteUserDataRemovesServiceItems(t *testing.T) {
 	makeDesigner(t, d, userID)
 	addItems(t, s, userID, "剪髮")
 
-	if err := s.DeleteUserData(context.Background(), userID); err != nil {
+	if err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.DeleteUserData(ctx, tx, userID) }); err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
 	}
 	if n := count(t, d, "SELECT count(*) FROM designer_services WHERE designer_id = ?", userID); n != 0 {

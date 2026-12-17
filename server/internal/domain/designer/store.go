@@ -10,24 +10,28 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
-
-	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
 
-type store struct {
-	db *db.DB
+type store struct{ db bun.IDB }
+
+type txStore struct {
+	store
+	tx bun.Tx
 }
 
-// lockUser 取得以使用者為 key 的交易層級 advisory lock，交易結束時自動釋放。
-// 必須在 RunInTx 裡呼叫。
-func (s *store) lockUser(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.db.Conn(ctx).NewRaw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", userID.String()).Exec(ctx)
+func (s *store) withTx(tx bun.Tx) *txStore {
+	return &txStore{store: store{db: tx}, tx: tx}
+}
+
+// lockUser 取得以使用者為 key 的交易層級 advisory lock，tx 結束時自動釋放。
+func (s *txStore) lockUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.tx.NewRaw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", userID.String()).Exec(ctx)
 	return err
 }
 
 // insertApplication 新增申請；已有審核中的申請時回傳 ErrApplicationPending（靠部分唯一索引判斷，不先查詢）。
 func (s *store) insertApplication(ctx context.Context, a *Application) error {
-	_, err := s.db.Conn(ctx).NewInsert().Model(a).Exec(ctx)
+	_, err := s.db.NewInsert().Model(a).Exec(ctx)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "designer_applications_one_pending" {
 		return ErrApplicationPending
@@ -38,7 +42,7 @@ func (s *store) insertApplication(ctx context.Context, a *Application) error {
 // latestApplication 回傳最近一筆申請；沒有時回傳 nil, nil。
 func (s *store) latestApplication(ctx context.Context, userID uuid.UUID) (*Application, error) {
 	a := new(Application)
-	err := s.db.Conn(ctx).NewSelect().Model(a).Where("user_id = ?", userID).Order("created_at DESC").Limit(1).Scan(ctx)
+	err := s.db.NewSelect().Model(a).Where("user_id = ?", userID).Order("created_at DESC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -51,7 +55,7 @@ func (s *store) latestApplication(ctx context.Context, userID uuid.UUID) (*Appli
 // findApplication 依 ID 取申請；不存在時回傳 ErrApplicationNotFound。
 func (s *store) findApplication(ctx context.Context, id uuid.UUID) (*Application, error) {
 	a := new(Application)
-	err := s.db.Conn(ctx).NewSelect().Model(a).Where("id = ?", id).Scan(ctx)
+	err := s.db.NewSelect().Model(a).Where("id = ?", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrApplicationNotFound
 	}
@@ -64,7 +68,7 @@ func (s *store) findApplication(ctx context.Context, id uuid.UUID) (*Application
 // pendingApplications 回傳審核中的申請，由舊到新。
 func (s *store) pendingApplications(ctx context.Context) ([]Application, error) {
 	var apps []Application
-	err := s.db.Conn(ctx).NewSelect().Model(&apps).Where("status = ?", StatusPending).Order("created_at ASC", "id ASC").Scan(ctx)
+	err := s.db.NewSelect().Model(&apps).Where("status = ?", StatusPending).Order("created_at ASC", "id ASC").Scan(ctx)
 	return apps, err
 }
 
@@ -72,7 +76,7 @@ func (s *store) pendingApplications(ctx context.Context) ([]Application, error) 
 // reason 只有駁回時有值。
 func (s *store) reviewApplication(ctx context.Context, id uuid.UUID, status Status, reason *string, now time.Time) (*Application, error) {
 	a := new(Application)
-	err := s.db.Conn(ctx).NewUpdate().Model(a).
+	err := s.db.NewUpdate().Model(a).
 		Set("status = ?", status).
 		Set("rejection_reason = ?", reason).
 		Set("reviewed_at = ?", now).
@@ -91,18 +95,18 @@ func (s *store) reviewApplication(ctx context.Context, id uuid.UUID, status Stat
 }
 
 func (s *store) insertDesigner(ctx context.Context, d *Designer) error {
-	_, err := s.db.Conn(ctx).NewInsert().Model(d).Exec(ctx)
+	_, err := s.db.NewInsert().Model(d).Exec(ctx)
 	return err
 }
 
 func (s *store) designerExists(ctx context.Context, userID uuid.UUID) (bool, error) {
-	return s.db.Conn(ctx).NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
+	return s.db.NewSelect().Model((*Designer)(nil)).Where("user_id = ?", userID).Exists(ctx)
 }
 
 // findDesigner 取設計師，不看 hidden_at；沒有時回傳 ErrDesignerNotFound。
 func (s *store) findDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
 	d := new(Designer)
-	err := s.db.Conn(ctx).NewSelect().Model(d).Where("user_id = ?", userID).Scan(ctx)
+	err := s.db.NewSelect().Model(d).Where("user_id = ?", userID).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrDesignerNotFound
 	}
@@ -115,7 +119,7 @@ func (s *store) findDesigner(ctx context.Context, userID uuid.UUID) (*Designer, 
 // findVisibleDesigner 取沒有被隱藏的設計師；沒有時回傳 ErrDesignerNotFound。
 func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
 	d := new(Designer)
-	err := s.db.Conn(ctx).NewSelect().Model(d).Where("user_id = ?", userID).Where("hidden_at IS NULL").Scan(ctx)
+	err := s.db.NewSelect().Model(d).Where("user_id = ?", userID).Where("hidden_at IS NULL").Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrDesignerNotFound
 	}
@@ -128,7 +132,7 @@ func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Des
 // serviceItems 回傳設計師的服務項目，依 position 排序；沒有時回傳空 slice。
 func (s *store) serviceItems(ctx context.Context, designerID uuid.UUID) ([]ServiceItem, error) {
 	items := []ServiceItem{}
-	err := s.db.Conn(ctx).NewSelect().Model(&items).Where("designer_id = ?", designerID).Order("position ASC", "id ASC").Scan(ctx)
+	err := s.db.NewSelect().Model(&items).Where("designer_id = ?", designerID).Order("position ASC", "id ASC").Scan(ctx)
 	return items, err
 }
 
@@ -138,19 +142,19 @@ func (s *store) serviceItemsByID(ctx context.Context, ids []uuid.UUID) ([]Servic
 	if len(ids) == 0 {
 		return items, nil
 	}
-	err := s.db.Conn(ctx).NewSelect().Model(&items).Where("id IN (?)", bun.In(ids)).Scan(ctx)
+	err := s.db.NewSelect().Model(&items).Where("id IN (?)", bun.In(ids)).Scan(ctx)
 	return items, err
 }
 
 func (s *store) insertServiceItem(ctx context.Context, item *ServiceItem) error {
-	_, err := s.db.Conn(ctx).NewInsert().Model(item).Exec(ctx)
+	_, err := s.db.NewInsert().Model(item).Exec(ctx)
 	return err
 }
 
 // updateServiceItem 用 item 的內容欄位和 updated_at 更新 item.DesignerID 的 item.ID，並讀回整列；
 // 沒有這個服務時回傳 ErrServiceNotFound。
 func (s *store) updateServiceItem(ctx context.Context, item *ServiceItem) error {
-	err := s.db.Conn(ctx).NewUpdate().Model(item).
+	err := s.db.NewUpdate().Model(item).
 		Column("name", "duration_minutes", "price", "price_is_starting", "updated_at").
 		WherePK().
 		Where("designer_id = ?", item.DesignerID).
@@ -164,7 +168,7 @@ func (s *store) updateServiceItem(ctx context.Context, item *ServiceItem) error 
 
 // deleteServiceItem 刪除設計師的一個服務；沒有這個服務時回傳 ErrServiceNotFound。
 func (s *store) deleteServiceItem(ctx context.Context, designerID, itemID uuid.UUID) error {
-	res, err := s.db.Conn(ctx).NewDelete().Model((*ServiceItem)(nil)).
+	res, err := s.db.NewDelete().Model((*ServiceItem)(nil)).
 		Where("id = ?", itemID).
 		Where("designer_id = ?", designerID).
 		Exec(ctx)
@@ -183,7 +187,7 @@ func (s *store) deleteServiceItem(ctx context.Context, designerID, itemID uuid.U
 
 // reorderServiceItems 用一個 UPDATE 把 designerID 的服務項目依 ids 的順序排成 position 0、1、2…。
 func (s *store) reorderServiceItems(ctx context.Context, designerID uuid.UUID, ids []uuid.UUID, now time.Time) error {
-	_, err := s.db.Conn(ctx).NewRaw(`
+	_, err := s.db.NewRaw(`
 		UPDATE designer_services AS s
 		SET position = v.ord - 1, updated_at = ?
 		FROM unnest(?::uuid[]) WITH ORDINALITY AS v(id, ord)
@@ -196,7 +200,7 @@ func (s *store) reorderServiceItems(ctx context.Context, designerID uuid.UUID, i
 // updateContact 用 d 的聯繫方式欄位和 updated_at 更新 d.UserID 那一列，並讀回整列；
 // 不是設計師時回傳 ErrNotDesigner。
 func (s *store) updateContact(ctx context.Context, d *Designer) error {
-	err := s.db.Conn(ctx).NewUpdate().Model(d).
+	err := s.db.NewUpdate().Model(d).
 		Column("line_id", "instagram", "phone", "booking_url", "updated_at").
 		WherePK().
 		Returning("*").
@@ -209,7 +213,7 @@ func (s *store) updateContact(ctx context.Context, d *Designer) error {
 
 // setHiddenAt 設定或清除 hidden_at；沒有這位設計師時不更新任何一列。
 func (s *store) setHiddenAt(ctx context.Context, userID uuid.UUID, at *time.Time) error {
-	_, err := s.db.Conn(ctx).NewUpdate().Model((*Designer)(nil)).
+	_, err := s.db.NewUpdate().Model((*Designer)(nil)).
 		Set("hidden_at = ?", at).
 		Where("user_id = ?", userID).
 		Exec(ctx)
@@ -217,11 +221,11 @@ func (s *store) setHiddenAt(ctx context.Context, userID uuid.UUID, at *time.Time
 }
 
 func (s *store) deleteDesigner(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.db.Conn(ctx).NewDelete().Model((*Designer)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	_, err := s.db.NewDelete().Model((*Designer)(nil)).Where("user_id = ?", userID).Exec(ctx)
 	return err
 }
 
 func (s *store) deleteApplications(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.db.Conn(ctx).NewDelete().Model((*Application)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	_, err := s.db.NewDelete().Model((*Application)(nil)).Where("user_id = ?", userID).Exec(ctx)
 	return err
 }

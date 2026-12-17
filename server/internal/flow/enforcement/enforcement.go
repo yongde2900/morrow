@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/domain/moderation"
 	"github.com/yongde2900/morrow/server/internal/domain/work"
@@ -30,22 +31,22 @@ func NewService(d *db.DB, workSvc *work.Service, moderationSvc *moderation.Servi
 // 作品不是 published 時回傳 work.ErrWorkStatusConflict，同樣會對齊影片服務。
 func (s *Service) HideWork(ctx context.Context, workID uuid.UUID, reason string) error {
 	reason = strings.TrimSpace(reason)
-	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.work.Hide(ctx, workID, reason); err != nil {
+	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		if err := s.work.Hide(ctx, tx, workID, reason); err != nil {
 			return err
 		}
-		return s.moderation.Record(ctx, moderation.TargetWork, workID, moderation.ActionHide, &reason)
+		return s.moderation.Record(ctx, tx, moderation.TargetWork, workID, moderation.ActionHide, &reason)
 	})
 	return s.sync(ctx, workID, err)
 }
 
 // UnhideWork 恢復被下架的作品，流程和 HideWork 對稱。
 func (s *Service) UnhideWork(ctx context.Context, workID uuid.UUID) error {
-	err := s.db.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.work.Unhide(ctx, workID); err != nil {
+	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		if err := s.work.Unhide(ctx, tx, workID); err != nil {
 			return err
 		}
-		return s.moderation.Record(ctx, moderation.TargetWork, workID, moderation.ActionUnhide, nil)
+		return s.moderation.Record(ctx, tx, moderation.TargetWork, workID, moderation.ActionUnhide, nil)
 	})
 	return s.sync(ctx, workID, err)
 }

@@ -5,23 +5,31 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 )
 
 func TestRecordAndActions(t *testing.T) {
-	s := NewService(dbtest.New(t))
+	d := dbtest.New(t)
+	s := NewService(d)
 	ctx := context.Background()
 	target, other := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	reason := "內容不當"
 
-	if err := s.Record(ctx, TargetWork, target, ActionHide, &reason); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		return s.Record(ctx, tx, TargetWork, target, ActionHide, &reason)
+	}); err != nil {
 		t.Fatalf("Record(hide) error = %v", err)
 	}
-	if err := s.Record(ctx, TargetWork, target, ActionUnhide, nil); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		return s.Record(ctx, tx, TargetWork, target, ActionUnhide, nil)
+	}); err != nil {
 		t.Fatalf("Record(unhide) error = %v", err)
 	}
-	if err := s.Record(ctx, TargetWork, other, ActionHide, &reason); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		return s.Record(ctx, tx, TargetWork, other, ActionHide, &reason)
+	}); err != nil {
 		t.Fatalf("Record(other) error = %v", err)
 	}
 

@@ -5,7 +5,6 @@ package river
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -13,6 +12,7 @@ import (
 	upstream "github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverdatabasesql"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
@@ -50,14 +50,9 @@ func NewInserter(d *db.DB) (*Inserter, error) {
 	return &Inserter{client: client}, nil
 }
 
-// InsertTx 在 ctx 裡的交易（db.RunInTx）排工作，工作隨交易 commit 或 rollback。
-// ctx 裡沒有交易時回傳錯誤，不自己開交易：否則呼叫端以為工作和自己的寫入一起 commit，其實不是。
-func (i *Inserter) InsertTx(ctx context.Context, args upstream.JobArgs, opts *upstream.InsertOpts) error {
-	tx, ok := db.SQLTx(ctx)
-	if !ok {
-		return errors.New("river: InsertTx needs a transaction in ctx")
-	}
-	if _, err := i.client.InsertTx(ctx, tx, args, opts); err != nil {
+// InsertTx 在 tx 裡排工作，工作隨交易 commit 或 rollback。
+func (i *Inserter) InsertTx(ctx context.Context, tx bun.Tx, args upstream.JobArgs, opts *upstream.InsertOpts) error {
+	if _, err := i.client.InsertTx(ctx, tx.Tx, args, opts); err != nil {
 		return fmt.Errorf("river: insert %s: %w", args.Kind(), err)
 	}
 	return nil

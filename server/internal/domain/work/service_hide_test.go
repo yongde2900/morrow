@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 )
@@ -33,12 +34,20 @@ func hiddenReason(t *testing.T, d *db.DB, id uuid.UUID) *string {
 	return reason
 }
 
+// hide 和 unhide 在自己開的交易裡呼叫 Hide、Unhide。
+func hide(s *Service, d *db.DB, id uuid.UUID, reason string) error {
+	return d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.Hide(ctx, tx, id, reason) })
+}
+
+func unhide(s *Service, d *db.DB, id uuid.UUID) error {
+	return d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.Unhide(ctx, tx, id) })
+}
+
 func TestHideAndUnhide(t *testing.T) {
 	s, d, _ := newTestService(t)
-	ctx := context.Background()
 	id := insertWithStatus(t, d, newDesigner(t, d), "published")
 
-	if err := s.Hide(ctx, id, "  內容不當  "); err != nil {
+	if err := hide(s, d, id, "  內容不當  "); err != nil {
 		t.Fatalf("Hide() error = %v", err)
 	}
 	if got := loadWork(t, d, id).Status; got != "hidden" {
@@ -48,7 +57,7 @@ func TestHideAndUnhide(t *testing.T) {
 		t.Fatalf("hidden_reason = %v, want 內容不當", r)
 	}
 
-	if err := s.Unhide(ctx, id); err != nil {
+	if err := unhide(s, d, id); err != nil {
 		t.Fatalf("Unhide() error = %v", err)
 	}
 	if got := loadWork(t, d, id).Status; got != "published" {
@@ -70,7 +79,7 @@ func TestHideValidatesReason(t *testing.T) {
 		"long trims": " " + strings.Repeat("a", 201),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := s.Hide(context.Background(), id, reason); !errors.Is(err, ErrInvalidHiddenReason) {
+			if err := hide(s, d, id, reason); !errors.Is(err, ErrInvalidHiddenReason) {
 				t.Fatalf("Hide() error = %v, want ErrInvalidHiddenReason", err)
 			}
 		})
@@ -81,7 +90,7 @@ func TestHideValidatesReason(t *testing.T) {
 
 	for _, reason := range []string{"字", strings.Repeat("字", 200)} {
 		other := insertWithStatus(t, d, newDesigner(t, d), "published")
-		if err := s.Hide(context.Background(), other, reason); err != nil {
+		if err := hide(s, d, other, reason); err != nil {
 			t.Fatalf("Hide(%d runes) error = %v", len([]rune(reason)), err)
 		}
 	}
@@ -94,22 +103,22 @@ func TestHideAndUnhideStatusErrors(t *testing.T) {
 
 	for _, status := range []string{"processing", "failed", "hidden"} {
 		id := insertWithStatus(t, d, designerID, status)
-		if err := s.Hide(ctx, id, "原因"); !errors.Is(err, ErrWorkStatusConflict) {
+		if err := hide(s, d, id, "原因"); !errors.Is(err, ErrWorkStatusConflict) {
 			t.Errorf("Hide(%s) error = %v, want ErrWorkStatusConflict", status, err)
 		}
 	}
 	for _, status := range []string{"processing", "failed", "published"} {
 		id := insertWithStatus(t, d, designerID, status)
-		if err := s.Unhide(ctx, id); !errors.Is(err, ErrWorkStatusConflict) {
+		if err := unhide(s, d, id); !errors.Is(err, ErrWorkStatusConflict) {
 			t.Errorf("Unhide(%s) error = %v, want ErrWorkStatusConflict", status, err)
 		}
 	}
 
 	missing := uuid.Must(uuid.NewV7())
-	if err := s.Hide(ctx, missing, "原因"); !errors.Is(err, ErrWorkNotFound) {
+	if err := hide(s, d, missing, "原因"); !errors.Is(err, ErrWorkNotFound) {
 		t.Errorf("Hide(missing) error = %v, want ErrWorkNotFound", err)
 	}
-	if err := s.Unhide(ctx, missing); !errors.Is(err, ErrWorkNotFound) {
+	if err := unhide(s, d, missing); !errors.Is(err, ErrWorkNotFound) {
 		t.Errorf("Unhide(missing) error = %v, want ErrWorkNotFound", err)
 	}
 	if err := s.SyncVisibility(ctx, missing); !errors.Is(err, ErrWorkNotFound) {
