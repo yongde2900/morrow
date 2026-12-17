@@ -10,7 +10,9 @@ type FakePlayer = {
   play: jest.Mock;
   pause: jest.Mock;
   replaceAsync: jest.Mock;
+  playing: boolean;
   resolvers: (() => void)[];
+  rejecters: ((e: Error) => void)[];
 };
 
 const mockCreated: FakePlayer[] = [];
@@ -24,13 +26,20 @@ jest.mock('expo-video', () => {
         const player: FakePlayer = {
           loop: false,
           currentTime: 5,
-          play: jest.fn(),
-          pause: jest.fn(),
+          playing: false,
+          play: jest.fn(() => {
+            player.playing = true;
+          }),
+          pause: jest.fn(() => {
+            player.playing = false;
+          }),
           resolvers: [],
+          rejecters: [],
           replaceAsync: jest.fn(
             () =>
-              new Promise<void>((resolve) => {
+              new Promise<void>((resolve, reject) => {
                 player.resolvers.push(resolve);
+                player.rejecters.push(reject);
               }),
           ),
         };
@@ -53,6 +62,14 @@ async function finish(player: FakePlayer, which: number) {
     player.resolvers[which]();
   });
 }
+
+async function fail(player: FakePlayer, which: number) {
+  await act(async () => {
+    player.rejecters[which](new Error('load failed'));
+  });
+}
+
+const playingCount = () => mockCreated.filter((p) => p.playing).length;
 
 beforeEach(() => {
   mockCreated.length = 0;
@@ -89,11 +106,17 @@ describe('usePlayerPool', () => {
     const { result, rerender } = await renderHook((p: { c: number }) => usePlayerPool(works, p.c, true), {
       initialProps: { c: 0 },
     });
-    for (const c of [1, 2, 3, 4]) await rerender({ c });
+    for (const c of [1, 2, 3, 4]) {
+      await rerender({ c });
+      expect(playingCount()).toBeLessThanOrEqual(1);
+    }
     // slot 0 held w0 -> w3 (pending: w0 older, w3 newer); slot 1: w1 -> w4; slot 2: w2 -> w5
     // Resolve the newest first, then the older ones last.
     for (const p of mockCreated) {
-      for (let i = p.resolvers.length - 1; i >= 0; i--) await finish(p, i);
+      for (let i = p.resolvers.length - 1; i >= 0; i--) {
+        await finish(p, i);
+        expect(playingCount()).toBeLessThanOrEqual(1);
+      }
     }
     expect(result.current.playerFor(3)).toBe(mockCreated[0]);
     expect(result.current.playerFor(4)).toBe(mockCreated[1]);
@@ -101,6 +124,8 @@ describe('usePlayerPool', () => {
     expect(result.current.playerFor(0)).toBeNull();
     expect(result.current.playerFor(1)).toBeNull();
     expect(result.current.playerFor(2)).toBeNull();
+    expect(playingCount()).toBe(1);
+    expect(mockCreated[1].playing).toBe(true);
   });
 
   it('an older result resolving last does not mark the slot ready', async () => {
@@ -136,6 +161,8 @@ describe('usePlayerPool', () => {
     await rerender({ playing: false });
     expect(mockCreated[0].pause).toHaveBeenCalled();
     expect(mockCreated[1].pause).toHaveBeenCalled();
+    expect(mockCreated[2].pause).toHaveBeenCalled();
+    expect(playingCount()).toBe(0);
   });
 
   it('pauses and rewinds the previous player when moving 4 -> 5', async () => {
@@ -150,5 +177,34 @@ describe('usePlayerPool', () => {
     await rerender({ c: 5 });
     expect(mockCreated[1].pause).toHaveBeenCalled();
     expect(mockCreated[1].currentTime).toBe(0);
+    // w5 lives in slot 2 and is already loaded, so it plays right away.
+    expect(mockCreated[2].playing).toBe(true);
+    expect(mockCreated[1].playing).toBe(false);
+    expect(playingCount()).toBe(1);
+  });
+
+  it('stops handing out a player as soon as its slot starts loading another work', async () => {
+    const { result, rerender } = await renderHook((p: { c: number }) => usePlayerPool(works, p.c, true), {
+      initialProps: { c: 4 },
+    });
+    for (const p of mockCreated) await finish(p, 0);
+    expect(result.current.playerFor(3)).toBe(mockCreated[0]);
+
+    await rerender({ c: 5 }); // slot 0 now loads w6; w6's replaceAsync is still pending
+    expect(result.current.playerFor(3)).toBeNull();
+    expect(result.current.playerFor(6)).toBeNull();
+    expect(result.current.playerFor(4)).toBe(mockCreated[1]);
+
+    await finish(mockCreated[0], 1);
+    expect(result.current.playerFor(6)).toBe(mockCreated[0]);
+  });
+
+  it('keeps a slot not ready when replaceAsync rejects', async () => {
+    const { result } = await renderHook(() => usePlayerPool(works, 0, true));
+    await fail(mockCreated[0], 0);
+    await finish(mockCreated[1], 0);
+    expect(result.current.playerFor(0)).toBeNull();
+    expect(mockCreated[0].play).not.toHaveBeenCalled();
+    expect(result.current.playerFor(1)).toBe(mockCreated[1]);
   });
 });

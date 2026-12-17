@@ -1,12 +1,17 @@
 import { useVideoPlayer, type VideoPlayer } from 'expo-video';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Work } from '@/api/gen/models';
 
 import { assignSlots, POOL_SIZE, slotOf } from '../slots';
 
-type SlotState = { workId: string | null; seq: number; ready: boolean };
+// 渲染用的狀態：每個槽位換上哪支、是否已經載好。playerFor 只看這份，
+// 所以槽位開始換影片（ready=false）時一定會重新渲染，不會回傳正在載別支的播放器。
+type SlotView = { workId: string | null; ready: boolean };
 
+const EMPTY: SlotView[] = Array.from({ length: POOL_SIZE }, () => ({ workId: null, ready: false }));
+
+// 設定和倒回放在 hook 外：React Compiler 的 lint 不允許在 hook 裡修改 useVideoPlayer 回傳的物件。
 const setupPlayer = (p: VideoPlayer) => {
   p.loop = true;
 };
@@ -25,48 +30,55 @@ export function usePlayerPool(
   const p0 = useVideoPlayer(null, setupPlayer);
   const p1 = useVideoPlayer(null, setupPlayer);
   const p2 = useVideoPlayer(null, setupPlayer);
-  const players = [p0, p1, p2];
+  const players = useMemo(() => [p0, p1, p2], [p0, p1, p2]);
 
-  const slots = useRef<SlotState[]>(
-    Array.from({ length: POOL_SIZE }, () => ({ workId: null, seq: 0, ready: false })),
+  const [view, setView] = useState<SlotView[]>(EMPTY);
+  // 序號和每個槽位目前要的作品只在 effect 裡讀寫，不參與渲染。
+  const assigned = useRef<{ workId: string | null; seq: number }[]>(
+    Array.from({ length: POOL_SIZE }, () => ({ workId: null, seq: 0 })),
   );
   const previousCurrent = useRef(current);
-  const [readyVersion, setReadyVersion] = useState(0);
 
   useEffect(() => {
     const wanted = assignSlots(current, works.length);
+    const changes: { slot: number; workId: string | null }[] = [];
     wanted.forEach((index, slot) => {
       const work = index === null ? undefined : works[index];
-      const state = slots.current[slot];
       const workId = work?.id ?? null;
+      const state = assigned.current[slot];
       if (state.workId === workId) return;
 
       // 用序號：replaceAsync 是非同步的，連續滑時舊的可能比新的晚完成。
       // 完成時序號已經不是最新的，就不採用，不然槽位會被標成「已就緒」卻放著別支影片。
       state.seq += 1;
       state.workId = workId;
-      state.ready = false;
       const seq = state.seq;
+      changes.push({ slot, workId });
       const player = players[slot];
       player.pause();
       player
         .replaceAsync(work?.playbackUrl ?? null)
         .then(() => {
-          if (state.seq !== seq) return;
-          state.ready = true;
-          setReadyVersion((v) => v + 1);
+          if (assigned.current[slot].seq !== seq) return;
+          setView((prev) => prev.map((v, i) => (i === slot ? { workId, ready: true } : v)));
         })
         .catch(() => {
           // 載入失敗：維持未就緒，那一格只顯示封面。
         });
     });
-    // players 是穩定的（useVideoPlayer 只建立一次）。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [works, current]);
+    if (changes.length > 0) {
+      setView((prev) =>
+        prev.map((v, i) => {
+          const change = changes.find((c) => c.slot === i);
+          return change ? { workId: change.workId, ready: false } : v;
+        }),
+      );
+    }
+  }, [works, current, players]);
 
   useEffect(() => {
     const currentSlot = slotOf(current);
-    const state = slots.current[currentSlot];
+    const state = view[currentSlot];
     const shouldPlay = playing && state.ready && state.workId === (works[current]?.id ?? null);
 
     players.forEach((player, slot) => {
@@ -77,19 +89,16 @@ export function usePlayerPool(
     const previous = previousCurrent.current;
     previousCurrent.current = current;
     if (previous !== current) rewind(players[slotOf(previous)]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, playing, readyVersion, works]);
+  }, [current, playing, view, works, players]);
 
   const playerFor = useCallback(
     (index: number): VideoPlayer | null => {
-      const slot = slotOf(index);
-      const state = slots.current[slot];
+      const state = view[slotOf(index)];
       const work = works[index];
       if (!work || !state.ready || state.workId !== work.id) return null;
-      return players[slot];
+      return players[slotOf(index)];
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [works, readyVersion],
+    [view, works, players],
   );
 
   return { playerFor };
