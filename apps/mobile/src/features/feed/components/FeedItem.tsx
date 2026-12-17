@@ -1,0 +1,58 @@
+import { useEvent } from 'expo';
+import { Image } from 'expo-image';
+import { VideoView, type VideoPlayer } from 'expo-video';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import type { Work } from '@/api/gen/models';
+import { colors, fonts } from '@/ui/theme';
+
+type Props = {
+  work: Work;
+  height: number;
+  player: VideoPlayer | null;
+  isCurrent: boolean;
+  onTogglePlay: () => void;
+  overlay: ReactNode;
+};
+
+const fadeMs = 200;
+
+// FeedItem 是影片流的一格：封面墊底，播放器有畫面後淡入，資訊疊在最上層。
+export function FeedItem({ work, height, player, isCurrent, onTogglePlay, overlay }: Props) {
+  return (
+    <View style={[styles.cell, { height }]}>
+      <Image source={work.coverUrl} style={StyleSheet.absoluteFill} contentFit="cover" testID="feed-cover" />
+      {player ? <Video key={work.id} player={player} isCurrent={isCurrent} /> : null}
+      <Pressable accessibilityLabel="播放或暫停" style={StyleSheet.absoluteFill} onPress={onTogglePlay} />
+      {overlay}
+    </View>
+  );
+}
+
+// key={work.id}：換作品時重新掛載，opacity 回到 0（看到封面）。
+function Video({ player, isCurrent }: { player: VideoPlayer; isCurrent: boolean }) {
+  const [opacity] = useState(() => new Animated.Value(0));
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+
+  // 同一支作品換了播放器時也回到封面。
+  useEffect(() => {
+    opacity.setValue(0);
+  }, [opacity, player]);
+
+  const fadeIn = () => Animated.timing(opacity, { toValue: 1, duration: fadeMs, useNativeDriver: false }).start();
+
+  return (
+    <>
+      <Animated.View testID="video" style={[StyleSheet.absoluteFill, { opacity }]}>
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} onFirstFrameRender={fadeIn} />
+      </Animated.View>
+      {isCurrent && status === 'error' ? <Text style={styles.error}>影片暫時無法播放</Text> : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  cell: { overflow: 'hidden', backgroundColor: colors.ink },
+  error: { position: 'absolute', alignSelf: 'center', top: '45%', fontFamily: fonts.medium, fontSize: 16, color: colors.onAccent },
+});

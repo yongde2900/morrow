@@ -1,0 +1,226 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState, Pressable, Text } from 'react-native';
+
+import type { Work } from '@/api/gen/models';
+
+import { FeedPager } from './FeedPager';
+
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
+const mockUseFeed = jest.fn();
+jest.mock('../hooks/useFeed', () => ({ useFeed: () => mockUseFeed() }));
+const mockUsePlayerPool = jest.fn();
+jest.mock('../hooks/usePlayerPool', () => ({ usePlayerPool: (...args: unknown[]) => mockUsePlayerPool(...args) }));
+jest.mock('./FeedItem', () => {
+  const { Pressable, Text, View } = require('react-native');
+  return {
+    FeedItem: ({ work, onTogglePlay, overlay }: { work: { id: string }; onTogglePlay: () => void; overlay: unknown }) => (
+      <View>
+        <Pressable accessibilityLabel={`toggle-${work.id}`} onPress={onTogglePlay}>
+          <Text>{work.id}</Text>
+        </Pressable>
+        {overlay as never}
+      </View>
+    ),
+  };
+});
+
+const work = (id: string): Work => ({
+  id,
+  status: 'published',
+  description: '',
+  tags: [],
+  createdAt: '2026-12-01T00:00:00Z',
+  designer: { userId: 'u1', displayName: '小安' },
+});
+const works = (n: number) => Array.from({ length: n }, (_, i) => work(`w${i}`));
+
+const feed = (overrides: object = {}) => ({
+  works: works(30),
+  fetchNextPage: jest.fn(),
+  hasNextPage: true,
+  isFetchingNextPage: false,
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+  ...overrides,
+});
+
+const renderOverlay = jest.fn((w: Work, state: { expanded: boolean; onToggleExpanded: () => void }) => (
+  <Pressable accessibilityLabel={`expand-${w.id}`} onPress={state.onToggleExpanded}>
+    <Text>{`${w.id}:${state.expanded}`}</Text>
+  </Pressable>
+));
+
+const renderPager = async (active = true) => {
+  const view = await render(<FeedPager active={active} bottomInset={49} renderOverlay={renderOverlay} />);
+  await fireEvent(screen.getByTestId('feed-pager'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+  return view;
+};
+
+const settle = (y: number) =>
+  fireEvent(screen.getByTestId('feed-list'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y } } });
+
+const lastPool = () => mockUsePlayerPool.mock.calls[mockUsePlayerPool.mock.calls.length - 1] as [Work[], number, boolean];
+
+let appStateListener: (state: string) => void;
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockUseFeed.mockReturnValue(feed());
+  mockUsePlayerPool.mockReturnValue({ playerFor: () => null });
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    appStateListener = listener as (state: string) => void;
+    return { remove: jest.fn() };
+  });
+  Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
+});
+
+describe('FeedPager', () => {
+  it('pages one video at a time using the measured height', async () => {
+    await renderPager();
+
+    const list = screen.getByTestId('feed-list');
+    expect(list.props.snapToInterval).toBe(800);
+    expect(list.props.disableIntervalMomentum).toBe(true);
+  });
+
+  it('renders nothing until it is measured', async () => {
+    await render(<FeedPager active bottomInset={49} renderOverlay={renderOverlay} />);
+
+    expect(screen.queryByTestId('feed-list')).toBeNull();
+  });
+
+  it('changes current only when the momentum ends, not while dragging', async () => {
+    await renderPager();
+    expect(lastPool()[1]).toBe(0);
+
+    await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 900 } } });
+    expect(lastPool()[1]).toBe(0);
+
+    await settle(1600);
+    expect(lastPool()[1]).toBe(2);
+  });
+
+  it('pauses when the tab is not active and when the app goes to the background', async () => {
+    const { rerender } = await renderPager();
+    expect(lastPool()[2]).toBe(true);
+
+    await rerender(<FeedPager active={false} bottomInset={49} renderOverlay={renderOverlay} />);
+    expect(lastPool()[2]).toBe(false);
+
+    await rerender(<FeedPager active bottomInset={49} renderOverlay={renderOverlay} />);
+    expect(lastPool()[2]).toBe(true);
+
+    await act(async () => appStateListener('background'));
+    expect(lastPool()[2]).toBe(false);
+
+    await act(async () => appStateListener('active'));
+    expect(lastPool()[2]).toBe(true);
+  });
+
+  it('starts paused when the app is already in the background', async () => {
+    Object.defineProperty(AppState, 'currentState', { value: 'background', configurable: true });
+    await renderPager();
+
+    expect(lastPool()[2]).toBe(false);
+  });
+
+  it('pauses on a tap and plays again once current changes', async () => {
+    await renderPager();
+
+    await fireEvent.press(screen.getByLabelText('toggle-w0'));
+    expect(lastPool()[2]).toBe(false);
+
+    await fireEvent.press(screen.getByLabelText('toggle-w0'));
+    expect(lastPool()[2]).toBe(true);
+
+    await fireEvent.press(screen.getByLabelText('toggle-w0'));
+    await settle(800);
+    expect(lastPool()[2]).toBe(true);
+  });
+
+  it('fetches the next page when settling on the fifth video from the end', async () => {
+    const value = feed();
+    mockUseFeed.mockReturnValue(value);
+    await renderPager();
+
+    await settle(24 * 800);
+    expect(value.fetchNextPage).not.toHaveBeenCalled();
+
+    await settle(25 * 800);
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries again when settling on the last cell after a failed fetch', async () => {
+    const value = feed();
+    mockUseFeed.mockReturnValue(value);
+    await renderPager();
+
+    await settle(25 * 800);
+    await settle(30 * 800);
+
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not fetch while a page is loading or when there is none', async () => {
+    const value = feed({ isFetchingNextPage: true });
+    mockUseFeed.mockReturnValue(value);
+    await renderPager();
+    await settle(26 * 800);
+    expect(value.fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('ends with a message when there is no next page', async () => {
+    mockUseFeed.mockReturnValue(feed({ works: works(1), hasNextPage: false }));
+    await renderPager();
+
+    expect(screen.getByText('沒有更多影片了')).toBeTruthy();
+  });
+
+  it('ends with a spinner while more may come', async () => {
+    mockUseFeed.mockReturnValue(feed({ works: works(1), hasNextPage: true }));
+    await renderPager();
+
+    expect(screen.getByTestId('feed-end-loading')).toBeTruthy();
+    expect(screen.queryByText('沒有更多影片了')).toBeNull();
+  });
+
+  it('shows the empty state', async () => {
+    mockUseFeed.mockReturnValue(feed({ works: [], hasNextPage: false }));
+    await renderPager();
+
+    expect(screen.getByText('還沒有影片，晚點再來看看')).toBeTruthy();
+  });
+
+  it('shows a spinner while loading the first page', async () => {
+    mockUseFeed.mockReturnValue(feed({ works: [], isLoading: true }));
+    await renderPager();
+
+    expect(screen.getByTestId('feed-end-loading')).toBeTruthy();
+    expect(screen.queryByText('還沒有影片，晚點再來看看')).toBeNull();
+  });
+
+  it('shows the error and retries', async () => {
+    const value = feed({ works: [], isError: true });
+    mockUseFeed.mockReturnValue(value);
+    await renderPager();
+
+    expect(screen.getByText('影片載入失敗')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '重試' }));
+
+    expect(value.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the overlay whether the current video is expanded, and collapses on a new current', async () => {
+    await renderPager();
+    expect(screen.getByText('w0:false')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('expand-w0'));
+    expect(screen.getByText('w0:true')).toBeTruthy();
+    expect(screen.getByText('w1:false')).toBeTruthy();
+
+    await settle(800);
+    expect(screen.getByText('w0:false')).toBeTruthy();
+    expect(screen.getByText('w1:false')).toBeTruthy();
+  });
+});

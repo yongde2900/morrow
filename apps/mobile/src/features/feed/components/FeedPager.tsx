@@ -1,0 +1,115 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { AppState, FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+
+import type { Work } from '@/api/gen/models';
+import { PrimaryButton } from '@/ui/PrimaryButton';
+import { ScreenMessage } from '@/ui/ScreenMessage';
+import { colors } from '@/ui/theme';
+
+import { useFeed } from '../hooks/useFeed';
+import { usePlayerPool } from '../hooks/usePlayerPool';
+import { FeedEnd } from './FeedEnd';
+import { FeedItem } from './FeedItem';
+
+type Props = {
+  active: boolean; // 首頁分頁在前景
+  bottomInset: number; // 分頁列高度，傳給 renderOverlay
+  renderOverlay: (work: Work, state: { expanded: boolean; onToggleExpanded: () => void; bottomInset: number }) => ReactNode;
+};
+
+const END = 'end';
+const prefetchAhead = 5; // 停在倒數第 5 支就載下一頁
+
+// FeedPager 是一次一支的上下滑影片流。current 只在滑動停下來時更新，拖曳途中不換。
+export function FeedPager({ active, bottomInset, renderOverlay }: Props) {
+  const { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch } = useFeed();
+  const [height, setHeight] = useState(0);
+  const [current, setCurrent] = useState(0);
+  // 使用者暫停和展開都只屬於目前這支：current 改變時一起重設。
+  const [userPaused, setUserPaused] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setAppActive(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+
+  const playing = active && appActive && !userPaused;
+  const { playerFor } = usePlayerPool(works, current, playing);
+
+  const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = Math.round(event.nativeEvent.contentOffset.y / height);
+    if (next !== current) {
+      setCurrent(next);
+      setUserPaused(false);
+      setExpanded(false);
+    }
+    // 在滑動停下來時判斷，不放在 effect：載入失敗後 effect 會一直重試。
+    if (next >= works.length - prefetchAhead && hasNextPage && !isFetchingNextPage) fetchNextPage();
+  };
+
+  let content: ReactNode = null;
+  if (height > 0 && isError) {
+    content = (
+      <View style={styles.error}>
+        <ScreenMessage header={null} message="影片載入失敗" />
+        <View style={[styles.retry, { paddingBottom: bottomInset + 16 }]}>
+          <PrimaryButton label="重試" disabled={false} onPress={refetch} />
+        </View>
+      </View>
+    );
+  } else if (height > 0 && works.length === 0) {
+    content = <FeedEnd height={height} variant={isLoading || hasNextPage ? 'loading' : 'empty'} />;
+  } else if (height > 0) {
+    content = (
+      <FlatList
+        testID="feed-list"
+        data={[...works, END] as (Work | typeof END)[]}
+        keyExtractor={(item) => (item === END ? END : item.id)}
+        getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+        renderItem={({ item, index }) =>
+          item === END ? (
+            <FeedEnd height={height} variant={hasNextPage ? 'loading' : 'end'} />
+          ) : (
+            <FeedItem
+              work={item}
+              height={height}
+              player={playerFor(index)}
+              isCurrent={index === current}
+              onTogglePlay={() => setUserPaused((value) => !value)}
+              overlay={renderOverlay(item, {
+                expanded: index === current && expanded,
+                onToggleExpanded: () => setExpanded((value) => !value),
+                bottomInset,
+              })}
+            />
+          )
+        }
+        pagingEnabled={false}
+        snapToInterval={height}
+        snapToAlignment="start"
+        disableIntervalMomentum
+        decelerationRate="fast"
+        showsVerticalScrollIndicator={false}
+        windowSize={3}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        removeClippedSubviews
+        onMomentumScrollEnd={settle}
+      />
+    );
+  }
+
+  return (
+    <View testID="feed-pager" style={styles.pager} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+      {content}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pager: { flex: 1, backgroundColor: colors.ink },
+  error: { flex: 1, backgroundColor: colors.ground },
+  retry: { paddingHorizontal: 24, paddingTop: 16 },
+});
