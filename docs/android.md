@@ -12,6 +12,10 @@ iOS 先上架，Android 之後推出（`docs/tech-stack.md`）。開發時遇到
 - **選影片**（`expo-image-picker`）：Android 要用系統的 Photo Picker，並確認不需要 `READ_MEDIA_VIDEO` 權限（Google Play 對這個權限有限制）；`app.json` 的 plugin 已經關掉相機和麥克風權限，確認打包後的 `AndroidManifest.xml` 沒有多的權限。
 - **影片格式**（作品上傳）：iOS 匯出 H.264 1080p，Android 相簿的影片可能是 HEVC 或 VP9、方向用旋轉旗標標示；還沒確認 server 的直式判斷、封面截圖、上傳表單的預覽和播放在 Android 上都正確。
 
+## 上架
+
+- **網頁版刪除帳號**：Google Play 要求除了 App 內，也要能在網頁上申請刪除帳號（`docs/tech-stack.md` §9）。等管理後台（`apps/web`，開發順序 #29）有網頁之後做，Android 上架前完成。
+
 ## 設定
 
 - `app.json` 的 `android.package`：和 iOS 的 `bundleIdentifier` 一樣，等上架準備時再加。

@@ -132,7 +132,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
 ## 設計師申請審核
 
-管理後台（開發順序 2.6）完成前的暫時做法，用指令審核。指令連的是 `DATABASE_URL`。
+管理後台（開發順序 #29）完成前的暫時做法，用指令審核。指令連的是 `DATABASE_URL`。
 
 1. `make designer-applications`：列出審核中的申請，每行開頭是申請的 id。
 2. `make designer-approve id=<id>`：核准，申請人成為設計師。
@@ -140,7 +140,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 
 ## 作品下架
 
-管理後台（開發順序 2.6）完成前的暫時做法，用指令下架。指令連的是 `DATABASE_URL`，並依 `VIDEO_HOST` 組裝影片服務（`cloudflare` 需要 Cloudflare 的設定；`local` 不需要 webhook secret），下架後讓影片停止公開播放。
+管理後台（開發順序 #29）完成前的暫時做法，用指令下架。指令連的是 `DATABASE_URL`，並依 `VIDEO_HOST` 組裝影片服務（`cloudflare` 需要 Cloudflare 的設定；`local` 不需要 webhook secret），下架後讓影片停止公開播放。
 
 1. `make work-hide id=<id> reason="<原因>"`：下架已發布的作品，原因需要 1 到 200 個字。原因裡不要用 `"`、`` ` ``、`$`，make 會把原因交給 shell 展開。
 2. `make work-unhide id=<id>`：恢復被下架的作品。
