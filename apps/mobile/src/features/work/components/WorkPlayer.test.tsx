@@ -58,8 +58,9 @@ beforeEach(() => {
 });
 
 describe('WorkPlayer', () => {
-  it('shows the header, the description, the tags and the service with its price', async () => {
+  it('shows the header, the description, the tags and the service with its price once expanded', async () => {
     await renderPlayer();
+    await fireEvent.press(screen.getByLabelText('展開作品資訊'));
 
     for (const text of ['返回', '韓系染髮', '#韓系 #霧面棕', '染髮', 'NT$ 3,200 起']) {
       expect(screen.getByText(text)).toBeTruthy();
@@ -73,10 +74,19 @@ describe('WorkPlayer', () => {
     expect(screen.queryByText('韓系染髮')).toBeNull();
   });
 
+  it('opens the designer from the contact button', async () => {
+    const { onOpenDesigner } = await renderPlayer();
+    await fireEvent.press(screen.getByLabelText('展開作品資訊'));
+
+    await fireEvent.press(screen.getByRole('button', { name: '聯繫設計師' }));
+
+    expect(onOpenDesigner).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the designer from the name', async () => {
     const { onOpenDesigner } = await renderPlayer();
 
-    fireEvent.press(screen.getByRole('button', { name: '小安' }));
+    await fireEvent.press(screen.getByRole('button', { name: '小安' }));
 
     expect(onOpenDesigner).toHaveBeenCalledTimes(1);
   });
@@ -96,11 +106,11 @@ describe('WorkPlayer', () => {
     mockPlayer.play.mockClear(); // 排除自動播放那一次
     const video = screen.getByLabelText('播放或暫停');
 
-    fireEvent.press(video);
+    await fireEvent.press(video);
     expect(mockPlayer.pause).toHaveBeenCalledTimes(1);
 
     mockPlayer.playing = false;
-    fireEvent.press(video);
+    await fireEvent.press(video);
     expect(mockPlayer.play).toHaveBeenCalledTimes(1);
   });
 });
