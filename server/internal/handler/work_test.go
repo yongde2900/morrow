@@ -65,6 +65,7 @@ func TestWorkEndpointsRequireLogin(t *testing.T) {
 		{http.MethodDelete, "/v1/me/works/" + id, ""},
 		{http.MethodGet, "/v1/designers/" + id + "/works", ""},
 		{http.MethodGet, "/v1/works/" + id, ""},
+		{http.MethodGet, "/v1/feed", ""},
 	} {
 		wantProblem(t, call(t, srv, c.method, c.path, "", c.body), http.StatusUnauthorized, "UNAUTHENTICATED")
 	}
@@ -193,6 +194,44 @@ func TestPublishedWorkIsVisible(t *testing.T) {
 
 	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/works/not-a-uuid", authorization, ""), http.StatusNotFound, "WORK_NOT_FOUND")
 	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/designers/not-a-uuid/works", authorization, ""), http.StatusNotFound, "DESIGNER_NOT_FOUND")
+}
+
+func TestFeedListsPublishedWorksNewestFirst(t *testing.T) {
+	env := newEnv(t)
+	amy, _ := registerDesigner(t, env.srv, env.designers)
+	bob, _ := registerUserWith(t, env.srv, "bob@example.com")
+	_, applicationID := submitApplication(t, env.srv, bob)
+	if _, err := env.designers.Approve(context.Background(), applicationID); err != nil {
+		t.Fatal(err)
+	}
+	first := createWork(t, env.srv, amy, validWork)
+	second := createWork(t, env.srv, bob, validWork)
+	createWork(t, env.srv, amy, validWork) // 還在 processing
+	publishWork(t, env, first)
+	publishWork(t, env, second)
+
+	got := call(t, env.srv, http.MethodGet, "/v1/feed", amy, "")
+
+	items, _ := got.body["items"].([]any)
+	if got.status != http.StatusOK || len(items) != 2 {
+		t.Fatalf("feed: %d %v", got.status, got.body)
+	}
+	if items[0].(map[string]any)["id"] != workID(second) || items[1].(map[string]any)["id"] != workID(first) {
+		t.Errorf("order = %v, want newest first", items)
+	}
+	for _, it := range items {
+		w := it.(map[string]any)
+		for _, field := range []string{"coverUrl", "playbackUrl", "publishedAt"} {
+			if s, _ := w[field].(string); s == "" {
+				t.Errorf("%s = %v", field, w[field])
+			}
+		}
+		if d, _ := w["designer"].(map[string]any); d["displayName"] == nil {
+			t.Errorf("designer = %v", w["designer"])
+		}
+	}
+
+	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/feed?cursor=bad", amy, ""), http.StatusUnprocessableEntity, "INVALID_CURSOR")
 }
 
 func TestListMyWorksShowsEveryStatus(t *testing.T) {

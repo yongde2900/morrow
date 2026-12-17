@@ -18,6 +18,8 @@ tags:
     description: 設計師身分和設計師申請
   - name: work
     description: 設計師的作品：上傳、發布、瀏覽、風格標籤
+  - name: feed
+    description: 首頁的影片流
 
 paths:
   /v1/app/config:
@@ -357,6 +359,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StyleTagList"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/feed:
+    get:
+      operationId: getFeed
+      tags: [feed]
+      summary: 影片流
+      description: 所有設計師已發布的作品，依發布時間由新到舊。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkPage"
         default:
           $ref: "#/components/responses/Problem"
 

@@ -77,6 +77,14 @@ func (h *Handler) ListMyWorks(ctx context.Context, req gen.ListMyWorksRequestObj
 	return gen.ListMyWorks200JSONResponse(h.toWorkPage(page)), nil
 }
 
+func (h *Handler) GetFeed(ctx context.Context, req gen.GetFeedRequestObject) (gen.GetFeedResponseObject, error) {
+	page, err := h.work.Feed(ctx, stringValue(req.Params.Cursor))
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetFeed200JSONResponse(h.toWorkPage(page)), nil
+}
+
 func (h *Handler) ListDesignerWorks(ctx context.Context, req gen.ListDesignerWorksRequestObject) (gen.ListDesignerWorksResponseObject, error) {
 	userID, err := uuid.Parse(req.UserId)
 	if err != nil {
