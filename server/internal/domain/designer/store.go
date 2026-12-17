@@ -116,6 +116,16 @@ func (s *store) findDesigner(ctx context.Context, userID uuid.UUID) (*Designer, 
 	return d, nil
 }
 
+// findDesignersByUserID 回傳 ids 對應的設計師，不看 hidden_at；ids 是空的時不查詢。
+func (s *store) findDesignersByUserID(ctx context.Context, ids []uuid.UUID) ([]Designer, error) {
+	designers := []Designer{}
+	if len(ids) == 0 {
+		return designers, nil
+	}
+	err := s.db.NewSelect().Model(&designers).Where("user_id IN (?)", bun.In(ids)).Scan(ctx)
+	return designers, err
+}
+
 // findVisibleDesigner 取沒有被隱藏的設計師；沒有時回傳 ErrDesignerNotFound。
 func (s *store) findVisibleDesigner(ctx context.Context, userID uuid.UUID) (*Designer, error) {
 	d := new(Designer)

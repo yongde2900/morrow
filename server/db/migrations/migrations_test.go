@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -258,4 +259,18 @@ func status(t *testing.T, db *bun.DB) migrate.MigrationSlice {
 		t.Fatal(err)
 	}
 	return ms
+}
+
+func TestWorksFeedIndex(t *testing.T) {
+	d := dbtest.New(t)
+
+	var def string
+	err := d.Bun().QueryRowContext(context.Background(),
+		`SELECT indexdef FROM pg_indexes WHERE tablename = 'works' AND indexname = 'works_feed'`).Scan(&def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(def, "(published_at DESC, id DESC)") || !strings.Contains(def, "WHERE") {
+		t.Errorf("indexdef = %s", def)
+	}
 }
