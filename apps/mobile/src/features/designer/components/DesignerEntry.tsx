@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { DesignerApplication } from '@/api/gen/models';
 import { colors, fonts } from '@/ui/theme';
@@ -9,16 +9,22 @@ type Props = {
   onApply: () => void;
   onOpenStatus: () => void;
   onOpenProfile: () => void;
+  onUpload: () => void;
 };
 
 // DesignerEntry 是首頁的設計師入口，依申請狀態顯示不同文字。
-export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus, onOpenProfile }: Props) {
+export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus, onOpenProfile, onUpload }: Props) {
   // approved 但 isDesigner 還是 false：/v1/me 尚未重新取得。
   if (isDesigner || application?.status === 'approved') {
     return (
-      <Pressable accessibilityRole="button" style={styles.button} onPress={onOpenProfile}>
-        <Text style={styles.text}>我的設計師頁</Text>
-      </Pressable>
+      <View style={styles.row}>
+        <Pressable accessibilityRole="button" style={styles.button} onPress={onOpenProfile}>
+          <Text style={styles.text}>我的設計師頁</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={styles.button} onPress={onUpload}>
+          <Text style={styles.text}>上傳作品</Text>
+        </Pressable>
+      </View>
     );
   }
   // 不知道有沒有申請時不顯示，避免讓審核中的人看到「申請成為設計師」。
@@ -36,6 +42,7 @@ export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus, 
 }
 
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 12 },
   button: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 24 },
   text: { fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
 });

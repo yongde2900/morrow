@@ -1,8 +1,5 @@
 import type { DesignerService } from '@/api/gen/models';
-
-// 不用 toLocaleString：千分位固定用逗號，不跟著裝置地區變。
-export const formatPrice = (price: number, isStarting: boolean): string =>
-  `NT$ ${String(price).replace(/\B(?=(\d{3})+$)/g, ',')}${isStarting ? ' 起' : ''}`;
+import { formatPrice } from '@/lib/price';
 
 export const formatServiceMeta = ({ durationMinutes, price, priceIsStarting }: DesignerService): string => {
   const priceText = formatPrice(price, priceIsStarting);

@@ -399,11 +399,11 @@
   - `useWork(id: string): { work?: Work; notFound: boolean; isLoading: boolean }`
   - `WorkPlayer` props：`{ work: Work; header: ReactNode; onOpenDesigner: () => void }`
 
-- [ ] **Step 1:** 測試：`format.test.ts`（四種原因都有文字）；`lib/price` 的既有例子（從 `features/designer/format.test.ts` 搬過來）；`WorkPlayer`：顯示設計師名字（按下呼叫 `onOpenDesigner`）、描述、`#標籤`、服務名稱和價格（沒有服務時不顯示）、點一下切換暫停和播放（mock `expo-video` 的 player，確認呼叫 `pause`、`play`）、設定自動播放和重播；路由頁 404 顯示「這支作品已經看不到了」。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，照畫布的播放畫面（spec「作品播放頁」）。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過；`npx expo-doctor` 沒有新的問題。
-- [ ] **Step 5:** Commit：`Add the work player screen`
+- [x] **Step 1:** 測試：`format.test.ts`（四種原因都有文字）；`lib/price` 的既有例子（從 `features/designer/format.test.ts` 搬過來）；`WorkPlayer`：顯示設計師名字（按下呼叫 `onOpenDesigner`）、描述、`#標籤`、服務名稱和價格（沒有服務時不顯示）、點一下切換暫停和播放（mock `expo-video` 的 player，確認呼叫 `pause`、`play`）、設定自動播放和重播；路由頁 404 顯示「這支作品已經看不到了」。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，照畫布的播放畫面（spec「作品播放頁」）。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過；`npx expo-doctor` 沒有新的問題。
+- [x] **Step 5:** Commit：`Add the work player screen`
 
 ### Task 13: 設計師頁的作品分頁
 
@@ -414,18 +414,18 @@
 **Interfaces:**
 - Consumes: orval 的 `useListMyWorksInfinite`／`useListDesignerWorksInfinite`（orval 沒產生 infinite 版時，用 `useInfiniteQuery` 包產生的 `listMyWorks`、`listDesignerWorks` 函式和 query key）
 - Produces:
-  - `useWorkList(designerId: string, isOwner: boolean)`：回傳 `{ works: Work[]; fetchNextPage; hasNextPage; isLoading }`；自己的頁面有一小時內建立的 `processing` 作品時每 5 秒重新整理（`refetchInterval`），沒有就不重新整理
-  - `WorkGrid` props：`{ works: Work[]; isOwner: boolean; onOpen: (id: string) => void; onUpload: () => void; onEndReached: () => void }`
-  - `DesignerProfile` props 加 `works: ReactNode`
+  - `useWorkList(designerId: string, isOwner: boolean)`：回傳 `{ works: Work[]; fetchNextPage; hasNextPage; isFetchingNextPage; isLoading }`；自己的頁面有一小時內建立的 `processing` 作品時每 5 秒重新整理（`refetchInterval`），沒有就不重新整理
+  - `WorkGrid` props：`{ works: Work[]; isOwner: boolean; onOpen: (id: string) => void; onUpload: () => void }`
+  - `DesignerProfile` props 加 `works: ReactNode` 和選用的 `onWorksEndReached: () => void`（作品分頁捲到離底部 200pt 以內時呼叫）。作品格放在設計師頁的 ScrollView 裡，巢狀 FlatList 會一次載完所有頁，所以由外層的 ScrollView 判斷捲到底，不放在 `WorkGrid`
 
-- [ ] **Step 1:** 測試：
+- [x] **Step 1:** 測試：
   - `WorkGrid`：三欄、9:16 封面；`published` 按下呼叫 `onOpen`；「處理中」顯示轉圈、沒有封面；「處理失敗」顯示 `failureReasonText`；「已下架」顯示 `hiddenReason`；這三種按下不呼叫 `onOpen`；沒有作品時別人的頁面「還沒有作品」，自己的「這裡還沒有作品」和「上傳第一支作品」（呼叫 `onUpload`）；自己的頁面有作品時也有「上傳作品」按鈕。
   - `useWorkList`：自己的頁面打 `/v1/me/works`、別人的打 `/v1/designers/{id}/works`；有 10 分鐘前的 `processing` → 5 秒後再打一次（fake timers）；只有 2 小時前的 `processing` → 不再打；捲到底載入 `nextCursor` 那一頁。
   - `DesignerProfile`：作品分頁顯示傳進來的 `works`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。`app/designers/[id].tsx` 用 `useWorkList` + `WorkGrid` 組出 `works` 傳給 `DesignerProfile`，`onOpen` → `/works/<id>`，`onUpload` → `/works/new`。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
-- [ ] **Step 5:** Commit：`Show works on the designer page`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。`app/designers/[id].tsx` 用 `useWorkList` + `WorkGrid` 組出 `works` 傳給 `DesignerProfile`，`onOpen` → `/works/<id>`，`onUpload` → `/works/new`，`onWorksEndReached` → `hasNextPage && !isFetchingNextPage && fetchNextPage()`。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
+- [x] **Step 5:** Commit：`Show works on the designer page`
 
 ### Task 14: 上傳作品表單
 
@@ -441,16 +441,16 @@
   - `UploadForm` props：`{ services: { id: string; name: string; price: number; priceIsStarting: boolean }[]; submitting: boolean; error?: string; onSubmit: (draft: UploadDraft) => void }`
   - `workErrorMessage(error: unknown): string`：每個錯誤碼的中文（`INVALID_DESCRIPTION`、`INVALID_TAGS`、`INVALID_TAG`（帶出 `detail`）、`INVALID_COVER_TIME`、`VIDEO_TOO_LARGE`、`SERVICE_NOT_FOUND`、`NOT_DESIGNER`）
 
-- [ ] **Step 1:** 測試（mock `expo-image-picker`、`expo-video-thumbnails`）：
+- [x] **Step 1:** 測試（mock `expo-image-picker`、`expo-video-thumbnails`）：
   - `pickVideo`：取消 → `'cancelled'`；121 秒 → `'invalid'`；橫式 → `'invalid'`；合法 → 回傳欄位。
   - `UploadForm`：一開始只有「選擇影片」；`'invalid'` 顯示「影片要是 120 秒以內的直式影片」且不進入表單；選好後預覽顯示第 1 秒的畫面（影片不到 1 秒用 0）；「更換影片」重新選；描述超過 300 字不能再輸入；沒有服務時不顯示關聯服務那一列；有服務時開出 bottom sheet，可以選「不關聯」；按「發布作品」呼叫 `onSubmit` 帶完整的 draft；`submitting` 時所有欄位和按鈕停用；`error` 顯示在表單上；沒有「存草稿」。
   - `CoverPicker`：滑桿放開時用 `getThumbnailAsync(uri, { time })` 產生那一秒的畫面並回報 `coverTimeMs`。
   - `TagPicker`：還沒輸入時顯示最常用的標籤（`q` 空白）；輸入「剪」顯示相符的標籤和使用次數，最後一項「新增「剪」」；選了的出現在上面、可以移除；顯示「已選 N 個，最多 5 個」；選滿 5 個不能再加；輸入 `#` 開頭時去掉 `#`。
   - `errors.test.ts`：每個錯誤碼的文字；不是 `ApiError` → 連線錯誤的文字。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作，照畫布 D3（刪減版，spec「上傳作品」）；鍵盤用 `ui/useKeyboardAwareScroll`；bottom sheet 照 M11 的做法（畫面內從底部滑出的面板，不用原生 modal）。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
-- [ ] **Step 5:** Commit：`Add the work upload form`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作，照畫布 D3（刪減版，spec「上傳作品」）；鍵盤用 `ui/useKeyboardAwareScroll`；bottom sheet 照 M11 的做法（畫面內從底部滑出的面板，不用原生 modal）。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
+- [x] **Step 5:** Commit：`Add the work upload form`
 
 ### Task 15: 上傳流程、入口、整合測試與模擬器
 
@@ -461,20 +461,43 @@
 **Interfaces:**
 - Consumes: Task 14 `UploadDraft`、`UploadForm`、`workErrorMessage`；orval 的 `useCreateMyWork`、`useCancelMyWork`、`useGetDesigner`（頁面取服務清單）
 - Produces:
-  - `startUpload(file: { uri: string; sizeBytes: number }, uploadUrl: string, handlers: { onProgress: (ratio: number) => void; onSuccess: () => void; onError: (e: Error) => void }): { abort: () => Promise<void>; resume: () => void }`：用 `tus-js-client` 的 `uploadUrl` 選項、`retryDelays: [0, 1000, 3000, 5000, 10000]`
-  - `useUploadWork()`：`{ state: 'idle' | 'creating' | 'uploading' | 'failed' | 'done'; progress: number; error?: string; submit: (draft: UploadDraft) => void; retry: () => void; cancel: () => Promise<void> }`；`cancel` 會 `abort` 並呼叫 `DELETE /v1/me/works/{id}`；`done` 時讓 `/v1/me/works` 的查詢失效
+  - `startUpload(file: { uri: string; sizeBytes: number }, uploadUrl: string, handlers: { onProgress: (ratio: number) => void; onSuccess: () => void; onError: (e: Error) => void }): { abort: () => Promise<void>; resume: () => void }`：用 `tus-js-client` 的 `uploadUrl` 選項、`retryDelays: [0, 1000, 3000, 5000, 10000]`；`resume` 用同一個 `uploadUrl` 建立新的 `Upload` 再 `start`（tus 先 HEAD 取得 offset 續傳，自動重試次數重新計算）
+  - `useUploadWork()`：`{ state: 'idle' | 'creating' | 'uploading' | 'failed' | 'done'; progress: number; error?: string; canRetry: boolean; submit: (draft: UploadDraft) => void; retry: () => void; cancel: () => Promise<void> }`；`cancel` 會 `abort` 並呼叫 `DELETE /v1/me/works/{id}`；`done` 時讓 `/v1/me/works` 的查詢失效。`canRetry`：作品已建立、上傳中斷，可以續傳（建立失敗時是 `false`，要重新發布）。上傳無法開始時先刪掉剛建立的作品再進入 `failed`
+  - `UploadForm` 加選用的 prop `progress?: ReactNode`：上傳中取代底部的錯誤訊息和發布按鈕
 
-- [ ] **Step 1:** 測試（mock `tus-js-client`）：
-  - `upload.ts`：建立 `Upload` 時帶 `uploadUrl`、`retryDelays`；進度回報 `bytesUploaded / bytesTotal`；`resume` 再呼叫 `start`。
-  - `useUploadWork`：`submit` → `POST /v1/me/works`（本文 `sizeBytes`、`coverTimeMs`、`tags`、`description`、`serviceId`）→ 用回傳的 `uploadUrl` 上傳；建立失敗（422）→ `failed`、`error` 是 `workErrorMessage` 的文字、沒有開始上傳；上傳 `onError`（重試用完）→ `failed`、`error` 是「上傳沒有完成，請確認網路後再試一次」；`retry` 從斷掉的地方續傳（同一個 `Upload` 物件再 `start`）；`cancel` → `abort` 並送出 `DELETE`。
+- [x] **Step 1:** 測試（mock `tus-js-client`）：
+  - `upload.ts`：建立 `Upload` 時帶 `uploadUrl`、`retryDelays`；進度回報 `bytesUploaded / bytesTotal`；`resume` 建立新的 `Upload`（同一個 `uploadUrl`、`retryDelays`）並 `start`。
+  - `useUploadWork`：`submit` → `POST /v1/me/works`（本文 `sizeBytes`、`coverTimeMs`、`tags`、`description`、`serviceId`）→ 用回傳的 `uploadUrl` 上傳；建立失敗（422）→ `failed`、`error` 是 `workErrorMessage` 的文字、沒有開始上傳；上傳 `onError`（重試用完）→ `failed`、`error` 是「上傳沒有完成，請確認網路後再試一次」；`retry` 從斷掉的地方續傳（用同一個 `uploadUrl` 建立新的 `Upload` 再 `start`）；`cancel` → `abort` 並送出 `DELETE`。
   - 頁面 `works/new`：上傳中按返回 → 確認「離開會取消上傳」，按確定才 `cancel` 並離開；上傳中表單停用並顯示進度；`done` → 回到自己的設計師頁（`/designers/<自己的 id>`）。
   - 整合（真的路由）：首頁「上傳作品」→ 選影片 → 填描述和標籤 → 發布 → 進度 → 完成後回到設計師頁，作品分頁出現「處理中」的卡片。
   - `DesignerEntry`：設計師顯示「上傳作品」並呼叫 `onUpload`。
-- [ ] **Step 2:** 確認失敗。
-- [ ] **Step 3:** 實作。
-- [ ] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
-- [ ] **Step 5:** 模擬器（iPhone 17 Pro；`VIDEO_HOST=local`，API、Metro 用不衝突的 port，不動 8080、8081；需要 development build，因為新增了有原生程式的套件）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中關掉網路再打開會續傳；`make work-hide` 後顧客看不到、設計師看到原因。截圖：上傳表單、標籤建議、進度、作品分頁（各種狀態）、播放頁。結束後停掉自己啟動的程式。
-- [ ] **Step 6:** Commit：`Upload works from the app`
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過。
+- [x] **Step 5:** 模擬器（iPhone 17 Pro；`VIDEO_HOST=local`，API、Metro 用不衝突的 port，不動 8080、8081；需要 development build，因為新增了有原生程式的套件）：上傳一支直式影片 → 處理中 → 已發布 → 出現在設計師頁 → 播放；上傳中關掉網路再打開會續傳；`make work-hide` 後顧客看不到、設計師看到原因。截圖：上傳表單、標籤建議、進度、作品分頁（各種狀態）、播放頁。結束後停掉自己啟動的程式。
+- [x] **Step 6:** Commit：`Upload works from the app`
+
+### Task 16: 用播放器的進度條選封面
+
+使用者覺得滑桿不好看，改成畫布 M12：預覽就是影片本身，拖進度條選封面。
+
+**Files:**
+- Modify: `apps/mobile/src/features/work/components/CoverPicker.tsx`、`CoverPicker.test.tsx`、`UploadForm.tsx`（版面照 M12：「更換影片」移到標題右邊，預覽置中）、`UploadForm.test.tsx`、`apps/mobile/src/__tests__/work-upload.test.tsx`、`apps/mobile/package.json`、`pnpm-lock.yaml`（移除 `@react-native-community/slider`、`expo-video-thumbnails`）、`docs/android.md`（影片格式那一項不再提 `expo-video-thumbnails`）
+
+**Interfaces:**
+- Consumes: `expo-video` 的 `useVideoPlayer`、`VideoView`；`expo` 的 `useEvent`
+- Produces: `CoverPicker` props 不變：`{ video: PickedVideo; disabled?: boolean; onChange: (coverTimeMs: number) => void }`；`defaultCoverTimeMs` 不變
+
+- [x] **Step 1:** 測試（mock `expo-video` 的 player：`currentTime`、`duration`、`play`、`pause`、事件）：
+  - 一開始 player 停在 `defaultCoverTimeMs` 那一格（`currentTime` 設成秒），靜音、不重播；顯示「封面 0:01」、左邊目前時間、右邊影片長度。
+  - 在進度條上按下或拖到 50% → `currentTime` 設成影片長度的一半，`onChange` 收到對應的毫秒，時間文字跟著變；拖到軌道外會限制在 0 到影片長度之間。
+  - 播放鍵（`accessibilityLabel` 「播放」）→ `play`；播放中變成「暫停」→ `pause`，`onChange` 收到暫停那一刻的 `currentTime`。
+  - `disabled` 時進度條和播放鍵都沒有反應。
+  - 進度條有 `accessibilityRole="adjustable"`、`accessibilityLabel="封面時間"` 和 `accessibilityValue`，`increment`／`decrement` 動作各移動 1 秒。
+- [x] **Step 2:** 確認失敗。
+- [x] **Step 3:** 實作。進度條用 RN 的 responder（`onStartShouldSetResponder`、`onResponderGrant`、`onResponderMove`，用 `onLayout` 量到的寬度換算），不新增套件；觸控區高 44pt，軌道 4pt、圓點 22pt。播放中用 `timeUpdate` 事件更新時間。預覽寬 180、9:16，置中。
+- [x] **Step 4:** `pnpm --filter mobile typecheck && pnpm --filter mobile test && pnpm --filter mobile lint` 通過；`npx expo-doctor` 沒有新的問題；`grep -r "expo-video-thumbnails\|community/slider" apps/mobile/src apps/mobile/package.json` 沒有結果。
+- [x] **Step 5:** Commit：`Pick the cover by scrubbing the video`
 
 ### App 收尾（協調者）
 
