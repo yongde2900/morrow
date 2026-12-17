@@ -36,7 +36,7 @@
 
 ## 後端分層（`server/internal/`）
 
-本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
+本節和下一節是分層規則的唯一來源，修改分層時只改這裡。新增領域或處理跨領域功能時，先讀 `docs/domain-boundaries.md`（怎麼切領域、跨領域的六種做法）。
 
 - **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`cache.go`（Redis 操作，只給同 package 使用；用到 Redis 的領域才有；service 只透過 cache 存取 Redis，不直接持有 Redis client）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
 - **Redis 只放可以遺失的資料**：遺失了也能接受，而且要往安全的方向失敗（例如登出、要求重試），不能造成資料錯誤或權限錯誤。必須保留的資料放 Postgres。因此 Redis 的存取層叫 `cache`，部署不開持久化。
