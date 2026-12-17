@@ -67,6 +67,17 @@ describe('WorkInfo', () => {
     expect(onContact).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the contact button outside the expand toggle', async () => {
+    await renderInfo({}, true);
+
+    const toggle = screen.getByLabelText('收合作品資訊');
+    let node = screen.getByRole('button', { name: '聯繫設計師' }).parent;
+    while (node) {
+      expect(node).not.toBe(toggle);
+      node = node.parent;
+    }
+  });
+
   it('expanded without a service has no card or contact button', async () => {
     await renderInfo({ service: undefined }, true);
 

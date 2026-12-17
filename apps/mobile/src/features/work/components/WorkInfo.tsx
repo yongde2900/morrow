@@ -31,39 +31,42 @@ export function WorkInfo({ work, expanded, onToggleExpanded, onOpenDesigner, onC
 
   let body: ReactNode = null;
   if (expandable) {
-    const content = (
+    const text = (
       <>
         {description ? lines(description, styles.text) : null}
         {/* 收合時標籤只在沒有描述時代替第二行。 */}
         {tags && (expanded || !description) ? lines(tags, styles.tags) : null}
-        {expanded && work.service ? (
-          <View style={styles.service}>
-            <View style={styles.serviceInfo}>
-              <Text style={styles.serviceName}>{work.service.name}</Text>
-              <Text style={styles.servicePrice}>{formatWorkPrice(work.service.price, work.service.priceIsStarting)}</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="聯繫設計師" style={styles.contact} onPress={onContact}>
-              <Text style={styles.contactText}>聯繫設計師</Text>
-            </Pressable>
-          </View>
-        ) : null}
       </>
     );
-    body = (
+    const toggle = (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={expanded ? '收合作品資訊' : '展開作品資訊'}
         accessibilityState={{ expanded }}
         onPress={onToggleExpanded}
       >
-        {expanded ? (
-          <ScrollView style={{ maxHeight: height / 2 }} contentContainerStyle={styles.content}>
-            {content}
-          </ScrollView>
-        ) : (
-          <View style={styles.content}>{content}</View>
-        )}
+        <View style={styles.content}>{text}</View>
       </Pressable>
+    );
+    // 服務卡放在切換按鈕外面：iOS 會把可存取元件的子樹合併，放在裡面時聯繫設計師按鈕無法單獨操作。
+    const card = work.service ? (
+      <View style={styles.service}>
+        <View style={styles.serviceInfo}>
+          <Text style={styles.serviceName}>{work.service.name}</Text>
+          <Text style={styles.servicePrice}>{formatWorkPrice(work.service.price, work.service.priceIsStarting)}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="聯繫設計師" style={styles.contact} onPress={onContact}>
+          <Text style={styles.contactText}>聯繫設計師</Text>
+        </Pressable>
+      </View>
+    ) : null;
+    body = expanded ? (
+      <ScrollView style={{ maxHeight: height / 2 }} contentContainerStyle={styles.content}>
+        {toggle}
+        {card}
+      </ScrollView>
+    ) : (
+      toggle
     );
   }
 
