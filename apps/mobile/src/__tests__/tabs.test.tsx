@@ -17,7 +17,7 @@ type Options = {
 };
 const screens: { name: string; options: Options }[] = [];
 
-jest.mock('expo-router', () => {
+jest.mock('expo-router/js-tabs', () => {
   const Tabs = ({ children }: { children: React.ReactNode }) => <>{children}</>;
   const Screen = (props: { name: string; options: Options }) => {
       screens.push(props);
