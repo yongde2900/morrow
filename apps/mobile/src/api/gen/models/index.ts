@@ -25,6 +25,7 @@ export * from './designerService';
 export * from './designerServiceInput';
 export * from './designerServiceList';
 export * from './designerSkill';
+export * from './getFeedParams';
 export * from './listDesignerWorksParams';
 export * from './listMyWorksParams';
 export * from './listStyleTagsCategory';

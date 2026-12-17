@@ -208,6 +208,19 @@ func (s *Service) Designer(ctx context.Context, userID uuid.UUID) (*Designer, er
 	return s.store.findDesigner(ctx, userID)
 }
 
+// DesignersByID 回傳 ids 對應的設計師，不看 hidden_at；不存在的 id 不在結果裡。
+func (s *Service) DesignersByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Designer, error) {
+	designers, err := s.store.findDesignersByUserID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]Designer, len(designers))
+	for _, d := range designers {
+		byID[d.UserID] = d
+	}
+	return byID, nil
+}
+
 // normalizeInput 驗證並正規化申請內容；多個欄位都錯時回傳第一個錯誤。
 func normalizeInput(in ApplicationInput) (ApplicationInput, error) {
 	displayName, displayNameOK := textutil.Normalize(in.DisplayName)

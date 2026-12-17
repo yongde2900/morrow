@@ -570,3 +570,40 @@ func TestDesignerNotFound(t *testing.T) {
 		}
 	}
 }
+
+func TestDesignersByID(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	a, b, hiding := createUser(t, d), createUser(t, d), createUser(t, d)
+	for _, id := range []uuid.UUID{a, b, hiding} {
+		makeDesigner(t, d, id)
+	}
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE designers SET display_name = 'Bob' WHERE user_id = ?", b); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, hiding) }); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.DesignersByID(ctx, []uuid.UUID{a, b, hiding, a, uuid.Must(uuid.NewV7())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d designers, want 3", len(got))
+	}
+	if got[a].DisplayName != "Amy" || got[b].DisplayName != "Bob" {
+		t.Errorf("display names = %q, %q", got[a].DisplayName, got[b].DisplayName)
+	}
+	if got[hiding].HiddenAt == nil {
+		t.Errorf("hidden designer should be returned with HiddenAt set")
+	}
+}
+
+func TestDesignersByIDEmpty(t *testing.T) {
+	s, _ := newTestService(t)
+	got, err := s.DesignersByID(context.Background(), nil)
+	if err != nil || len(got) != 0 {
+		t.Errorf("DesignersByID(nil) = %v, %v", got, err)
+	}
+}

@@ -192,6 +192,19 @@ func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOn
 	return works, err
 }
 
+// feedWorks 回傳所有設計師已發布、沒有被隱藏帳號遮住的作品，依 published_at 由新到舊。
+func (s *store) feedWorks(ctx context.Context, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
+	var works []Work
+	q := s.db.NewSelect().Model(&works).
+		Where("status = ?", StatusPublished).
+		Where("owner_hidden_at IS NULL")
+	if hasCursor {
+		q = q.Where("(published_at, id) < (?, ?)", before, beforeID)
+	}
+	err := q.OrderExpr("published_at DESC, id DESC").Limit(int64(limit)).Scan(ctx)
+	return works, err
+}
+
 // publishedWork 回傳已發布且 owner_hidden_at 為空的作品；沒有時回傳 ErrWorkNotFound。
 func (s *store) publishedWork(ctx context.Context, id uuid.UUID) (*Work, error) {
 	w := new(Work)
