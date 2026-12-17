@@ -6,8 +6,8 @@ import { DesignerEntry } from '@/features/designer/components/DesignerEntry';
 import { useMyDesignerApplication } from '@/features/designer/hooks/useDesignerApplication';
 import { colors, fonts } from '@/ui/theme';
 
-// 暫時的首頁：確認登入狀態，等 2.2 短影音流再替換。
-export default function HomeScreen() {
+// 暫時的「我的」：先放原本首頁的入口，#10 照畫布 06 做正式內容。
+export default function MeScreen() {
   const { user, isLoading } = useCurrentUser();
   const signOut = useSignOut();
   const router = useRouter();

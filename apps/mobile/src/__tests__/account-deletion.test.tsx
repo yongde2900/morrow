@@ -68,7 +68,7 @@ const fetchMock = jest.fn(async (url: string) => {
   }
 });
 
-const renderApp = (initialUrl = '/') => renderRouter('./src/app', { initialUrl });
+const renderApp = (initialUrl = '/me') => renderRouter('./src/app', { initialUrl });
 
 const logIn = async () => {
   await fireEvent.changeText(screen.getByLabelText('Email'), 'amy@example.com');
@@ -131,7 +131,7 @@ describe('account deletion pages', () => {
       expect(screen).toHavePathname('/account/delete');
 
       await fireEvent.press(screen.getByRole('button', { name }));
-      await waitFor(() => expect(screen).toHavePathname('/'));
+      await waitFor(() => expect(screen).toHavePathname('/me'));
     }
   });
 
