@@ -69,9 +69,11 @@ describe('WorkPlayer', () => {
 
   it('hides the service without one, and the description when empty', async () => {
     await renderPlayer({ service: undefined, description: '' });
+    await fireEvent.press(screen.getByLabelText('展開作品資訊'));
 
     expect(screen.queryByText(/NT\$/)).toBeNull();
     expect(screen.queryByText('韓系染髮')).toBeNull();
+    expect(screen.queryByText('聯繫設計師')).toBeNull();
   });
 
   it('opens the designer from the contact button', async () => {

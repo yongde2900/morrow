@@ -33,6 +33,7 @@ describe('WorkInfo', () => {
     await renderInfo();
 
     expect(screen.getByText('小安')).toBeTruthy();
+    expect(screen.getByLabelText('展開作品資訊').props.accessibilityState).toEqual({ expanded: false });
     expect(screen.getByText('韓系染髮').props.numberOfLines).toBe(1);
     expect(screen.queryByText('#韓系 #霧面棕')).toBeNull();
     expect(screen.queryByText('染髮')).toBeNull();

@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
 import { colors, fonts } from '@/ui/theme';
@@ -20,10 +20,10 @@ type Props = {
 export function WorkInfo({ work, expanded, onToggleExpanded, onOpenDesigner, onContact, bottomInset }: Props) {
   const { height } = useWindowDimensions();
   const description = work.description;
-  const tags = work.tags.length > 0 ? work.tags.map((tag) => `#${tag.name}`).join(' ') : '';
+  const tags = work.tags.map((tag) => `#${tag.name}`).join(' ');
   const expandable = Boolean(description) || tags !== '' || Boolean(work.service);
 
-  const lines = (value: string, style: object) => (
+  const lines = (value: string, style: StyleProp<TextStyle>) => (
     <Text style={style} numberOfLines={expanded ? undefined : 1}>
       {value}
     </Text>
