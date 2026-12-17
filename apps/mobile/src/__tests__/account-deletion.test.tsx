@@ -1,4 +1,5 @@
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { router } from 'expo-router';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import { usePendingDeletion } from '@/features/auth/pendingDeletion';
 import { useAuthStore } from '@/features/auth/store';
@@ -117,8 +118,10 @@ describe('account deletion pages', () => {
     await logIn();
     await fireEvent.press(await screen.findByRole('button', { name: '取消刪除並登入' }));
 
+    // 登入後回到首頁（影片流）；切到「我的」才看得到登入狀態。
+    await waitFor(() => expect(screen).toHavePathname('/'));
+    await act(async () => router.navigate('/me'));
     expect(await screen.findByText('已登入：amy@example.com')).toBeTruthy();
-    expect(screen).toHavePathname('/');
     expect(useAuthStore.getState().token).toBe('tok-2');
   });
 

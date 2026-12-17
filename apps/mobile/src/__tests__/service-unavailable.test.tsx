@@ -67,7 +67,7 @@ describe('service unavailable screen', () => {
   it('covers the home page while the API is unreachable and loads it after recovery', async () => {
     mockStorage.set('morrow.session-token', 'tok-1');
     backend = 'unreachable';
-    await renderApp();
+    await renderApp('/me');
 
     expect(await screen.findByText(title)).toBeTruthy();
 
@@ -112,7 +112,7 @@ describe('service unavailable screen', () => {
   it('does not cover the app on a 500 response', async () => {
     mockStorage.set('morrow.session-token', 'tok-1');
     backend = 'broken';
-    await renderApp();
+    await renderApp('/me');
     await advance(1_000);
 
     expect(fetchMock.mock.calls.some(([url]) => new URL(url).pathname === '/v1/me')).toBe(true);

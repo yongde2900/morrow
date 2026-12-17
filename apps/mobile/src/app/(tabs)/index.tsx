@@ -6,9 +6,6 @@ import { FeedPager } from '@/features/feed/components/FeedPager';
 import { WorkInfo } from '@/features/work/components/WorkInfo';
 import { colors, fonts } from '@/ui/theme';
 
-// NativeTabs 沒有 useBottomTabBarHeight，用 iOS 分頁列的高度（49）加上底部 safe area。Android 還沒處理（docs/android.md）。
-const tabBarHeight = 49;
-
 export default function FeedScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -23,7 +20,7 @@ export default function FeedScreen() {
             Morrow
           </Text>
         }
-        bottomInset={insets.bottom + tabBarHeight}
+        bottomInset={0}
         renderOverlay={(work, { expanded, onToggleExpanded, bottomInset }) => {
           const open = () => router.push(`/designers/${work.designer.userId}`);
           return (

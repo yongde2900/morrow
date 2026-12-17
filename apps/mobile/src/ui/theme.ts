@@ -10,6 +10,9 @@ export const colors = {
   onAccent: '#FFFFFF',
   // 深色影片底上的次要文字。
   onDarkMuted: '#F3E6EC',
+  // 首頁分頁列的深色底，和上面的未選取文字色。
+  tabBarDark: '#140D11',
+  onDarkInactive: '#C9B6BF',
   border: '#EBD5DD',
   divider: '#F0E1E6',
   chip: '#FFF0F4',
