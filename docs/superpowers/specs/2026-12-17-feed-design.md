@@ -89,7 +89,7 @@ CREATE INDEX works_feed ON works (published_at DESC, id DESC)
 
 ### 路由與外框
 
-- 新增 `app/(tabs)/_layout.tsx`，用 Expo Router 的 `Tabs` 做底部分頁列：`(tabs)/index.tsx`（首頁＝影片流）、`(tabs)/me.tsx`（我的）。
+- 新增 `app/(tabs)/_layout.tsx`，用 Expo Router 的 `NativeTabs`（`expo-router/native-tabs`，原生分頁列）做底部分頁列：`(tabs)/index.tsx`（首頁＝影片流）、`(tabs)/me.tsx`（我的）。
 - 暫時首頁 `app/index.tsx` 的內容（`DesignerEntry`、登出、刪除帳號）搬到 `me.tsx`，註明是暫時入口，#10 做正式內容。
 - 其他頁面（設計師頁、作品播放頁、上傳、申請、刪除帳號等）維持在根 `Stack`，進入時蓋住分頁列。根 `_layout.tsx` 已登入的那一組把 `index` 換成 `(tabs)`。
 
