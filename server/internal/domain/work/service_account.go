@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river"
 	"github.com/uptrace/bun"
 )
 
@@ -32,12 +33,11 @@ func (s *Service) DeleteUserData(ctx context.Context, tx bun.Tx, userID uuid.UUI
 	if err := st.deleteWorksByDesigner(ctx, userID); err != nil {
 		return err
 	}
-	for _, videoID := range videoIDs {
-		if err := s.inserter.InsertTx(ctx, tx, DeleteVideoArgs{VideoID: videoID}, nil); err != nil {
-			return err
-		}
+	params := make([]river.InsertManyParams, len(videoIDs))
+	for i, videoID := range videoIDs {
+		params[i] = river.InsertManyParams{Args: DeleteVideoArgs{VideoID: videoID}}
 	}
-	return nil
+	return s.inserter.InsertManyTx(ctx, tx, params)
 }
 
 // DeleteVideo 請影片服務刪除影片；影片已經不存在不是錯誤。給刪除影片的工作用。

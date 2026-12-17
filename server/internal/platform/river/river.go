@@ -57,3 +57,14 @@ func (i *Inserter) InsertTx(ctx context.Context, tx bun.Tx, args upstream.JobArg
 	}
 	return nil
 }
+
+// InsertManyTx 在 tx 裡一次排多個工作，工作隨交易 commit 或 rollback。params 是空的時不做事。
+func (i *Inserter) InsertManyTx(ctx context.Context, tx bun.Tx, params []upstream.InsertManyParams) error {
+	if len(params) == 0 {
+		return nil
+	}
+	if _, err := i.client.InsertManyTx(ctx, tx.Tx, params); err != nil {
+		return fmt.Errorf("river: insert %d jobs: %w", len(params), err)
+	}
+	return nil
+}

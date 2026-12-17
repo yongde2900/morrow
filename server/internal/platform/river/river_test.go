@@ -120,3 +120,40 @@ func TestInsertTxRollsBackWithTheTransaction(t *testing.T) {
 		t.Fatalf("jobs = %d, want 0", n)
 	}
 }
+
+func TestInsertManyTxCommitsWithTheTransaction(t *testing.T) {
+	d := dbtest.New(t)
+	inserter, err := river.NewInserter(d)
+	if err != nil {
+		t.Fatalf("NewInserter() error = %v", err)
+	}
+
+	err = d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return inserter.InsertManyTx(ctx, tx, []upstream.InsertManyParams{{Args: testArgs{}}, {Args: testArgs{}}})
+	})
+	if err != nil {
+		t.Fatalf("RunInTx() error = %v", err)
+	}
+	if n := countTestJobs(t, d); n != 2 {
+		t.Fatalf("jobs = %d, want 2", n)
+	}
+}
+
+// River 收到空的 params 會回錯誤；InsertManyTx 要當作沒事。
+func TestInsertManyTxWithNoParams(t *testing.T) {
+	d := dbtest.New(t)
+	inserter, err := river.NewInserter(d)
+	if err != nil {
+		t.Fatalf("NewInserter() error = %v", err)
+	}
+
+	err = d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return inserter.InsertManyTx(ctx, tx, nil)
+	})
+	if err != nil {
+		t.Fatalf("RunInTx() error = %v", err)
+	}
+	if n := countTestJobs(t, d); n != 0 {
+		t.Fatalf("jobs = %d, want 0", n)
+	}
+}
