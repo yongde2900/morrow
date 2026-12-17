@@ -9,6 +9,8 @@ iOS 先上架，Android 之後推出（`docs/tech-stack.md`）。開發時遇到
 - **M11 編輯服務**（`features/designer/components/ServiceSheet.tsx`）：面板是畫面內的 View，Android 的實體返回鍵會直接離開服務項目頁，TalkBack 也讀得到底下的清單。做法：面板開著時用 `BackHandler` 關閉面板，清單設 `importantForAccessibility="no-hide-descendants"`。
 - **M10 拖曳排序和鍵盤**（`ServiceList`、`ServiceSheet`）：還沒在 Android 上確認。
 - **字型**（`ui/theme.ts`）：Android 用字型檔名（例如 `NotoSansTC_400Regular`），名稱錯了不會報錯，只會變回系統字型；還沒在 Android 上確認。
+- **選影片**（`expo-image-picker`）：Android 要用系統的 Photo Picker，並確認不需要 `READ_MEDIA_VIDEO` 權限（Google Play 對這個權限有限制）；`app.json` 的 plugin 已經關掉相機和麥克風權限，確認打包後的 `AndroidManifest.xml` 沒有多的權限。
+- **影片格式**（作品上傳）：iOS 匯出 H.264 1080p，Android 相簿的影片可能是 HEVC 或 VP9、方向用旋轉旗標標示；還沒確認 server 的直式判斷、封面截圖、上傳表單的預覽和播放在 Android 上都正確。
 
 ## 設定
 

@@ -1,16 +1,24 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator } from 'react-native';
 
 import { useCurrentUser } from '@/features/auth/hooks/useAuthActions';
 import { DesignerProfile } from '@/features/designer/components/DesignerProfile';
 import { useDesignerProfile } from '@/features/designer/hooks/useDesignerProfile';
+import { WorkGrid } from '@/features/work/components/WorkGrid';
+import { useWorkList } from '@/features/work/hooks/useWorkList';
 import { BackButton } from '@/ui/BackButton';
 import { ScreenMessage } from '@/ui/ScreenMessage';
+import { colors } from '@/ui/theme';
 
 export default function DesignerScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useCurrentUser();
+  const { user, isLoading: userLoading } = useCurrentUser();
   const { profile, notFound, isLoading } = useDesignerProfile(id);
+  const isOwner = user?.id === id;
+  const list = useWorkList(id, isOwner, !userLoading);
+  // 使用者還沒確定時 list 沒有在查，所以也算載入中；載入中不顯示空狀態。
+  const worksLoading = userLoading || list.isLoading;
 
   const header = <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />;
 
@@ -24,7 +32,22 @@ export default function DesignerScreen() {
     <DesignerProfile
       header={header}
       profile={profile}
-      isOwner={user?.id === id}
+      isOwner={isOwner}
+      works={
+        worksLoading ? (
+          <ActivityIndicator accessibilityLabel="載入作品" color={colors.muted} style={{ marginTop: 32 }} />
+        ) : (
+          <WorkGrid
+            works={list.works}
+            isOwner={isOwner}
+            onOpen={(workId) => router.push(`/works/${workId}`)}
+            onUpload={() => router.push('/works/new')}
+          />
+        )
+      }
+      // 捲動事件會連續觸發，而 fetchNextPage 預設會取消進行中的請求再重送：載入中不呼叫；
+      // cancelRefetch: false 讓重繪前的連續事件也不會重送。
+      onWorksEndReached={() => list.hasNextPage && !list.isFetchingNextPage && list.fetchNextPage({ cancelRefetch: false })}
       onEditContact={() => router.push('/designer/contact')}
       onManageServices={() => router.push('/designer/services')}
     />

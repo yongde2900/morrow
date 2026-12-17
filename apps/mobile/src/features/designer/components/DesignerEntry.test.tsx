@@ -12,12 +12,12 @@ const application = (status: 'pending' | 'rejected' | 'approved') => ({
   createdAt: '2026-12-11T00:00:00Z',
 });
 
-const handlers = () => ({ onApply: jest.fn(), onOpenStatus: jest.fn(), onOpenProfile: jest.fn() });
+const handlers = () => ({ onApply: jest.fn(), onOpenStatus: jest.fn(), onOpenProfile: jest.fn(), onUpload: jest.fn() });
 
 describe('DesignerEntry', () => {
   it('opens the form when there is no application', async () => {
-    const { onApply, onOpenStatus, onOpenProfile } = handlers();
-    await render(<DesignerEntry isDesigner={false} application={null} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} />);
+    const { onApply, onOpenStatus, onOpenProfile, onUpload } = handlers();
+    await render(<DesignerEntry isDesigner={false} application={null} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} onUpload={onUpload} />);
 
     await fireEvent.press(screen.getByRole('button', { name: '申請成為設計師' }));
 
@@ -29,8 +29,8 @@ describe('DesignerEntry', () => {
     ['pending' as const, '設計師申請審核中'],
     ['rejected' as const, '申請未通過，查看原因'],
   ])('opens the status page when %s', async (status, label) => {
-    const { onApply, onOpenStatus, onOpenProfile } = handlers();
-    await render(<DesignerEntry isDesigner={false} application={application(status)} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} />);
+    const { onApply, onOpenStatus, onOpenProfile, onUpload } = handlers();
+    await render(<DesignerEntry isDesigner={false} application={application(status)} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} onUpload={onUpload} />);
 
     await fireEvent.press(screen.getByRole('button', { name: label }));
 
@@ -47,6 +47,21 @@ describe('DesignerEntry', () => {
     expect(all.onOpenProfile).toHaveBeenCalled();
     expect(all.onApply).not.toHaveBeenCalled();
     expect(all.onOpenStatus).not.toHaveBeenCalled();
+  });
+
+  it('offers uploading a work to a designer', async () => {
+    const all = handlers();
+    await render(<DesignerEntry isDesigner application={null} {...all} />);
+
+    await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
+
+    expect(all.onUpload).toHaveBeenCalled();
+    expect(all.onOpenProfile).not.toHaveBeenCalled();
+  });
+
+  it('does not offer uploading to a non-designer', async () => {
+    await render(<DesignerEntry isDesigner={false} application={null} {...handlers()} />);
+    expect(screen.queryByRole('button', { name: '上傳作品' })).toBeNull();
   });
 
   // 申請還沒載入（或載入失敗）時不知道狀態，不顯示入口，避免讓審核中的人看到「申請成為設計師」。
