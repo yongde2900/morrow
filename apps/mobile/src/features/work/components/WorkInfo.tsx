@@ -20,8 +20,8 @@ type Props = {
 export function WorkInfo({ work, expanded, onToggleExpanded, onOpenDesigner, onContact, bottomInset }: Props) {
   const { height } = useWindowDimensions();
   const description = work.description;
-  const tags = work.tags.map((tag) => `#${tag.name}`).join(' ');
-  const expandable = Boolean(description) || tags !== '' || Boolean(work.service);
+  const tags = work.tags.map((tag) => `#${tag.name}`);
+  const expandable = Boolean(description) || tags.length > 0 || Boolean(work.service);
 
   const lines = (value: string, style: StyleProp<TextStyle>) => (
     <Text style={style} numberOfLines={expanded ? undefined : 1}>
@@ -35,7 +35,15 @@ export function WorkInfo({ work, expanded, onToggleExpanded, onOpenDesigner, onC
       <>
         {description ? lines(description, styles.text) : null}
         {/* 收合時標籤只在沒有描述時代替第二行。 */}
-        {tags && (expanded || !description) ? lines(tags, styles.tags) : null}
+        {tags.length > 0 && (expanded || !description) ? (
+          <View style={[styles.tagRow, expanded ? styles.tagRowWrap : styles.tagRowClip]}>
+            {tags.map((tag) => (
+              <View key={tag} style={styles.tag}>
+                <Text style={styles.tagText}>{tag}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </>
     );
     const toggle = (
@@ -52,8 +60,10 @@ export function WorkInfo({ work, expanded, onToggleExpanded, onOpenDesigner, onC
     const card = work.service ? (
       <View style={styles.service}>
         <View style={styles.serviceInfo}>
-          <Text style={styles.serviceName}>{work.service.name}</Text>
-          <Text style={styles.servicePrice}>{formatWorkPrice(work.service.price, work.service.priceIsStarting)}</Text>
+          <Text style={styles.serviceLead}>{`${work.designer.displayName} 的這項服務`}</Text>
+          <Text style={styles.serviceName}>
+            {`${work.service.name} · ${formatWorkPrice(work.service.price, work.service.priceIsStarting)}`}
+          </Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="聯繫設計師" style={styles.contact} onPress={onContact}>
           <Text style={styles.contactText}>聯繫設計師</Text>
@@ -86,11 +96,30 @@ const styles = StyleSheet.create({
   content: { gap: 8 },
   designer: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 26, color: colors.onAccent },
   text: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.onAccent },
-  tags: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.onAccent },
-  service: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', marginTop: 4, padding: 12, borderRadius: 12, backgroundColor: colors.surface },
+  tagRow: { flexDirection: 'row', gap: 8 },
+  tagRowWrap: { flexWrap: 'wrap' },
+  tagRowClip: { flexWrap: 'nowrap', overflow: 'hidden' },
+  tag: { height: 28, paddingHorizontal: 12, borderRadius: 14, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
+  tagText: { fontFamily: fonts.regular, fontSize: 13, color: colors.onAccent },
+  service: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    gap: 12,
+    marginTop: 4,
+    minHeight: 64,
+    paddingLeft: 16,
+    paddingRight: 10,
+    paddingVertical: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
   serviceInfo: { flexShrink: 1, gap: 2 },
-  serviceName: { fontFamily: fonts.medium, fontSize: 15, color: colors.ink },
-  servicePrice: { fontFamily: fonts.bold, fontSize: 15, color: colors.accent },
-  contact: { marginLeft: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.accent },
-  contactText: { fontFamily: fonts.bold, fontSize: 14, color: colors.onAccent },
+  serviceLead: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.onDarkMuted },
+  serviceName: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.onAccent },
+  contact: { flexShrink: 0, height: 44, paddingHorizontal: 20, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent },
+  contactText: { fontFamily: fonts.bold, fontSize: 15, color: colors.onAccent },
 });

@@ -190,6 +190,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 | muted | `#6E5763` |
 | ground | `#FFF7F8` |
 | surface / onAccent | `#FFFFFF` |
+| onDarkMuted | `#F3E6EC`（深色影片底上的次要文字） |
 | border | `#EBD5DD`（輸入框、按鈕外框） |
 | divider | `#F0E1E6`（分隔線、卡片外框） |
 | chip | `#FFF0F4` |

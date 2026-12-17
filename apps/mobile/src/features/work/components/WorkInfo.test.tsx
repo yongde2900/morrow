@@ -35,7 +35,7 @@ describe('WorkInfo', () => {
     expect(screen.getByText('小安')).toBeTruthy();
     expect(screen.getByLabelText('展開作品資訊').props.accessibilityState).toEqual({ expanded: false });
     expect(screen.getByText('韓系染髮').props.numberOfLines).toBe(1);
-    expect(screen.queryByText('#韓系 #霧面棕')).toBeNull();
+    expect(screen.queryByText('#韓系')).toBeNull();
     expect(screen.queryByText('染髮')).toBeNull();
     expect(screen.queryByText('聯繫設計師')).toBeNull();
   });
@@ -43,7 +43,8 @@ describe('WorkInfo', () => {
   it('collapsed shows the tags on one line when there is no description', async () => {
     await renderInfo({ description: '' });
 
-    expect(screen.getByText('#韓系 #霧面棕').props.numberOfLines).toBe(1);
+    expect(screen.getByText('#韓系')).toBeTruthy();
+    expect(screen.getByText('#霧面棕')).toBeTruthy();
   });
 
   it('toggles from the info area', async () => {
@@ -58,7 +59,7 @@ describe('WorkInfo', () => {
     const { onContact } = await renderInfo({}, true);
 
     expect(screen.getByText('韓系染髮').props.numberOfLines).toBeUndefined();
-    for (const text of ['#韓系 #霧面棕', '染髮', 'NT$ 3,200 起']) {
+    for (const text of ['#韓系', '#霧面棕', '小安 的這項服務', '染髮 · NT$ 3,200 起']) {
       expect(screen.getByText(text)).toBeTruthy();
     }
     expect(screen.getByLabelText('收合作品資訊').props.accessibilityState).toEqual({ expanded: true });

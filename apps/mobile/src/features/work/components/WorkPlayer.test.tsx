@@ -62,7 +62,7 @@ describe('WorkPlayer', () => {
     await renderPlayer();
     await fireEvent.press(screen.getByLabelText('展開作品資訊'));
 
-    for (const text of ['返回', '韓系染髮', '#韓系 #霧面棕', '染髮', 'NT$ 3,200 起']) {
+    for (const text of ['返回', '韓系染髮', '#韓系', '#霧面棕', '小安 的這項服務', '染髮 · NT$ 3,200 起']) {
       expect(screen.getByText(text)).toBeTruthy();
     }
   });

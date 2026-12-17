@@ -44,6 +44,7 @@ describe('design tokens', () => {
       ground: '#FFF7F8',
       surface: '#FFFFFF',
       onAccent: '#FFFFFF',
+      onDarkMuted: '#F3E6EC',
       border: '#EBD5DD',
       divider: '#F0E1E6',
       chip: '#FFF0F4',
