@@ -1,4 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +11,7 @@ export default function FeedScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const active = useIsFocused();
+  const tabBarHeight = useBottomTabBarHeight();
 
   return (
     <View style={styles.screen}>
@@ -20,7 +22,7 @@ export default function FeedScreen() {
             Morrow
           </Text>
         }
-        bottomInset={0}
+        bottomInset={tabBarHeight}
         renderOverlay={(work, { expanded, onToggleExpanded, bottomInset }) => {
           const open = () => router.push(`/designers/${work.designer.userId}`);
           return (

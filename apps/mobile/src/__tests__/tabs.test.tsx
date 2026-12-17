@@ -2,6 +2,7 @@ import { render } from '@testing-library/react-native';
 
 import TabsLayout from '@/app/(tabs)/_layout';
 import { colors } from '@/ui/theme';
+import type { ReactElement } from 'react';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
@@ -11,7 +12,8 @@ jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 
 type Options = {
   title: string;
-  tabBarStyle: { height: number; backgroundColor: string; borderTopWidth: number };
+  tabBarStyle: { height: number; position: string; backgroundColor: string; borderTopWidth: number };
+  tabBarIcon: (p: { color: string }) => ReactElement<Record<string, unknown>>;
   tabBarActiveTintColor: string;
   tabBarInactiveTintColor: string;
 };
@@ -42,14 +44,31 @@ describe('TabsLayout', () => {
     }
   });
 
-  it('draws the home bar dark and the me bar light, as on the canvas', async () => {
+  it('draws both bars transparent and floating over the screen', async () => {
     await render(<TabsLayout />);
     const [home, me] = screens.map((s) => s.options);
-    expect(home.tabBarStyle).toMatchObject({ backgroundColor: colors.tabBarDark, borderTopWidth: 0, height: 8 + 52 + 34 });
+    for (const o of [home, me]) {
+      expect(o.tabBarStyle).toMatchObject({
+        position: 'absolute',
+        backgroundColor: 'transparent',
+        borderTopWidth: 0,
+        height: 8 + 52 + 34,
+      });
+    }
     expect(home.tabBarActiveTintColor).toBe(colors.onAccent);
     expect(home.tabBarInactiveTintColor).toBe(colors.onDarkInactive);
-    expect(me.tabBarStyle).toMatchObject({ backgroundColor: colors.surface, borderTopWidth: 1, height: 8 + 52 + 34 });
     expect(me.tabBarActiveTintColor).toBe(colors.accent);
     expect(me.tabBarInactiveTintColor).toBe(colors.muted);
+  });
+
+  it('hides the icons from VoiceOver so the buttons read only their labels', async () => {
+    await render(<TabsLayout />);
+    for (const { options } of screens) {
+      expect(options.tabBarIcon({ color: colors.onAccent }).props).toMatchObject({
+        accessible: false,
+        accessibilityElementsHidden: true,
+        importantForAccessibility: 'no-hide-descendants',
+      });
+    }
   });
 });

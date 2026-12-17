@@ -1,4 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useCurrentUser, useSignOut } from '@/features/auth/hooks/useAuthActions';
@@ -11,13 +12,14 @@ export default function MeScreen() {
   const { user, isLoading } = useCurrentUser();
   const signOut = useSignOut();
   const router = useRouter();
+  const tabBarHeight = useBottomTabBarHeight();
   const { application, refetch } = useMyDesignerApplication();
 
   // 回到「我的」時重新取得：上次載入失敗，或申請剛被指令審核。
   useFocusEffect(refetch);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: tabBarHeight }]}>
       <Text style={styles.title}>Morrow</Text>
       <Text style={styles.text}>{isLoading ? '載入中…' : user ? `已登入：${user.email}` : ''}</Text>
       <DesignerEntry

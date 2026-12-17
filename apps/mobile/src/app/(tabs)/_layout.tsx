@@ -6,17 +6,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts } from '@/ui/theme';
 
-// 分頁列照畫布畫：首頁（Main.dc.html）深色、我的（Me.dc.html）淺色。
+// 分頁列透明、浮在畫面上（absolute），畫面延伸到它底下；只有圖示和文字的顏色依畫面不同。
 // 列的樣式取自目前這個畫面的 options，所以每個畫面各自設定。
 const contentHeight = 52;
 const paddingTop = 8;
 
 type ScreenOptions = NonNullable<ComponentProps<typeof Tabs.Screen>['options']>;
 
-type Look = { background: string; border?: string; active: string; inactive: string };
+type Look = { active: string; inactive: string };
 
-const dark: Look = { background: colors.tabBarDark, active: colors.onAccent, inactive: colors.onDarkInactive };
-const light: Look = { background: colors.surface, border: colors.divider, active: colors.accent, inactive: colors.muted };
+const dark: Look = { active: colors.onAccent, inactive: colors.onDarkInactive };
+const light: Look = { active: colors.accent, inactive: colors.muted };
 
 function screenOptions(
   look: Look,
@@ -31,11 +31,13 @@ function screenOptions(
     tabBarInactiveTintColor: look.inactive,
     tabBarStyle: {
       // 高度包含 Tabs 加上的底部 safe area padding。
+      position: 'absolute',
       height: paddingTop + contentHeight + bottomInset,
       paddingTop,
-      backgroundColor: look.background,
-      borderTopWidth: look.border ? 1 : 0,
-      borderTopColor: look.border,
+      backgroundColor: 'transparent',
+      borderTopWidth: 0,
+      elevation: 0,
+      shadowOpacity: 0,
     },
     tabBarItemStyle: { gap: 4 },
     tabBarLabelStyle: { fontSize: 11 },
@@ -44,7 +46,17 @@ function screenOptions(
         {children}
       </Label>
     ),
-    tabBarIcon: ({ color }) => <SymbolView name={icon} size={24} tintColor={color} />,
+    // 圖示只是裝飾，不讓 VoiceOver 讀出 SF Symbol 的名稱；按鈕由文字標籤命名。
+    tabBarIcon: ({ color }) => (
+      <SymbolView
+        name={icon}
+        size={24}
+        tintColor={color}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+    ),
   };
 }
 

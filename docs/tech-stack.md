@@ -191,8 +191,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 | ground | `#FFF7F8` |
 | surface / onAccent | `#FFFFFF` |
 | onDarkMuted | `#F3E6EC`（深色影片底上的次要文字） |
-| tabBarDark | `#140D11`（首頁分頁列的深色底） |
-| onDarkInactive | `#C9B6BF`（首頁分頁列未選取的圖示和文字） |
+| onDarkInactive | `#C9B6BF`（首頁分頁列未選取的圖示和文字（分頁列透明，底下是影片）） |
 | border | `#EBD5DD`（輸入框、按鈕外框） |
 | divider | `#F0E1E6`（分隔線、卡片外框） |
 | chip | `#FFF0F4` |

@@ -89,7 +89,7 @@ CREATE INDEX works_feed ON works (published_at DESC, id DESC)
 
 ### 路由與外框
 
-- 新增 `app/(tabs)/_layout.tsx`，用 Expo Router 的 `Tabs`（JS 分頁列，樣式照畫布：首頁深色、我的淺色）做底部分頁列：`(tabs)/index.tsx`（首頁＝影片流）、`(tabs)/me.tsx`（我的）。
+- 新增 `app/(tabs)/_layout.tsx`，用 Expo Router 的 `Tabs`（JS 分頁列）做底部分頁列；分頁列透明、`position: 'absolute'`，畫面（影片）延伸到分頁列底下，首頁用 `useBottomTabBarHeight()` 讓作品資訊避開分頁列，我的頁加同樣高度的底部 padding；圖示只是裝飾，對 VoiceOver 隱藏，按鈕只讀「首頁」「我的」：`(tabs)/index.tsx`（首頁＝影片流）、`(tabs)/me.tsx`（我的）。
 - 暫時首頁 `app/index.tsx` 的內容（`DesignerEntry`、登出、刪除帳號）搬到 `me.tsx`，註明是暫時入口，#10 做正式內容。
 - 其他頁面（設計師頁、作品播放頁、上傳、申請、刪除帳號等）維持在根 `Stack`，進入時蓋住分頁列。根 `_layout.tsx` 已登入的那一組把 `index` 換成 `(tabs)`。
 
@@ -146,6 +146,6 @@ feature 之間不互相 import：`FeedPager` 接受頁面傳入的 `renderOverla
   - 結果（2026-12-17，iPhone、iOS 27.2.1、Release 版）：可行，一次手勢只前進一格，停下來都對齊格子，不需要備案。連續快速滑時，上一次還沒停下就接著滑，中途不會觸發 `onMomentumScrollEnd`，「目前這支」在最後停下時才一次換過去；中間經過的影片只閃過封面，停下的那支沒有預載，先顯示封面再播放。這符合「停下來才播放、先顯示封面」，不另外處理。
 - 淡入的時間長度、空狀態和結尾格的文案。
 
-- 原生分頁列已依使用者要求，於 2026-12-18 換成照畫布畫的 JS 分頁列。
+- 原生分頁列已依使用者要求，於 2026-12-18 換成 JS 分頁列，之後同日再改成透明、浮在畫面上（影片延伸到分頁列底下）。
 
 以下是寫設計文件時由我（Claude）決定、沒有和使用者逐一確認的地方：`GET /v1/feed` 的路徑和 `feed` tag、部分索引、`DesignersByID`、剩 5 支時載入下一頁、作品播放頁也加「聯繫設計師」並改成收合／展開、單支播放失敗的處理；收合時沒有描述改顯示標籤、只有名字時不能點、展開內容超過半個畫面時捲動、換作品一律回到收合。

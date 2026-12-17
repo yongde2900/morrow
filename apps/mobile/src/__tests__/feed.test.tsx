@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import FeedScreen from '@/app/(tabs)/index';
 
 const mockRouter = { push: jest.fn() };
+jest.mock('expo-router/js-tabs', () => ({ useBottomTabBarHeight: () => 0 }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useIsFocused: () => true }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-video', () => {

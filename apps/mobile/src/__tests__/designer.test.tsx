@@ -14,6 +14,7 @@ let mockApplication: unknown;
 let mockIsDesigner = false;
 let mockLoadFailed = false;
 
+jest.mock('expo-router/js-tabs', () => ({ useBottomTabBarHeight: () => 0 }));
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return {
