@@ -7,3 +7,4 @@ export type { HTTPStatusCodes } from './app/app';
 export * from './app/app';
 export * from './auth/auth';
 export * from './designer/designer';
+export * from './work/work';

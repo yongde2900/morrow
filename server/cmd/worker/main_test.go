@@ -8,7 +8,9 @@ import (
 
 	upstream "github.com/riverqueue/river"
 
+	"github.com/yongde2900/morrow/server/cmd/internal/videohost"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
+	"github.com/yongde2900/morrow/server/internal/platform/redis/redistest"
 	"github.com/yongde2900/morrow/server/internal/platform/river"
 )
 
@@ -64,5 +66,29 @@ func TestStopClientCancelsRunningJobsAfterTimeout(t *testing.T) {
 	case <-client.Stopped():
 	default:
 		t.Error("client is not stopped")
+	}
+}
+
+// 每個 Worker 都要註冊，不然排到的工作 River 會無法執行；client 也要能正常啟動和停止。
+func TestNewClientAssemblesAndStarts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	t.Setenv("VIDEO_HOST", "cloudflare")
+	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "acct")
+	t.Setenv("CLOUDFLARE_STREAM_TOKEN", "token")
+	t.Setenv("CLOUDFLARE_STREAM_CUSTOMER_CODE", "code")
+	video, err := videohost.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newClient(dbtest.New(t), redistest.New(t), video)
+	if err != nil {
+		t.Fatalf("newClient() error = %v", err)
+	}
+	if err := client.Start(ctx); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if err := client.Stop(ctx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
 	}
 }

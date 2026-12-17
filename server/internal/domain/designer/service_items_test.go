@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 func validItem(name string) ServiceItemInput {
@@ -265,10 +266,29 @@ func TestDeleteUserDataRemovesServiceItems(t *testing.T) {
 	makeDesigner(t, d, userID)
 	addItems(t, s, userID, "剪髮")
 
-	if err := s.DeleteUserData(context.Background(), userID); err != nil {
+	if err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.DeleteUserData(ctx, tx, userID) }); err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
 	}
 	if n := count(t, d, "SELECT count(*) FROM designer_services WHERE designer_id = ?", userID); n != 0 {
 		t.Fatalf("designer_services = %d, want 0", n)
+	}
+}
+
+func TestServiceItemsByID(t *testing.T) {
+	s, userID := newDesigner(t)
+	ctx := context.Background()
+	ids := addItems(t, s, userID, "剪髮", "染髮")
+
+	got, err := s.ServiceItemsByID(ctx, []uuid.UUID{ids[0], ids[1], uuid.Must(uuid.NewV7())})
+	if err != nil {
+		t.Fatalf("ServiceItemsByID() error = %v", err)
+	}
+	if len(got) != 2 || got[ids[0]].Name != "剪髮" || got[ids[1]].Name != "染髮" {
+		t.Errorf("ServiceItemsByID() = %+v", got)
+	}
+
+	got, err = s.ServiceItemsByID(ctx, []uuid.UUID{})
+	if err != nil || got == nil || len(got) != 0 {
+		t.Errorf("empty ids: got %v, %v; want empty non-nil map", got, err)
 	}
 }

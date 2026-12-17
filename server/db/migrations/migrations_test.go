@@ -133,6 +133,108 @@ func TestDesignerServicesCascadeAndIndex(t *testing.T) {
 	}
 }
 
+// 作品的外鍵：服務刪掉作品保留、設計師是跨領域不能 cascade。
+func TestWorksForeignKeyActions(t *testing.T) {
+	d := dbtest.New(t)
+
+	for name, want := range map[string]string{
+		"works_service_id_fkey":  "n",
+		"works_designer_id_fkey": "a",
+	} {
+		var got string
+		err := d.Bun().QueryRowContext(context.Background(),
+			"SELECT confdeltype FROM pg_constraint WHERE conname = ?", name).Scan(&got)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got != want {
+			t.Errorf("%s confdeltype = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// 外鍵欄位都要有以它開頭的索引；moderation_actions 靠 (target_type, target_id) 查紀錄。
+func TestWorkTablesIndexes(t *testing.T) {
+	d := dbtest.New(t)
+
+	for _, c := range []struct{ table, column string }{
+		{"works", "designer_id"},
+		{"works", "service_id"},
+		{"works", "tag_ids"},
+		{"style_tags", "category_id"},
+		{"moderation_actions", "target_type"},
+	} {
+		var exists bool
+		err := d.Bun().QueryRowContext(context.Background(), `SELECT EXISTS (
+			SELECT 1 FROM pg_index i
+			JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+			WHERE i.indrelid = ?::regclass AND a.attname = ?)`, c.table, c.column).Scan(&exists)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !exists {
+			t.Errorf("%s.%s is not the first column of any index", c.table, c.column)
+		}
+	}
+
+	var exists bool
+	err := d.Bun().QueryRowContext(context.Background(), `SELECT EXISTS (
+		SELECT 1 FROM pg_indexes WHERE tablename = 'moderation_actions' AND indexdef LIKE '%(target_type, target_id)')`).Scan(&exists)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Error("moderation_actions (target_type, target_id) is not indexed")
+	}
+}
+
+func TestStyleTagsSeeded(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+
+	var categories int
+	if err := d.Bun().QueryRowContext(ctx, "SELECT count(*) FROM style_categories WHERE id = 'hair'").Scan(&categories); err != nil {
+		t.Fatal(err)
+	}
+	if categories != 1 {
+		t.Errorf("style_categories hair rows = %d, want 1", categories)
+	}
+
+	var tags int
+	if err := d.Bun().QueryRowContext(ctx, "SELECT count(*) FROM style_tags WHERE category_id = 'hair'").Scan(&tags); err != nil {
+		t.Fatal(err)
+	}
+	if tags < 15 {
+		t.Errorf("hair style_tags = %d, want at least 15", tags)
+	}
+}
+
+func TestWorkStatusCheck(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+
+	userID := uuid.Must(uuid.NewV7())
+	if _, err := d.Bun().ExecContext(ctx,
+		"INSERT INTO users (id, email, password_hash) VALUES (?, 'w@example.com', 'x')", userID); err != nil {
+		t.Fatal(err)
+	}
+	appID := uuid.Must(uuid.NewV7())
+	if _, err := d.Bun().ExecContext(ctx, `INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
+		VALUES (?, ?, 'approved', 'd', 's', 'i', ARRAY['hair'], now())`, appID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Bun().ExecContext(ctx, "INSERT INTO designers (user_id, application_id, display_name, instagram, skills) VALUES (?, ?, 'd', 'i', ARRAY['hair'])", userID, appID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := d.Bun().ExecContext(ctx, `INSERT INTO works (id, designer_id, video_id, status, cover_time_ms)
+		VALUES (?, ?, 'v1', 'draft', 0)`, uuid.Must(uuid.NewV7()), userID)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+		t.Errorf("status draft: error = %v, want check violation (23514)", err)
+	}
+}
+
 // River 自己的 migrator 靠 river_migration 判斷哪些版本套用過。
 func TestRiverMigrationVersionsRecorded(t *testing.T) {
 	d := dbtest.New(t)

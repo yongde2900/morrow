@@ -36,7 +36,7 @@
 
 ## 後端分層（`server/internal/`）
 
-本節和下一節是分層規則的唯一來源，修改分層時只改這裡。
+本節和下一節是分層規則的唯一來源，修改分層時只改這裡。新增領域或處理跨領域功能時，先讀 `docs/domain-boundaries.md`（怎麼切領域、跨領域的六種做法）。
 
 - **領域 package**：放在 `server/internal/domain/<領域>/`：`auth`、`designer`、`shop`、`work`、`social`、`moderation`。每個領域有 `service.go`（業務邏輯，對外公開 `Service`）、`store.go`（bun 查詢，只給同 package 使用）、`cache.go`（Redis 操作，只給同 package 使用；用到 Redis 的領域才有；service 只透過 cache 存取 Redis，不直接持有 Redis client）、`model.go`（領域型別）；檔案太大時依主題拆開，例如 `service_comment.go`。
 - **Redis 只放可以遺失的資料**：遺失了也能接受，而且要往安全的方向失敗（例如登出、要求重試），不能造成資料錯誤或權限錯誤。必須保留的資料放 Postgres。因此 Redis 的存取層叫 `cache`，部署不開持久化。
@@ -85,11 +85,12 @@
   - 工作的參數型別（`JobArgs`）放在發起工作的領域或流程 package，讓它能在自己的交易裡排工作，不必 import `worker`。
   - 執行工作的程式（`Worker` 實作）放在 `worker`，import 參數型別，呼叫對應的 `Service`。
 - **跨領域流程 package**：放在 `server/internal/flow/<流程>/`，依主題命名，位在領域之上。`account`（帳號生命週期，例如刪除帳號）、`enforcement`（管理員的審核決定：影片審核、隱藏留言、停權）。它們可以 import 任何領域；領域 package 不 import 它們。新的跨領域流程依主題在 `flow/` 底下另建 package；`flow/` 和 `domain/`、`platform/` 一樣只是分組的目錄，不在裡面直接放程式碼，也不建立 `usecase` 這類收納所有流程的 package。
-- **刪除中帳號的隱藏**：顯示使用者內容的領域，在自己的表上存隱藏狀態（例如 `designers.hidden_at`），並提供 `HideUser(ctx, userID)`、`UnhideUser(ctx, userID)`。`account` 把它們放進傳給 `auth` 的函式，在 `auth` 開的同一個交易裡設定，和帳號狀態一起提交。查詢只看自己的欄位，不 JOIN `users`，也不先向 `auth` 取清單。
-- **`platform/`**（`db`、`redis`、`cloudflare`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
+- **刪除中帳號的隱藏**：顯示使用者內容的領域，在自己的表上存隱藏狀態（例如 `designers.hidden_at`），並提供 `HideUser(ctx, tx, userID)`、`UnhideUser(ctx, tx, userID)`。`account` 把它們放進傳給 `auth` 的函式，用 `auth` 開的交易（`tx`）設定，和帳號狀態一起提交。查詢只看自己的欄位，不 JOIN `users`，也不先向 `auth` 取清單。
+- **`platform/`**（`db`、`redis`、`cloudflare`、`localvideo`、`river`、`logctx`；測試用的 `logtest`、`db/dbtest`、`redis/redistest`）：任何 package 都可以使用；`platform` 不 import 任何領域或流程 package。
 - **和領域無關的工具**：其他領域也可能用到的工具，一開始就放在 `internal/` 下依內容命名的共用 package（例如 `textutil`：移除零寬字元、檢查控制字元的 `Normalize`），不放在領域 package 裡；不建立 `util`、`common` 這類說不出內容的 package。
 - **依賴注入**：依賴用建構式注入，在 `cmd/` 組裝。Postgres、Redis 等能在本機以 docker 執行的依賴，直接使用具體型別；呼叫第三方服務時，由使用的領域或流程 package 定義只含所需方法的小 interface，方法只用標準型別或 `platform` 的型別，實作放在 `platform/<服務>/`，測試時注入 fake。
-- **交易**：`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context) error) error`，把交易放進 context；store 一律從 context 取得連線，所以同一個交易可以跨多個 store 和 River 工作。目前 `platform/river` 的 client 用 pgx driver，還不能在 `RunInTx`（bun 交易）裡排工作；第一次需要在交易裡排工作時，先加用 `riverdatabasesql` 的 insert-only client（取 `bun.Tx` 底下的 `*sql.Tx`）。
+- **交易**：明確傳遞，不放進 context。`platform/db` 提供 `RunInTx(ctx, fn func(ctx context.Context, tx bun.Tx) error) error`；store 在 service 建構時注入連線池（`&store{db: d.Bun()}`），`withTx(tx)` 回傳綁在交易上的 `txStore`：store 的查詢都能透過它跑在交易裡，鎖資料列的查詢只定義在 `txStore` 上，沒有交易就呼叫不到。service 在交易外用 `s.store`，在 `RunInTx` 裡用 `st := s.store.withTx(tx)`，並把 `tx` 傳給要一起提交的函式。要和呼叫者一起提交的公開方法（`HideUser`、`DeleteUserData`、`auth.LockDeletionState`、`moderation.Record`、`work.Hide` 等）收 `tx bun.Tx`、自己不開交易，跨領域共用同一個交易就靠把 `tx` 傳過去；`platform/river` 的 `Inserter.InsertTx(ctx, tx, …)` 在同一個交易裡排工作，隨交易 commit 或 rollback。`RunInTx` 不支援巢狀，已經有 `tx` 時往下傳，不再開交易；`fn` 裡不要用 `s.store` 或 `s.db.Bun()` 查詢，那會跑在交易外，碰到交易自己鎖住的列會死鎖。
+- **交易裡不呼叫外部服務**（Cloudflare 等第三方 API）：外部呼叫會讓交易和它持有的鎖跟著等，而且交易 rollback 時外部的變更收不回來。需要外部服務的結果才能寫入時，先在交易外呼叫，再開交易寫入，交易失敗時視需要在交易外補償（例如刪掉會持續計費的資源）；寫入之後才需要通知外部時，在交易裡用 `InsertTx` 排 River 工作，commit 之後由 worker 呼叫並重試。
 - **錯誤**：領域回傳 `apperr.Error{Code, Status, Title}`；`handler` 轉成 RFC 9457 `application/problem+json`。其他錯誤一律回 500、`code` 為 `INTERNAL`，完整錯誤只寫進 log。
 - **log**：正式執行的 log 是 JSON（`logctx.New`）。請求內的 log 一律用 `slog.*Context` 傳入請求的 context，`request_id` 由 `platform/logctx` 自動加上；每個請求由 `handler` 的 access log 寫一行（method、path、status、bytes、耗時），不記 query、header、body；panic 由 `handler` 的 `recoverPanic` 記錄。耗時一律記毫秒，欄位名 duration_ms。
 - **測試**：service 和 store 用真的 Postgres（docker compose，含 PostGIS、pgvector）；cache 的測試用 `redistest`；handler 用 `httptest`。
@@ -127,7 +128,7 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
   - 跨領域的外鍵不寫 `ON DELETE`（預設 `NO ACTION`，擋下刪除）。刪除時由跨領域流程 package（例如 `account`）依領域依賴方向，從最上層往下呼叫各領域 `Service` 的刪除方法，最後刪被依賴的那一方。
   - 子資料要在父資料刪掉之後保留時，用 `ON DELETE SET NULL`。
   - `moderation` 只存其他領域的 ID、不設外鍵，不受影響。
-- 背景工作：`make worker` 啟動執行 River 工作的程式（先 `make db-up`、`make migrate`）。啟動時和之後每 24 小時刪除一次到期的帳號。
+- 背景工作：`make worker` 啟動執行 River 工作的程式（先 `make db-up`、`make migrate`）。啟動時和之後每 24 小時刪除一次到期的帳號。每 5 分鐘對帳處理中的作品。`make api`、`make worker`、`make work-hide`/`make work-unhide` 需要在 `.env` 設定 `VIDEO_HOST`（`local` 或 `cloudflare`，見 `.env.example` 和 `docs/cloudflare-stream.md`；`local` 需要 ffmpeg）。
 
 ## 設計師申請審核
 
@@ -136,6 +137,15 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 1. `make designer-applications`：列出審核中的申請，每行開頭是申請的 id。
 2. `make designer-approve id=<id>`：核准，申請人成為設計師。
 3. `make designer-reject id=<id> reason="<原因>"`：駁回，原因需要 1 到 200 個字。原因裡不要用 `"`、`` ` ``、`$`，make 會把原因交給 shell 展開。
+
+## 作品下架
+
+管理後台（開發順序 2.6）完成前的暫時做法，用指令下架。指令連的是 `DATABASE_URL`，並依 `VIDEO_HOST` 組裝影片服務（`cloudflare` 需要 Cloudflare 的設定；`local` 不需要 webhook secret），下架後讓影片停止公開播放。
+
+1. `make work-hide id=<id> reason="<原因>"`：下架已發布的作品，原因需要 1 到 200 個字。原因裡不要用 `"`、`` ` ``、`$`，make 會把原因交給 shell 展開。
+2. `make work-unhide id=<id>`：恢復被下架的作品。
+
+影片服務失敗時指令回報錯誤，但資料庫已經改好；重新執行同一個指令會回報 `WORK_STATUS_CONFLICT`，同時再對齊一次影片服務的公開狀態，不會多記一筆審核紀錄。
 
 ## API 變更
 

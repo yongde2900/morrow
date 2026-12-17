@@ -23,9 +23,9 @@ func setupItems(t *testing.T) (*db.DB, context.Context) {
 	return d, ctx
 }
 
-func insertItem(t *testing.T, ctx context.Context, d *db.DB) {
+func insertItem(t *testing.T, ctx context.Context, tx bun.Tx) {
 	t.Helper()
-	if _, err := d.Conn(ctx).ExecContext(ctx, "INSERT INTO items (name) VALUES ('x')"); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO items (name) VALUES ('x')"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -43,8 +43,8 @@ func countItems(t *testing.T, d *db.DB) int {
 func TestRunInTxCommits(t *testing.T) {
 	d, ctx := setupItems(t)
 
-	err := d.RunInTx(ctx, func(ctx context.Context) error {
-		insertItem(t, ctx, d)
+	err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		insertItem(t, ctx, tx)
 		return nil
 	})
 	if err != nil {
@@ -58,8 +58,8 @@ func TestRunInTxCommits(t *testing.T) {
 func TestRunInTxRollsBackOnError(t *testing.T) {
 	d, ctx := setupItems(t)
 
-	err := d.RunInTx(ctx, func(ctx context.Context) error {
-		insertItem(t, ctx, d)
+	err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		insertItem(t, ctx, tx)
 		return errBoom
 	})
 	if !errors.Is(err, errBoom) {
@@ -79,57 +79,13 @@ func TestRunInTxRollsBackOnPanic(t *testing.T) {
 				t.Fatalf("recover() = %v, want boom", r)
 			}
 		}()
-		_ = d.RunInTx(ctx, func(ctx context.Context) error {
-			insertItem(t, ctx, d)
+		_ = d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+			insertItem(t, ctx, tx)
 			panic("boom")
 		})
 	}()
 
 	if n := countItems(t, d); n != 0 {
 		t.Fatalf("items = %d, want 0", n)
-	}
-}
-
-func TestNestedRunInTxJoinsOuterTransaction(t *testing.T) {
-	d, ctx := setupItems(t)
-
-	err := d.RunInTx(ctx, func(outer context.Context) error {
-		outerConn := d.Conn(outer)
-		if err := d.RunInTx(outer, func(inner context.Context) error {
-			if d.Conn(inner) != outerConn {
-				t.Error("nested RunInTx opened a new transaction, want the outer one")
-			}
-			insertItem(t, inner, d)
-			return nil
-		}); err != nil {
-			return err
-		}
-		return errBoom
-	})
-	if !errors.Is(err, errBoom) {
-		t.Fatalf("RunInTx() error = %v, want %v", err, errBoom)
-	}
-	if n := countItems(t, d); n != 0 {
-		t.Fatalf("items = %d, want 0: inner write must roll back with the outer transaction", n)
-	}
-}
-
-func TestConnOutsideTransactionIsPool(t *testing.T) {
-	d := dbtest.New(t)
-	if _, ok := d.Conn(context.Background()).(*bun.DB); !ok {
-		t.Fatalf("Conn() outside RunInTx = %T, want *bun.DB", d.Conn(context.Background()))
-	}
-}
-
-func TestConnInsideTransactionIsTx(t *testing.T) {
-	d := dbtest.New(t)
-	err := d.RunInTx(context.Background(), func(ctx context.Context) error {
-		if _, ok := d.Conn(ctx).(bun.Tx); !ok {
-			t.Errorf("Conn() inside RunInTx = %T, want bun.Tx", d.Conn(ctx))
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
 	"github.com/yongde2900/morrow/server/internal/platform/logtest"
@@ -144,7 +145,9 @@ func TestRouterLogsRejectedRequests(t *testing.T) {
 	d := dbtest.New(t)
 	authSvc := auth.NewService(d, redistest.New(t))
 	designerSvc := designer.NewService(d, authSvc)
-	router, err := NewRouter(Config{}, authSvc, designerSvc, account.NewService(authSvc, designerSvc, 0))
+	// 這個測試的請求都不會走到 work，不需要影片服務和 River。
+	workSvc := work.NewService(d, designerSvc, nil, nil)
+	router, err := NewRouter(Config{}, Deps{Auth: authSvc, Designer: designerSvc, Account: account.NewService(authSvc, designerSvc, workSvc, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}

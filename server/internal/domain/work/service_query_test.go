@@ -1,0 +1,417 @@
+package work
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+)
+
+// insertWorkRow 新增一支指定狀態的作品；published 的作品會有 published_at。
+func insertWorkRow(t *testing.T, d *db.DB, designerID uuid.UUID, status string, createdAt time.Time) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	_, err := d.Bun().ExecContext(context.Background(),
+		`INSERT INTO works (id, designer_id, video_id, status, cover_time_ms, created_at, published_at,
+			failure_reason, hidden_reason)
+		 VALUES (?, ?, ?, ?, 0, ?, CASE WHEN ? = 'published' THEN ?::timestamptz END,
+			CASE WHEN ? = 'failed' THEN 'transcode_failed' END, CASE WHEN ? = 'hidden' THEN 'spam' END)`,
+		id, designerID, "v-"+id.String(), status, createdAt, status, createdAt, status, status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func tagWork(t *testing.T, d *db.DB, workID uuid.UUID, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		_, err := d.Bun().ExecContext(context.Background(),
+			`INSERT INTO style_tags (id, category_id, name) VALUES (?, 'hair', ?) ON CONFLICT DO NOTHING`, uuid.Must(uuid.NewV7()), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = d.Bun().ExecContext(context.Background(),
+			`UPDATE works SET tag_ids = tag_ids || (SELECT id FROM style_tags WHERE category_id = 'hair' AND name = ?)
+			 WHERE id = ?`, name, workID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func workIDs(p *Page) []uuid.UUID {
+	ids := make([]uuid.UUID, len(p.Items))
+	for i, it := range p.Items {
+		ids[i] = it.Work.ID
+	}
+	return ids
+}
+
+func TestListMinePaginatesNewestFirst(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+	var all []uuid.UUID // 由舊到新
+	for i := 0; i < 35; i++ {
+		all = append(all, insertWorkRow(t, d, me, "published", base.Add(time.Duration(i)*time.Second)))
+	}
+
+	first, err := s.ListMine(ctx, me, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Items) != 30 || first.NextCursor == "" {
+		t.Fatalf("first page = %d items, cursor %q", len(first.Items), first.NextCursor)
+	}
+	if first.Items[0].Work.ID != all[34] || first.Items[29].Work.ID != all[5] {
+		t.Errorf("first page order wrong: %v ... %v", first.Items[0].Work.ID, first.Items[29].Work.ID)
+	}
+	if first.Items[0].Designer.UserID != me {
+		t.Errorf("Designer = %+v", first.Items[0].Designer)
+	}
+
+	second, err := s.ListMine(ctx, me, first.NextCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Items) != 5 || second.NextCursor != "" {
+		t.Fatalf("second page = %d items, cursor %q", len(second.Items), second.NextCursor)
+	}
+	if second.Items[0].Work.ID != all[4] || second.Items[4].Work.ID != all[0] {
+		t.Errorf("second page order wrong")
+	}
+}
+
+func TestListMineExactlyOnePageHasNoCursor(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	base := time.Now().UTC().Truncate(time.Microsecond)
+	for i := 0; i < pageSize; i++ {
+		insertWorkRow(t, d, me, "published", base.Add(time.Duration(i)*time.Second))
+	}
+	p, err := s.ListMine(context.Background(), me, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Items) != pageSize || p.NextCursor != "" {
+		t.Fatalf("page = %d items, cursor %q", len(p.Items), p.NextCursor)
+	}
+}
+
+func TestListMineTiedCreatedAtOrdersByIDWithoutGaps(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	want := map[uuid.UUID]bool{}
+	for i := 0; i < 32; i++ {
+		want[insertWorkRow(t, d, me, "published", at)] = true
+	}
+
+	first, err := s.ListMine(ctx, me, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.ListMine(ctx, me, first.NextCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := append(workIDs(first), workIDs(second)...)
+	if len(ids) != 32 {
+		t.Fatalf("got %d works, want 32", len(ids))
+	}
+	for i, id := range ids {
+		if !want[id] {
+			t.Errorf("unexpected or duplicate work %v", id)
+		}
+		delete(want, id)
+		if i > 0 && strings.Compare(ids[i-1].String(), id.String()) <= 0 {
+			t.Errorf("ids[%d] not in descending id order", i)
+		}
+	}
+}
+
+func TestListMineIncludesAllStatusesButNotOthers(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me, other := newDesigner(t, d), newDesigner(t, d)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	want := map[string]uuid.UUID{}
+	for i, status := range []string{"processing", "failed", "published", "hidden"} {
+		want[status] = insertWorkRow(t, d, me, status, now.Add(time.Duration(i)*time.Second))
+	}
+	insertWorkRow(t, d, other, "published", now)
+
+	p, err := s.ListMine(ctx, me, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]uuid.UUID{}
+	for _, it := range p.Items {
+		got[string(it.Work.Status)] = it.Work.ID
+	}
+	if !reflect.DeepEqual(got, want) || len(p.Items) != 4 {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+}
+
+func TestListMineNonDesignerIsEmpty(t *testing.T) {
+	s, d, _ := newTestService(t)
+	p, err := s.ListMine(context.Background(), createUser(t, d), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Items) != 0 || p.NextCursor != "" {
+		t.Errorf("page = %+v", p)
+	}
+}
+
+func TestListRejectsBadCursor(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	for _, cursor := range []string{"???", "MTIz"} {
+		if _, err := s.ListMine(context.Background(), me, cursor); !errors.Is(err, ErrInvalidCursor) {
+			t.Errorf("ListMine(%q) error = %v", cursor, err)
+		}
+		if _, err := s.ListPublished(context.Background(), me, cursor); !errors.Is(err, ErrInvalidCursor) {
+			t.Errorf("ListPublished(%q) error = %v", cursor, err)
+		}
+	}
+}
+
+func TestListPublishedOnlyShowsVisiblePublished(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	for _, status := range []string{"processing", "failed", "hidden"} {
+		insertWorkRow(t, d, me, status, now)
+	}
+	visible := insertWorkRow(t, d, me, "published", now)
+	hiddenOwner := insertWorkRow(t, d, me, "published", now)
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", hiddenOwner); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := s.ListPublished(ctx, me, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := workIDs(p); !reflect.DeepEqual(got, []uuid.UUID{visible}) {
+		t.Errorf("ids = %v, want [%v]", got, visible)
+	}
+}
+
+func TestListFillsTagsAndServices(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	serviceID := newServiceItem(t, d, me, "剪髮")
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	a := insertWorkRow(t, d, me, "published", now)
+	b := insertWorkRow(t, d, me, "published", now.Add(-time.Second))
+	tagWork(t, d, a, "層次剪", "韓系")
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET service_id = ? WHERE id = ?", serviceID, a); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := s.ListPublished(ctx, me, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Items) != 2 || p.Items[0].Work.ID != a || p.Items[1].Work.ID != b {
+		t.Fatalf("items = %v", workIDs(p))
+	}
+	var names []string
+	for _, tag := range p.Items[0].Tags {
+		names = append(names, tag.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"層次剪", "韓系"}) {
+		t.Errorf("tags = %v", names)
+	}
+	if p.Items[0].Service == nil || p.Items[0].Service.ID != serviceID {
+		t.Errorf("Service = %+v", p.Items[0].Service)
+	}
+	if p.Items[1].Service != nil || len(p.Items[1].Tags) != 0 {
+		t.Errorf("second item = %+v", p.Items[1])
+	}
+}
+
+func TestGetPublishedWorkWithRelations(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	serviceID := newServiceItem(t, d, me, "染髮")
+	id := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	tagWork(t, d, id, "奶茶棕", "霧感", "挑染")
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET service_id = ? WHERE id = ?", serviceID, id); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tag := range got.Tags {
+		names = append(names, tag.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"奶茶棕", "霧感", "挑染"}) {
+		t.Errorf("tags = %v", names)
+	}
+	if got.Service == nil || got.Service.Name != "染髮" || got.Designer.UserID != me || got.Work.ID != id {
+		t.Errorf("Detail = %+v", got)
+	}
+
+	// 服務被刪掉後 service_id 變 NULL。
+	if _, err := d.Bun().ExecContext(ctx, "DELETE FROM designer_services WHERE id = ?", serviceID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Service != nil || got.Work.ServiceID != nil {
+		t.Errorf("after service delete: Service = %+v, ServiceID = %v", got.Service, got.Work.ServiceID)
+	}
+}
+
+func TestGetHidesEverythingButVisiblePublished(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	now := time.Now().UTC()
+	ids := map[string]uuid.UUID{"unknown": uuid.Must(uuid.NewV7())}
+	for _, status := range []string{"processing", "hidden", "failed"} {
+		ids[status] = insertWorkRow(t, d, me, status, now)
+	}
+	ids["owner hidden"] = insertWorkRow(t, d, me, "published", now)
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", ids["owner hidden"]); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, id := range ids {
+		if _, err := s.Get(ctx, id); !errors.Is(err, ErrWorkNotFound) {
+			t.Errorf("%s: Get() error = %v, want ErrWorkNotFound", name, err)
+		}
+	}
+}
+
+// suggestions 把結果攤成 "名稱:數量" 方便比較。
+func suggestions(got []TagSuggestion) []string {
+	out := make([]string, len(got))
+	for i, g := range got {
+		out[i] = fmt.Sprintf("%s:%d", g.Tag.Name, g.WorkCount)
+	}
+	return out
+}
+
+func TestSearchTagsEmptyQueryOrdersByWorkCountThenName(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	now := time.Now().UTC()
+	// 清掉 migration 放入的標籤，結果才好預期。
+	if _, err := d.Bun().ExecContext(ctx, "DELETE FROM style_tags"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		tagWork(t, d, insertWorkRow(t, d, me, "published", now), "bbb", "ccc")
+	}
+	tagWork(t, d, insertWorkRow(t, d, me, "published", now), "aaa", "bbb")
+	tagWork(t, d, insertWorkRow(t, d, me, "published", now), "ddd")
+	// 不算：沒發布、隱藏帳號。
+	tagWork(t, d, insertWorkRow(t, d, me, "processing", now), "ddd", "zzz")
+	owner := insertWorkRow(t, d, me, "published", now)
+	tagWork(t, d, owner, "ddd", "zzz")
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", owner); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.SearchTags(ctx, CategoryHair, "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"bbb:3", "ccc:2", "aaa:1", "ddd:1", "zzz:0"}
+	if !reflect.DeepEqual(suggestions(got), want) {
+		t.Errorf("SearchTags() = %v, want %v", suggestions(got), want)
+	}
+}
+
+func TestSearchTagsMatchesContainedTextPrefixFirst(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	now := time.Now().UTC()
+	tagWork(t, d, insertWorkRow(t, d, me, "published", now), "層次剪", "剪影")
+	tagWork(t, d, insertWorkRow(t, d, me, "published", now), "層次剪")
+
+	got, err := s.SearchTags(ctx, CategoryHair, "剪")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 剪影以「剪」開頭排前面，即使層次剪的作品比較多。
+	want := []string{"剪影:1", "層次剪:2"}
+	if !reflect.DeepEqual(suggestions(got), want) {
+		t.Errorf("SearchTags(剪) = %v, want %v", suggestions(got), want)
+	}
+}
+
+func TestSearchTagsNormalizesQuery(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	tagWork(t, d, insertWorkRow(t, d, newDesigner(t, d), "published", time.Now().UTC()), "korean")
+
+	got, err := s.SearchTags(ctx, CategoryHair, "#ＫＯＲＥＡＮ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(suggestions(got), []string{"korean:1"}) {
+		t.Errorf("SearchTags() = %v", suggestions(got))
+	}
+}
+
+func TestSearchTagsTreatsWildcardsAsPlainCharacters(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	tagWork(t, d, insertWorkRow(t, d, me, "published", time.Now().UTC()), "100%", "a_b", "axb")
+
+	for q, want := range map[string][]string{"%": {"100%:1"}, "_": {"a_b:1"}} {
+		got, err := s.SearchTags(ctx, CategoryHair, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(suggestions(got), want) {
+			t.Errorf("SearchTags(%q) = %v, want %v", q, suggestions(got), want)
+		}
+	}
+}
+
+func TestSearchTagsReturnsAtMost20(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	names := make([]string, 25)
+	for i := range names {
+		names[i] = fmt.Sprintf("tag%02d", i)
+	}
+	tagWork(t, d, insertWorkRow(t, d, me, "published", time.Now().UTC()), names...)
+
+	got, err := s.SearchTags(ctx, CategoryHair, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 20 {
+		t.Errorf("len = %d, want 20", len(got))
+	}
+}

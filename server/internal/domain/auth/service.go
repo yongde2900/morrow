@@ -27,7 +27,7 @@ type Service struct {
 
 // NewService 建立 auth.Service。
 func NewService(d *db.DB, r *redis.Client) *Service {
-	return &Service{db: d, cache: &cache{redis: r}, store: &store{db: d}}
+	return &Service{db: d, cache: &cache{redis: r}, store: &store{db: d.Bun()}}
 }
 
 // Register 用 email 和密碼建立帳號，成功後直接登入。

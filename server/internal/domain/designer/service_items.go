@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/textutil"
 )
@@ -28,8 +29,9 @@ func (s *Service) AddServiceItem(ctx context.Context, userID uuid.UUID, in Servi
 	if item.ID, err = uuid.NewV7(); err != nil {
 		return nil, err
 	}
-	err = s.editServiceItems(ctx, userID, func(ctx context.Context) error {
-		items, err := s.store.serviceItems(ctx, userID)
+	err = s.editServiceItems(ctx, userID, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		items, err := st.serviceItems(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -41,7 +43,7 @@ func (s *Service) AddServiceItem(ctx context.Context, userID uuid.UUID, in Servi
 			item.Position = items[n-1].Position + 1
 		}
 		item.CreatedAt = item.UpdatedAt
-		return s.store.insertServiceItem(ctx, item)
+		return st.insertServiceItem(ctx, item)
 	})
 	if err != nil {
 		return nil, err
@@ -57,8 +59,9 @@ func (s *Service) UpdateServiceItem(ctx context.Context, userID, itemID uuid.UUI
 		return nil, err
 	}
 	item.ID = itemID
-	err = s.editServiceItems(ctx, userID, func(ctx context.Context) error {
-		return s.store.updateServiceItem(ctx, item)
+	err = s.editServiceItems(ctx, userID, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		return st.updateServiceItem(ctx, item)
 	})
 	if err != nil {
 		return nil, err
@@ -69,8 +72,9 @@ func (s *Service) UpdateServiceItem(ctx context.Context, userID, itemID uuid.UUI
 // DeleteServiceItem 刪除服務項目。
 // 不是設計師時回傳 ErrNotDesigner，不是自己的服務或不存在時回傳 ErrServiceNotFound。
 func (s *Service) DeleteServiceItem(ctx context.Context, userID, itemID uuid.UUID) error {
-	return s.editServiceItems(ctx, userID, func(ctx context.Context) error {
-		return s.store.deleteServiceItem(ctx, userID, itemID)
+	return s.editServiceItems(ctx, userID, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		return st.deleteServiceItem(ctx, userID, itemID)
 	})
 }
 
@@ -79,8 +83,9 @@ func (s *Service) DeleteServiceItem(ctx context.Context, userID, itemID uuid.UUI
 // 不是設計師時回傳 ErrNotDesigner。
 func (s *Service) ReorderServiceItems(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) ([]ServiceItem, error) {
 	var ordered []ServiceItem
-	err := s.editServiceItems(ctx, userID, func(ctx context.Context) error {
-		items, err := s.store.serviceItems(ctx, userID)
+	err := s.editServiceItems(ctx, userID, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		items, err := st.serviceItems(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -102,7 +107,7 @@ func (s *Service) ReorderServiceItems(ctx context.Context, userID uuid.UUID, ids
 			item.Position, item.UpdatedAt = position, now
 			ordered = append(ordered, item)
 		}
-		return s.store.reorderServiceItems(ctx, userID, ids, now)
+		return st.reorderServiceItems(ctx, userID, ids, now)
 	})
 	if err != nil {
 		return nil, err
@@ -110,21 +115,35 @@ func (s *Service) ReorderServiceItems(ctx context.Context, userID uuid.UUID, ids
 	return ordered, nil
 }
 
-// editServiceItems 在交易裡鎖住使用者、確認是設計師後執行 fn，
+// ServiceItemsByID 回傳 ids 對應的服務項目；不存在的 id 不在結果裡。
+func (s *Service) ServiceItemsByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ServiceItem, error) {
+	items, err := s.store.serviceItemsByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]ServiceItem, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	return byID, nil
+}
+
+// editServiceItems 在交易裡鎖住使用者、確認是設計師後執行 fn，fn 收到的 tx 就是這個交易；
 // 同一位設計師對服務項目的修改因此依序執行。
-func (s *Service) editServiceItems(ctx context.Context, userID uuid.UUID, fn func(ctx context.Context) error) error {
-	return s.db.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.store.lockUser(ctx, userID); err != nil {
+func (s *Service) editServiceItems(ctx context.Context, userID uuid.UUID, fn func(ctx context.Context, tx bun.Tx) error) error {
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		if err := st.lockUser(ctx, userID); err != nil {
 			return err
 		}
-		exists, err := s.store.designerExists(ctx, userID)
+		exists, err := st.designerExists(ctx, userID)
 		if err != nil {
 			return err
 		}
 		if !exists {
 			return ErrNotDesigner
 		}
-		return fn(ctx)
+		return fn(ctx, tx)
 	})
 }
 

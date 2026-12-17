@@ -38,9 +38,9 @@ func sessionCtx(res *AuthResult) context.Context {
 	return WithSession(context.Background(), res.User.ID, res.Token)
 }
 
-func noop(context.Context, uuid.UUID) error { return nil }
+func noop(context.Context, bun.Tx, uuid.UUID) error { return nil }
 
-func noData(context.Context) error { return nil }
+func noData(context.Context, bun.Tx) error { return nil }
 
 func reload(t *testing.T, s *Service, id uuid.UUID) *User {
 	t.Helper()
@@ -54,7 +54,7 @@ func reload(t *testing.T, s *Service, id uuid.UUID) *User {
 // setPending 直接把使用者設成刪除中，預定刪除時間是 scheduled。
 func setPending(t *testing.T, s *Service, id uuid.UUID, scheduled time.Time) {
 	t.Helper()
-	_, err := s.db.Conn(context.Background()).NewUpdate().Model((*User)(nil)).
+	_, err := s.db.Bun().NewUpdate().Model((*User)(nil)).
 		Set("deletion_requested_at = ?", scheduled.Add(-DeletionGracePeriod)).
 		Set("deletion_scheduled_at = ?", scheduled).
 		Where("id = ?", id).Exec(context.Background())
@@ -88,7 +88,7 @@ func pendingDeletion(t *testing.T, err error) (time.Time, string) {
 // assertRowLocked 確認另一條連線拿不到這個使用者的列鎖。
 func assertRowLocked(t *testing.T, s *Service, id uuid.UUID) {
 	t.Helper()
-	err := s.db.Conn(context.Background()).NewSelect().Model(new(User)).
+	err := s.db.Bun().NewSelect().Model(new(User)).
 		Where("id = ?", id).For("UPDATE NOWAIT").Scan(context.Background())
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
@@ -120,11 +120,11 @@ func TestRequestDeletionMarksUserAndRevokesAllSessions(t *testing.T) {
 	}
 
 	var hidden []uuid.UUID
-	scheduled, err := s.RequestDeletion(sessionCtx(reg), testPassword, func(ctx context.Context, id uuid.UUID) error {
+	scheduled, err := s.RequestDeletion(sessionCtx(reg), testPassword, func(ctx context.Context, tx bun.Tx, id uuid.UUID) error {
 		hidden = append(hidden, id)
 		assertRowLocked(t, s, id)
-		// ctx 帶著同一個交易：看得到還沒提交的刪除欄位。
-		u, err := s.store.getUserByID(ctx, id)
+		// tx 是同一個交易：看得到還沒提交的刪除欄位。
+		u, err := s.store.withTx(tx).getUserByID(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -179,7 +179,7 @@ func TestRequestDeletionWithWrongPasswordChangesNothing(t *testing.T) {
 	s := newTestService(t)
 	reg := registerUser(t, s, testEmail)
 
-	_, err := s.RequestDeletion(sessionCtx(reg), "wrong-horse", func(context.Context, uuid.UUID) error {
+	_, err := s.RequestDeletion(sessionCtx(reg), "wrong-horse", func(context.Context, bun.Tx, uuid.UUID) error {
 		t.Error("hide called for wrong password")
 		return nil
 	})
@@ -247,7 +247,7 @@ func TestRequestDeletionRollsBackWhenHideFails(t *testing.T) {
 	reg := registerUser(t, s, testEmail)
 	boom := errors.New("boom")
 
-	_, err := s.RequestDeletion(sessionCtx(reg), testPassword, func(context.Context, uuid.UUID) error { return boom })
+	_, err := s.RequestDeletion(sessionCtx(reg), testPassword, func(context.Context, bun.Tx, uuid.UUID) error { return boom })
 	if err != boom {
 		t.Fatalf("RequestDeletion() error = %v, want the hide error unchanged", err)
 	}
@@ -308,10 +308,10 @@ func TestCancelDeletionRestoresAccount(t *testing.T) {
 	token := cancelTokenFromLogin(t, s, testEmail)
 
 	var unhidden []uuid.UUID
-	res, err := s.CancelDeletion(context.Background(), token, func(ctx context.Context, id uuid.UUID) error {
+	res, err := s.CancelDeletion(context.Background(), token, func(ctx context.Context, tx bun.Tx, id uuid.UUID) error {
 		unhidden = append(unhidden, id)
 		assertRowLocked(t, s, id)
-		u, err := s.store.getUserByID(ctx, id)
+		u, err := s.store.withTx(tx).getUserByID(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -422,7 +422,7 @@ func TestCancelDeletionAfterPurge(t *testing.T) {
 		t.Fatalf("PurgeIfDue() = %v, %v; want true", purged, err)
 	}
 
-	_, err := s.CancelDeletion(ctx, token, func(context.Context, uuid.UUID) error {
+	_, err := s.CancelDeletion(ctx, token, func(context.Context, bun.Tx, uuid.UUID) error {
 		t.Error("unhide called for deleted user")
 		return nil
 	})
@@ -442,7 +442,7 @@ func TestCancelDeletionRollsBackWhenUnhideFails(t *testing.T) {
 	token := cancelTokenFromLogin(t, s, testEmail)
 	boom := errors.New("boom")
 
-	_, err := s.CancelDeletion(ctx, token, func(context.Context, uuid.UUID) error { return boom })
+	_, err := s.CancelDeletion(ctx, token, func(context.Context, bun.Tx, uuid.UUID) error { return boom })
 	if err != boom {
 		t.Fatalf("CancelDeletion() error = %v, want the unhide error unchanged", err)
 	}
@@ -536,11 +536,12 @@ func TestPurgeIfDueDeletesDueUser(t *testing.T) {
 	setPending(t, s, reg.User.ID, now)
 
 	calls := 0
-	purged, err := s.PurgeIfDue(ctx, reg.User.ID, now, func(txCtx context.Context) error {
+	purged, err := s.PurgeIfDue(ctx, reg.User.ID, now, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
 		calls++
 		assertRowLocked(t, s, reg.User.ID)
-		// ctx 帶著同一個交易，使用者那一列此時還在。
-		_, err := s.store.getUserByID(txCtx, reg.User.ID)
+		// tx 是同一個交易，使用者那一列此時還在。
+		_, err := st.getUserByID(ctx, reg.User.ID)
 		assertSessionValid(t, s, reg.Token)
 		return err
 	})
@@ -564,7 +565,7 @@ func TestPurgeIfDueSkips(t *testing.T) {
 	normal := registerUser(t, s, "normal@example.com")
 
 	for name, id := range map[string]uuid.UUID{"not due": notDue.User.ID, "not pending": normal.User.ID, "missing": uuid.New()} {
-		purged, err := s.PurgeIfDue(ctx, id, now, func(context.Context) error {
+		purged, err := s.PurgeIfDue(ctx, id, now, func(context.Context, bun.Tx) error {
 			t.Errorf("%s: deleteData called", name)
 			return nil
 		})
@@ -584,7 +585,7 @@ func TestPurgeIfDueRollsBackWhenDeleteDataFails(t *testing.T) {
 	setPending(t, s, reg.User.ID, time.Now().Add(-time.Hour))
 	boom := errors.New("boom")
 
-	purged, err := s.PurgeIfDue(ctx, reg.User.ID, time.Now(), func(context.Context) error { return boom })
+	purged, err := s.PurgeIfDue(ctx, reg.User.ID, time.Now(), func(context.Context, bun.Tx) error { return boom })
 	if err != boom || purged {
 		t.Fatalf("PurgeIfDue() = %v, %v; want false and the deleteData error unchanged", purged, err)
 	}

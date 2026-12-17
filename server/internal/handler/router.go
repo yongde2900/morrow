@@ -8,13 +8,10 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/yongde2900/morrow/server/internal/api/gen"
-	"github.com/yongde2900/morrow/server/internal/domain/auth"
-	"github.com/yongde2900/morrow/server/internal/domain/designer"
-	"github.com/yongde2900/morrow/server/internal/flow/account"
 )
 
 // NewRouter 組裝 API：路由、請求驗證與認證 middleware、錯誤轉換。
-func NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service, accountSvc *account.Service) (http.Handler, error) {
+func NewRouter(cfg Config, deps Deps) (http.Handler, error) {
 	spec, err := gen.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("handler: load OpenAPI spec: %w", err)
@@ -23,9 +20,9 @@ func NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service,
 	if err != nil {
 		return nil, err
 	}
-	h := &Handler{cfg: cfg, auth: authSvc, designer: designerSvc, account: accountSvc}
+	h := &Handler{cfg: cfg, auth: deps.Auth, designer: deps.Designer, account: deps.Account, work: deps.Work}
 	strict := gen.NewStrictHandlerWithOptions(h,
-		[]gen.StrictMiddlewareFunc{authMiddleware(authSvc, protectedOperations(spec))},
+		[]gen.StrictMiddlewareFunc{authMiddleware(deps.Auth, protectedOperations(spec))},
 		gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  requestErrorHandler,
 			ResponseErrorHandlerFunc: responseErrorHandler,
@@ -33,6 +30,14 @@ func NewRouter(cfg Config, authSvc *auth.Service, designerSvc *designer.Service,
 	)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, accessLog, recoverPanic, validator)
-	return gen.HandlerFromMux(strict, r), nil
+	r.Use(middleware.RequestID, accessLog, recoverPanic, limitBody(1<<20, "/dev/video/uploads/"), validator)
+	gen.HandlerFromMux(strict, r)
+	// 下面這些路由不在規格裡：webhook 由影片服務呼叫，用簽章驗證，不用 token。
+	if cfg.VideoWebhookSecret != "" {
+		r.Post("/webhooks/video", h.videoWebhook)
+	}
+	if cfg.DevVideo != nil {
+		r.Handle("/dev/video/*", cfg.DevVideo)
+	}
+	return r, nil
 }

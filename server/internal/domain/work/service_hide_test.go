@@ -1,0 +1,161 @@
+package work
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/uptrace/bun"
+
+	"github.com/yongde2900/morrow/server/internal/platform/db"
+)
+
+// insertWithStatus 直接新增一支指定狀態的作品。
+func insertWithStatus(t *testing.T, d *db.DB, designerID uuid.UUID, status string) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	_, err := d.Bun().ExecContext(context.Background(),
+		"INSERT INTO works (id, designer_id, video_id, status, cover_time_ms) VALUES (?, ?, ?, ?, 0)",
+		id, designerID, "v-"+id.String(), status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func hiddenReason(t *testing.T, d *db.DB, id uuid.UUID) *string {
+	t.Helper()
+	var reason *string
+	if err := d.Bun().QueryRowContext(context.Background(), "SELECT hidden_reason FROM works WHERE id = ?", id).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	return reason
+}
+
+// hide 和 unhide 在自己開的交易裡呼叫 Hide、Unhide。
+func hide(s *Service, d *db.DB, id uuid.UUID, reason string) error {
+	return d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.Hide(ctx, tx, id, reason) })
+}
+
+func unhide(s *Service, d *db.DB, id uuid.UUID) error {
+	return d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.Unhide(ctx, tx, id) })
+}
+
+func TestHideAndUnhide(t *testing.T) {
+	s, d, _ := newTestService(t)
+	id := insertWithStatus(t, d, newDesigner(t, d), "published")
+
+	if err := hide(s, d, id, "  內容不當  "); err != nil {
+		t.Fatalf("Hide() error = %v", err)
+	}
+	if got := loadWork(t, d, id).Status; got != "hidden" {
+		t.Fatalf("status = %q, want hidden", got)
+	}
+	if r := hiddenReason(t, d, id); r == nil || *r != "內容不當" {
+		t.Fatalf("hidden_reason = %v, want 內容不當", r)
+	}
+
+	if err := unhide(s, d, id); err != nil {
+		t.Fatalf("Unhide() error = %v", err)
+	}
+	if got := loadWork(t, d, id).Status; got != "published" {
+		t.Fatalf("status = %q, want published", got)
+	}
+	if r := hiddenReason(t, d, id); r != nil {
+		t.Fatalf("hidden_reason = %q, want NULL", *r)
+	}
+}
+
+func TestHideValidatesReason(t *testing.T) {
+	s, d, _ := newTestService(t)
+	id := insertWithStatus(t, d, newDesigner(t, d), "published")
+
+	for name, reason := range map[string]string{
+		"empty":      "",
+		"blank":      " \t ",
+		"too long":   strings.Repeat("字", 201),
+		"long trims": " " + strings.Repeat("a", 201),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := hide(s, d, id, reason); !errors.Is(err, ErrInvalidHiddenReason) {
+				t.Fatalf("Hide() error = %v, want ErrInvalidHiddenReason", err)
+			}
+		})
+	}
+	if got := loadWork(t, d, id).Status; got != "published" {
+		t.Fatalf("status = %q, want published", got)
+	}
+
+	for _, reason := range []string{"字", strings.Repeat("字", 200)} {
+		other := insertWithStatus(t, d, newDesigner(t, d), "published")
+		if err := hide(s, d, other, reason); err != nil {
+			t.Fatalf("Hide(%d runes) error = %v", len([]rune(reason)), err)
+		}
+	}
+}
+
+func TestHideAndUnhideStatusErrors(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	designerID := newDesigner(t, d)
+
+	for _, status := range []string{"processing", "failed", "hidden"} {
+		id := insertWithStatus(t, d, designerID, status)
+		if err := hide(s, d, id, "原因"); !errors.Is(err, ErrWorkStatusConflict) {
+			t.Errorf("Hide(%s) error = %v, want ErrWorkStatusConflict", status, err)
+		}
+	}
+	for _, status := range []string{"processing", "failed", "published"} {
+		id := insertWithStatus(t, d, designerID, status)
+		if err := unhide(s, d, id); !errors.Is(err, ErrWorkStatusConflict) {
+			t.Errorf("Unhide(%s) error = %v, want ErrWorkStatusConflict", status, err)
+		}
+	}
+
+	missing := uuid.Must(uuid.NewV7())
+	if err := hide(s, d, missing, "原因"); !errors.Is(err, ErrWorkNotFound) {
+		t.Errorf("Hide(missing) error = %v, want ErrWorkNotFound", err)
+	}
+	if err := unhide(s, d, missing); !errors.Is(err, ErrWorkNotFound) {
+		t.Errorf("Unhide(missing) error = %v, want ErrWorkNotFound", err)
+	}
+	if err := s.SyncVisibility(ctx, missing); !errors.Is(err, ErrWorkNotFound) {
+		t.Errorf("SyncVisibility(missing) error = %v, want ErrWorkNotFound", err)
+	}
+}
+
+func TestSyncVisibility(t *testing.T) {
+	for status, wantPublic := range map[string]bool{
+		"published":  true,
+		"hidden":     false,
+		"processing": false,
+		"failed":     false,
+	} {
+		t.Run(status, func(t *testing.T) {
+			s, d, fake := newTestService(t)
+			id := insertWithStatus(t, d, newDesigner(t, d), status)
+			var videoID string
+			if err := d.Bun().QueryRowContext(context.Background(), "SELECT video_id FROM works WHERE id = ?", id).Scan(&videoID); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := s.SyncVisibility(context.Background(), id); err != nil {
+				t.Fatalf("SyncVisibility() error = %v", err)
+			}
+			if len(fake.setPublic) != 1 || fake.setPublic[0] != (setPublicCall{videoID, wantPublic}) {
+				t.Fatalf("SetPublic calls = %+v, want one {%s %v}", fake.setPublic, videoID, wantPublic)
+			}
+		})
+	}
+
+	t.Run("video error is returned", func(t *testing.T) {
+		s, d, fake := newTestService(t)
+		fake.setPublicErr = errors.New("cloudflare down")
+		id := insertWithStatus(t, d, newDesigner(t, d), "hidden")
+		if err := s.SyncVisibility(context.Background(), id); !errors.Is(err, fake.setPublicErr) {
+			t.Fatalf("SyncVisibility() error = %v, want %v", err, fake.setPublicErr)
+		}
+	})
+}

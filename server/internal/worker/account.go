@@ -8,6 +8,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 )
 
@@ -46,13 +47,18 @@ func (w *AccountPurge) Timeout(*river.Job[account.PurgeArgs]) time.Duration {
 	return accountPurgeTimeout
 }
 
-// PeriodicJobs 回傳要定期執行的工作：每 24 小時刪除一次到期帳號，啟動時也執行一次。
+// PeriodicJobs 回傳要定期執行的工作：每 24 小時刪除一次到期帳號，啟動時也執行一次；每 5 分鐘向影片服務對帳。
 func PeriodicJobs() []*river.PeriodicJob {
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(
 			river.PeriodicInterval(accountPurgeInterval),
 			func() (river.JobArgs, *river.InsertOpts) { return account.PurgeArgs{}, nil },
 			&river.PeriodicJobOpts{RunOnStart: true},
+		),
+		river.NewPeriodicJob(
+			river.PeriodicInterval(workReconcileInterval),
+			func() (river.JobArgs, *river.InsertOpts) { return work.ReconcileArgs{}, nil },
+			nil,
 		),
 	}
 }

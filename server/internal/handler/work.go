@@ -1,0 +1,168 @@
+package handler
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/yongde2900/morrow/server/internal/api/gen"
+	"github.com/yongde2900/morrow/server/internal/domain/auth"
+	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
+)
+
+func (h *Handler) ListStyleTags(ctx context.Context, req gen.ListStyleTagsRequestObject) (gen.ListStyleTagsResponseObject, error) {
+	suggestions, err := h.work.SearchTags(ctx, string(req.Params.Category), stringValue(req.Params.Q))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]gen.StyleTag, len(suggestions))
+	for i, s := range suggestions {
+		items[i] = gen.StyleTag{Id: s.Tag.ID.String(), Name: s.Tag.Name, WorkCount: s.WorkCount}
+	}
+	return gen.ListStyleTags200JSONResponse{Items: items}, nil
+}
+
+func (h *Handler) CreateMyWork(ctx context.Context, req gen.CreateMyWorkRequestObject) (gen.CreateMyWorkResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	in := work.CreateInput{
+		Description: stringValue(req.Body.Description),
+		Tags:        req.Body.Tags,
+		CoverTimeMS: req.Body.CoverTimeMs,
+		SizeBytes:   req.Body.SizeBytes,
+	}
+	if req.Body.ServiceId != nil {
+		id, err := uuid.Parse(*req.Body.ServiceId)
+		if err != nil {
+			// 不是 UUID 的 id 不會對應到任何服務。
+			return nil, designer.ErrServiceNotFound
+		}
+		in.ServiceID = &id
+	}
+	detail, uploadURL, err := h.work.Create(ctx, userID, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateMyWork201JSONResponse{Work: h.toWork(*detail), UploadUrl: uploadURL}, nil
+}
+
+func (h *Handler) CancelMyWork(ctx context.Context, req gen.CancelMyWorkRequestObject) (gen.CancelMyWorkResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	workID, err := uuid.Parse(req.WorkId)
+	if err != nil {
+		return nil, work.ErrWorkNotFound
+	}
+	if err := h.work.CancelUpload(ctx, userID, workID); err != nil {
+		return nil, err
+	}
+	return gen.CancelMyWork204Response{}, nil
+}
+
+func (h *Handler) ListMyWorks(ctx context.Context, req gen.ListMyWorksRequestObject) (gen.ListMyWorksResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	page, err := h.work.ListMine(ctx, userID, stringValue(req.Params.Cursor))
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListMyWorks200JSONResponse(h.toWorkPage(page)), nil
+}
+
+func (h *Handler) ListDesignerWorks(ctx context.Context, req gen.ListDesignerWorksRequestObject) (gen.ListDesignerWorksResponseObject, error) {
+	userID, err := uuid.Parse(req.UserId)
+	if err != nil {
+		// 不是 UUID 的 id 不會對應到任何設計師。
+		return nil, designer.ErrDesignerNotFound
+	}
+	page, err := h.work.ListPublished(ctx, userID, stringValue(req.Params.Cursor))
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListDesignerWorks200JSONResponse(h.toWorkPage(page)), nil
+}
+
+func (h *Handler) GetWork(ctx context.Context, req gen.GetWorkRequestObject) (gen.GetWorkResponseObject, error) {
+	workID, err := uuid.Parse(req.WorkId)
+	if err != nil {
+		return nil, work.ErrWorkNotFound
+	}
+	detail, err := h.work.Get(ctx, workID)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetWork200JSONResponse(h.toWork(*detail)), nil
+}
+
+func (h *Handler) toWorkPage(p *work.Page) gen.WorkPage {
+	items := make([]gen.Work, len(p.Items))
+	for i, d := range p.Items {
+		items[i] = h.toWork(d)
+	}
+	page := gen.WorkPage{Items: items}
+	if p.NextCursor != "" {
+		page.NextCursor = &p.NextCursor
+	}
+	return page
+}
+
+// toWork 轉成 API 的作品。影片網址只在已發布時給：還沒審核通過的影片不能公開播放；下架原因只在 hidden 時給。
+func (h *Handler) toWork(d work.Detail) gen.Work {
+	w := d.Work
+	out := gen.Work{
+		Id:            w.ID.String(),
+		Status:        gen.WorkStatus(w.Status),
+		Description:   w.Description,
+		Tags:          make([]gen.WorkTag, len(d.Tags)),
+		DurationMs:    w.DurationMS,
+		CreatedAt:     w.CreatedAt.UTC(),
+		PublishedAt:   utcPtr(w.PublishedAt),
+		Designer:      gen.WorkDesigner{UserId: d.Designer.UserID.String(), DisplayName: d.Designer.DisplayName},
+		FailureReason: failureReason(w.FailureReason),
+	}
+	for i, t := range d.Tags {
+		out.Tags[i] = gen.WorkTag{Id: t.ID.String(), Name: t.Name}
+	}
+	if d.Service != nil {
+		out.Service = &gen.WorkService{
+			Id:              d.Service.ID.String(),
+			Name:            d.Service.Name,
+			Price:           d.Service.Price,
+			PriceIsStarting: d.Service.PriceIsStarting,
+			DurationMinutes: d.Service.DurationMinutes,
+		}
+	}
+	if w.Status == work.StatusHidden {
+		out.HiddenReason = w.HiddenReason
+	}
+	if w.Status == work.StatusPublished {
+		cover := h.work.ThumbnailURL(w.VideoID, time.Duration(w.CoverTimeMS)*time.Millisecond)
+		playback := h.work.PlaybackURL(w.VideoID)
+		out.CoverUrl, out.PlaybackUrl = &cover, &playback
+	}
+	return out
+}
+
+func failureReason(r *work.FailureReason) *gen.WorkFailureReason {
+	if r == nil {
+		return nil
+	}
+	reason := gen.WorkFailureReason(*r)
+	return &reason
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}

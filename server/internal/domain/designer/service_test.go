@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
@@ -231,7 +232,7 @@ func TestDeleteUserDataRemovesDesignerAndApplications(t *testing.T) {
 	}
 	other := apply(t, s, otherID)
 
-	if err := s.DeleteUserData(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.DeleteUserData(ctx, tx, userID) }); err != nil {
 		t.Fatalf("DeleteUserData() error = %v", err)
 	}
 
@@ -249,7 +250,7 @@ func TestDeleteUserDataRemovesDesignerAndApplications(t *testing.T) {
 func TestDeleteUserDataWithoutDataSucceeds(t *testing.T) {
 	s, d := newTestService(t)
 
-	if err := s.DeleteUserData(context.Background(), createUser(t, d)); err != nil {
+	if err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.DeleteUserData(ctx, tx, createUser(t, d)) }); err != nil {
 		t.Fatalf("DeleteUserData() error = %v, want nil", err)
 	}
 }
@@ -309,13 +310,13 @@ func TestHideAndUnhideUser(t *testing.T) {
 	makeDesigner(t, d, userID)
 	makeDesigner(t, d, otherID)
 
-	if err := s.HideUser(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, userID) }); err != nil {
 		t.Fatalf("HideUser() error = %v", err)
 	}
 	if !hidden(t, d, userID) || hidden(t, d, otherID) {
 		t.Fatal("after HideUser: want only the user hidden")
 	}
-	if err := s.UnhideUser(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, userID) }); err != nil {
 		t.Fatalf("UnhideUser() error = %v", err)
 	}
 	if hidden(t, d, userID) {
@@ -328,10 +329,10 @@ func TestHideAndUnhideNonDesigner(t *testing.T) {
 	ctx := context.Background()
 	userID := createUser(t, d)
 
-	if err := s.HideUser(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, userID) }); err != nil {
 		t.Fatalf("HideUser() error = %v, want nil", err)
 	}
-	if err := s.UnhideUser(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, userID) }); err != nil {
 		t.Fatalf("UnhideUser() error = %v, want nil", err)
 	}
 }
@@ -500,16 +501,72 @@ func TestProfileNotFound(t *testing.T) {
 		}
 	}
 
-	if err := s.HideUser(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, userID) }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Profile(ctx, userID); !errors.Is(err, ErrDesignerNotFound) {
 		t.Fatalf("hidden: Profile() error = %v, want ErrDesignerNotFound", err)
 	}
-	if err := s.UnhideUser(ctx, userID); err != nil {
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, userID) }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Profile(ctx, userID); err != nil {
 		t.Fatalf("unhidden: Profile() error = %v", err)
+	}
+}
+
+func TestActiveDesigner(t *testing.T) {
+	s, userID := newDesigner(t)
+	ctx := context.Background()
+
+	d, err := s.ActiveDesigner(ctx, userID)
+	if err != nil {
+		t.Fatalf("ActiveDesigner() error = %v", err)
+	}
+	if d.UserID != userID || d.DisplayName != "Amy" {
+		t.Errorf("ActiveDesigner() = %+v", d)
+	}
+
+	if err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, userID) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ActiveDesigner(ctx, userID); !errors.Is(err, ErrNotDesigner) {
+		t.Errorf("hidden designer: error = %v, want ErrNotDesigner", err)
+	}
+}
+
+func TestActiveDesignerNotDesigner(t *testing.T) {
+	s, d := newTestService(t)
+	if _, err := s.ActiveDesigner(context.Background(), createUser(t, d)); !errors.Is(err, ErrNotDesigner) {
+		t.Errorf("error = %v, want ErrNotDesigner", err)
+	}
+}
+
+func TestDesignerIgnoresHiddenAt(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+	userID := createUser(t, d)
+	makeDesigner(t, d, userID)
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, userID) }); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Designer(ctx, userID)
+	if err != nil {
+		t.Fatalf("Designer() error = %v", err)
+	}
+	if got.UserID != userID || got.DisplayName != "Amy" || got.HiddenAt == nil {
+		t.Errorf("Designer() = %+v", got)
+	}
+}
+
+func TestDesignerNotFound(t *testing.T) {
+	s, d := newTestService(t)
+	ctx := context.Background()
+
+	for name, id := range map[string]uuid.UUID{"not a designer": createUser(t, d), "unknown": uuid.Must(uuid.NewV7())} {
+		if _, err := s.Designer(ctx, id); !errors.Is(err, ErrDesignerNotFound) {
+			t.Errorf("%s: Designer() error = %v, want ErrDesignerNotFound", name, err)
+		}
 	}
 }

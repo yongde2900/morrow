@@ -11,6 +11,7 @@ import (
 
 	"github.com/yongde2900/morrow/server/internal/domain/auth"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
+	"github.com/yongde2900/morrow/server/internal/domain/work"
 	"github.com/yongde2900/morrow/server/internal/flow/account"
 	"github.com/yongde2900/morrow/server/internal/platform/db"
 	"github.com/yongde2900/morrow/server/internal/platform/db/dbtest"
@@ -35,7 +36,13 @@ func newDueUser(t *testing.T) (*db.DB, *account.Service, uuid.UUID) {
 		due.Add(-auth.DeletionGracePeriod), due, reg.User.ID); err != nil {
 		t.Fatal(err)
 	}
-	return d, account.NewService(authSvc, designer.NewService(d, authSvc), 0), reg.User.ID
+	designerSvc := designer.NewService(d, authSvc)
+	inserter, err := platformriver.NewInserter(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workSvc := work.NewService(d, designerSvc, &stubVideo{}, inserter)
+	return d, account.NewService(authSvc, designerSvc, workSvc, 0), reg.User.ID
 }
 
 func userExists(t *testing.T, d *db.DB, id uuid.UUID) bool {
@@ -120,9 +127,9 @@ func TestAccountPurgeTimeout(t *testing.T) {
 	}
 }
 
-func TestPeriodicJobsHasOneJob(t *testing.T) {
-	if got := len(worker.PeriodicJobs()); got != 1 {
-		t.Fatalf("len(PeriodicJobs()) = %d, want 1", got)
+func TestPeriodicJobsHasAccountPurgeAndWorkReconcile(t *testing.T) {
+	if got := len(worker.PeriodicJobs()); got != 2 {
+		t.Fatalf("len(PeriodicJobs()) = %d, want 2", got)
 	}
 }
 

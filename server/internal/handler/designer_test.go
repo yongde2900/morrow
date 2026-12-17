@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
@@ -17,7 +18,13 @@ const validApplication = `{"displayName":"Amy","shopName":"Mori Hair","instagram
 // registerUser 註冊一個新帳號，回傳 Authorization header 和回應裡的 user。
 func registerUser(t *testing.T, srv *httptest.Server) (string, map[string]any) {
 	t.Helper()
-	got := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`)
+	return registerUserWith(t, srv, "amy@example.com")
+}
+
+// registerUserWith 用指定的 email 註冊，同一個測試要兩個帳號時用。
+func registerUserWith(t *testing.T, srv *httptest.Server, email string) (string, map[string]any) {
+	t.Helper()
+	got := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"`+email+`","password":"correct-horse"}`)
 	if got.status != http.StatusCreated {
 		t.Fatalf("register: %d %v", got.status, got.body)
 	}
@@ -213,19 +220,24 @@ func TestUpdateDesignerContactRequiresDesigner(t *testing.T) {
 }
 
 func TestDesignerProfileNotFound(t *testing.T) {
-	srv, designerSvc := newServer(t)
+	env := newEnv(t)
+	srv, designerSvc := env.srv, env.designers
 	authorization, userID := registerDesigner(t, srv, designerSvc)
 
 	for _, id := range []string{uuid.NewString(), "not-a-uuid"} {
 		got := call(t, srv, http.MethodGet, "/v1/designers/"+id, authorization, "")
 		wantProblem(t, got, http.StatusNotFound, "DESIGNER_NOT_FOUND")
 	}
-	if err := designerSvc.HideUser(context.Background(), uuid.MustParse(userID)); err != nil {
+	if err := env.db.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return designerSvc.HideUser(ctx, tx, uuid.MustParse(userID))
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, "")
 	wantProblem(t, got, http.StatusNotFound, "DESIGNER_NOT_FOUND")
-	if err := designerSvc.UnhideUser(context.Background(), uuid.MustParse(userID)); err != nil {
+	if err := env.db.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return designerSvc.UnhideUser(ctx, tx, uuid.MustParse(userID))
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(t, srv, http.MethodGet, "/v1/designers/"+userID, authorization, ""); got.status != http.StatusOK {

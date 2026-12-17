@@ -8,3 +8,6 @@ node_modules/
 
 # git worktree（superpowers:using-git-worktrees）
 .worktrees/
+
+# VIDEO_HOST=local 的上傳檔案
+/server/.localvideo/
