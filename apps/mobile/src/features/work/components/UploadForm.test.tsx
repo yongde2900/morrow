@@ -54,7 +54,7 @@ const renderForm = async (props: Props = {}) => {
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const choose = async () => {
-  await press('選擇影片');
+  await press('新增影片');
   await screen.findByTestId('cover-preview');
 };
 // 從欄位往上找到包住它的 ScrollView。
@@ -69,20 +69,54 @@ const scrollViewOf = (element: Node) => {
 const pickTag = async () => fireEvent.press(await screen.findByRole('button', { name: /層次剪/ }));
 
 describe('UploadForm', () => {
-  it('starts with only the choose-video button', async () => {
-    await renderForm();
-    expect(screen.getByRole('button', { name: '選擇影片' })).toBeTruthy();
-    expect(screen.queryByLabelText('作品描述')).toBeNull();
-    expect(screen.queryByRole('button', { name: '發布作品' })).toBeNull();
+  it('shows the same layout without a video, with an empty slot in place of the cover picker', async () => {
+    await renderForm({ services });
+    expect(screen.getByRole('button', { name: '新增影片' })).toBeTruthy();
+    expect(screen.getByText('120 秒以內的直式影片')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '新增影片' }).props.accessibilityHint).toBe('120 秒以內的直式影片');
+    expect(screen.getByLabelText('作品描述')).toBeTruthy();
+    expect(screen.getByLabelText('風格標籤')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /關聯服務/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '發布作品' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '更換影片' })).toBeNull();
+    expect(screen.queryByTestId('cover-preview')).toBeNull();
     expect(screen.queryByRole('button', { name: '存草稿' })).toBeNull();
   });
 
-  it('does not enter the form when the video is invalid', async () => {
+  it('opens the picker from the empty slot', async () => {
+    await renderForm();
+    await press('新增影片');
+    expect(pickVideo).toHaveBeenCalledTimes(1);
+    await screen.findByTestId('cover-preview');
+    expect(screen.queryByRole('button', { name: '新增影片' })).toBeNull();
+    expect(screen.getByRole('button', { name: '更換影片' })).toBeTruthy();
+  });
+
+  it('asks for a video before publishing, ahead of the tags error, and clears it once picked', async () => {
+    const { onSubmit } = await renderForm();
+    await press('發布作品');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('請先選擇影片');
+    expect(screen.queryByText('請選 1 到 5 個風格標籤')).toBeNull();
+    await press('新增影片');
+    await screen.findByTestId('cover-preview');
+    expect(screen.queryByText('請先選擇影片')).toBeNull();
+  });
+
+  it('keeps the fields editable before a video is chosen', async () => {
+    await renderForm();
+    expect(screen.getByLabelText('作品描述').props.editable).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText('作品描述'), '先寫描述');
+    expect(screen.getByLabelText('作品描述').props.value).toBe('先寫描述');
+  });
+
+  it('keeps the empty slot and shows the error when the video is invalid', async () => {
     jest.mocked(pickVideo).mockResolvedValue('invalid');
     await renderForm();
-    await press('選擇影片');
+    await press('新增影片');
     expect(await screen.findByText('影片要是 120 秒以內的直式影片')).toBeTruthy();
-    expect(screen.queryByLabelText('作品描述')).toBeNull();
+    expect(screen.queryByTestId('cover-preview')).toBeNull();
+    expect(screen.getByRole('button', { name: '新增影片' })).toBeTruthy();
   });
 
   it.each([
@@ -91,15 +125,15 @@ describe('UploadForm', () => {
   ] as const)('shows the message for %s', async (result, message) => {
     jest.mocked(pickVideo).mockResolvedValue(result);
     await renderForm();
-    await press('選擇影片');
+    await press('新增影片');
     expect(await screen.findByText(message)).toBeTruthy();
-    expect(screen.queryByLabelText('作品描述')).toBeNull();
+    expect(screen.queryByTestId('cover-preview')).toBeNull();
   });
 
   it('shows a read failure when the picker rejects', async () => {
     jest.mocked(pickVideo).mockRejectedValue(new Error('export failed'));
     await renderForm();
-    await press('選擇影片');
+    await press('新增影片');
     expect(await screen.findByText('影片讀取失敗，請再試一次')).toBeTruthy();
   });
 
@@ -134,12 +168,12 @@ describe('UploadForm', () => {
     dismiss.mockRestore();
   });
 
-  it('stays on the choose-video button when the picker is cancelled', async () => {
+  it('keeps the empty slot when the picker is cancelled', async () => {
     jest.mocked(pickVideo).mockResolvedValue('cancelled');
     await renderForm();
-    await press('選擇影片');
+    await press('新增影片');
     await waitFor(() => expect(pickVideo).toHaveBeenCalled());
-    expect(screen.queryByLabelText('作品描述')).toBeNull();
+    expect(screen.queryByTestId('cover-preview')).toBeNull();
     expect(screen.queryByText('影片要是 120 秒以內的直式影片')).toBeNull();
   });
 
@@ -153,14 +187,16 @@ describe('UploadForm', () => {
     // 不馬上 await：fireEvent 會等 handler 的 promise，而它要等到測試 resolve 才結束；resolve 之後再 await 回傳值，act 才不會重疊。
     const startPress = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
-    it('shows the spinner and disables the choose button until the video resolves', async () => {
+    it('replaces the empty slot with the spinner and disables publishing until the video resolves', async () => {
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValue(pending.promise);
       await renderForm();
-      void startPress('選擇影片');
+      void startPress('新增影片');
       expect(await screen.findByText('正在準備影片…')).toBeTruthy();
       expect(screen.getByLabelText('正在準備影片')).toBeTruthy();
-      expect(screen.getByRole('button', { name: '選擇影片' }).props.accessibilityState).toMatchObject({ disabled: true });
+      // 轉圈取代空格的內容，整個空格不能再按。
+      expect(screen.queryByRole('button', { name: '新增影片' })).toBeNull();
+      expect(screen.getByRole('button', { name: '發布作品' }).props.accessibilityState).toMatchObject({ disabled: true });
       await act(async () => pending.resolve(video));
       await screen.findByTestId('cover-preview');
       expect(screen.queryByText('正在準備影片…')).toBeNull();
@@ -202,18 +238,18 @@ describe('UploadForm', () => {
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValue(pending.promise);
       await renderForm();
-      void startPress('選擇影片');
+      void startPress('新增影片');
       await screen.findByText('正在準備影片…');
       await act(async () => pending.resolve('cancelled'));
       expect(screen.queryByText('正在準備影片…')).toBeNull();
-      expect(screen.getByRole('button', { name: '選擇影片' }).props.accessibilityState).toMatchObject({ disabled: false });
+      expect(screen.getByRole('button', { name: '新增影片' }).props.accessibilityState).toMatchObject({ disabled: false });
     });
 
     it('goes back and shows the error when the picker fails', async () => {
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValue(pending.promise);
       await renderForm();
-      void startPress('選擇影片');
+      void startPress('新增影片');
       await screen.findByText('正在準備影片…');
       await act(async () => pending.resolve('invalid'));
       expect(screen.queryByText('正在準備影片…')).toBeNull();

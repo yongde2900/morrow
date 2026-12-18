@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,6 +55,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   const [serviceId, setServiceId] = useState<string>();
   const [choosingService, setChoosingService] = useState(false);
   const [tagsMissing, setTagsMissing] = useState(false);
+  const [videoMissing, setVideoMissing] = useState(false);
   const insets = useSafeAreaInsets();
 
   const choose = async () => {
@@ -70,13 +72,20 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
       return;
     }
     setPickError(undefined);
+    setVideoMissing(false);
     setVideo(picked);
     setPickCount((count) => count + 1);
     setCoverTimeMs(defaultCoverTimeMs(picked.durationMs));
   };
 
   const submit = () => {
-    if (submitting || preparing || !video) {
+    if (submitting || preparing) {
+      return;
+    }
+    // 沒選影片時先要求影片，不再同時顯示標籤的錯誤。
+    setVideoMissing(!video);
+    if (!video) {
+      setTagsMissing(false);
       return;
     }
     setTagsMissing(tags.length === 0);
@@ -122,81 +131,97 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
             ) : null}
           </View>
 
-          {video ? (
-            <View style={[styles.form, styles.videoForm]}>
-              <Text style={styles.hint}>拖曳進度條選封面，停在哪一格就用哪一格。</Text>
-              {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
-              {/* 準備中只隱藏、不卸載：取消或失敗時，使用者選的封面還在。 */}
-              {preparing ? <Preparing /> : null}
-              <View style={preparing ? styles.hidden : undefined}>
-                <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
-              </View>
-              {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
-
-              <View style={styles.field}>
-                <Text style={styles.label}>作品描述</Text>
-                <TextInput
-                  accessibilityLabel="作品描述"
-                  style={[styles.input, styles.description]}
-                  multiline
-                  maxLength={maxDescription}
-                  editable={!submitting}
-                  placeholder="說說這件作品"
-                  placeholderTextColor={colors.muted}
-                  value={description}
-                  onChangeText={changeDescription}
-                />
-                <Text style={styles.count}>
-                  {description.length} / {maxDescription}
-                </Text>
-              </View>
-
-              <TagPicker
-                value={tags}
-                disabled={submitting}
-                onChange={(next) => {
-                  setTags(next);
-                  setTagsMissing(false);
-                }}
-              />
-
-              {services.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`關聯服務（選填）${service ? service.name : '不關聯'}`}
-                  accessibilityState={{ disabled: submitting }}
-                  disabled={submitting}
-                  style={styles.serviceRow}
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    setChoosingService(true);
-                  }}>
-                  <Text style={styles.label}>關聯服務（選填）</Text>
-                  <Text style={styles.serviceValue}>
-                    {service ? `${service.name}　${formatWorkPrice(service.price, service.priceIsStarting)}` : '不關聯'}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : (
-            <View style={styles.form}>
-              <Text style={styles.hint}>選一支 120 秒以內的直式影片。</Text>
-              <PrimaryButton label="選擇影片" disabled={submitting || preparing} onPress={choose} />
-              {preparing ? <Preparing /> : null}
-              {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
-            </View>
-          )}
-        </ScrollView>
-        {video ? (
-          <View style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
-            {progress ?? (
+          <View style={[styles.form, styles.videoForm]}>
+            {video ? (
               <>
-                <ErrorText alert>{error ?? (tagsMissing ? tagsMessage : undefined)}</ErrorText>
-                <PrimaryButton label="發布作品" disabled={submitting} onPress={submit} />
+                <Text style={styles.hint}>拖曳進度條選封面，停在哪一格就用哪一格。</Text>
+                {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
+                {/* 準備中只隱藏、不卸載：取消或失敗時，使用者選的封面還在。 */}
+                {preparing ? <Preparing /> : null}
+                <View style={preparing ? styles.hidden : undefined}>
+                  <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
+                </View>
               </>
+            ) : preparing ? (
+              <View style={styles.slot}>
+                <Preparing />
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="新增影片"
+                accessibilityState={{ disabled: submitting }}
+                accessibilityHint="120 秒以內的直式影片"
+                disabled={submitting}
+                style={styles.slot}
+                onPress={choose}>
+                <SymbolView
+                  name={{ ios: 'plus', android: 'add' }}
+                  size={28}
+                  tintColor={colors.muted}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.slotTitle}>新增影片</Text>
+                <Text style={[styles.hint, styles.slotHint]}>120 秒以內的直式影片</Text>
+              </Pressable>
             )}
+            {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
+
+            <View style={styles.field}>
+              <Text style={styles.label}>作品描述</Text>
+              <TextInput
+                accessibilityLabel="作品描述"
+                style={[styles.input, styles.description]}
+                multiline
+                maxLength={maxDescription}
+                editable={!submitting}
+                placeholder="說說這件作品"
+                placeholderTextColor={colors.muted}
+                value={description}
+                onChangeText={changeDescription}
+              />
+              <Text style={styles.count}>
+                {description.length} / {maxDescription}
+              </Text>
+            </View>
+
+            <TagPicker
+              value={tags}
+              disabled={submitting}
+              onChange={(next) => {
+                setTags(next);
+                setTagsMissing(false);
+              }}
+            />
+
+            {services.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`關聯服務（選填）${service ? service.name : '不關聯'}`}
+                accessibilityState={{ disabled: submitting }}
+                disabled={submitting}
+                style={styles.serviceRow}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setChoosingService(true);
+                }}>
+                <Text style={styles.label}>關聯服務（選填）</Text>
+                <Text style={styles.serviceValue}>
+                  {service ? `${service.name}　${formatWorkPrice(service.price, service.priceIsStarting)}` : '不關聯'}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
-        ) : null}
+        </ScrollView>
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
+          {progress ?? (
+            <>
+              <ErrorText alert>{error ?? (videoMissing ? '請先選擇影片' : tagsMissing ? tagsMessage : undefined)}</ErrorText>
+              <PrimaryButton label="發布作品" disabled={submitting || preparing} onPress={submit} />
+            </>
+          )}
+        </View>
       </Pressable>
       {choosingService ? (
         <ServicePickerSheet
@@ -223,7 +248,22 @@ const styles = StyleSheet.create({
   form: { marginTop: 24, gap: 16 },
   videoForm: { marginTop: 8 },
   hidden: { display: 'none' },
+  slot: {
+    alignSelf: 'center',
+    width: 180,
+    aspectRatio: 9 / 16,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.muted,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  slotTitle: { fontFamily: fonts.medium, fontSize: 16, color: colors.ink },
   preparing: { alignItems: 'center', gap: 12, paddingVertical: 24 },
+  slotHint: { textAlign: 'center' },
   hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.muted },
   change: { minHeight: 44, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center' },
   changeText: { fontFamily: fonts.medium, fontSize: 14, color: colors.accent },
