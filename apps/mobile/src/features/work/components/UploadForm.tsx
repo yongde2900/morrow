@@ -103,6 +103,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           style={styles.fill}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           alwaysBounceVertical={false}
           // 系統只把輸入中的欄位捲到鍵盤上方，不會捲到最下面。
           automaticallyAdjustKeyboardInsets>
@@ -125,11 +126,11 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
             <View style={[styles.form, styles.videoForm]}>
               <Text style={styles.hint}>拖曳進度條選封面，停在哪一格就用哪一格。</Text>
               {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
-              {preparing ? (
-                <Preparing />
-              ) : (
+              {/* 準備中只隱藏、不卸載：取消或失敗時，使用者選的封面還在。 */}
+              {preparing ? <Preparing /> : null}
+              <View style={preparing ? styles.hidden : undefined}>
                 <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
-              )}
+              </View>
               {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
 
               <View style={styles.field}>
@@ -221,6 +222,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 36, color: colors.ink },
   form: { marginTop: 24, gap: 16 },
   videoForm: { marginTop: 8 },
+  hidden: { display: 'none' },
   preparing: { alignItems: 'center', gap: 12, paddingVertical: 24 },
   hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.muted },
   change: { minHeight: 44, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center' },

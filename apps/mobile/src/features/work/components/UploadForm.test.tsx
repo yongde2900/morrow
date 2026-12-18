@@ -35,6 +35,7 @@ beforeEach(() => {
     new Response(JSON.stringify({ items: [{ id: 't1', name: '層次剪', workCount: 3 }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
   ) as unknown as typeof fetch;
 });
+afterEach(() => jest.restoreAllMocks());
 afterAll(() => {
   global.fetch = originalFetch;
 });
@@ -149,14 +150,14 @@ describe('UploadForm', () => {
       return { promise, resolve };
     };
 
-    // 不 await：fireEvent 會等 handler 的 promise，而它要等到測試 resolve 才結束。
-    const startPress = (name: string) => void fireEvent.press(screen.getByRole('button', { name }));
+    // 不馬上 await：fireEvent 會等 handler 的 promise，而它要等到測試 resolve 才結束；resolve 之後再 await 回傳值，act 才不會重疊。
+    const startPress = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
     it('shows the spinner and disables the choose button until the video resolves', async () => {
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValue(pending.promise);
       await renderForm();
-      startPress('選擇影片');
+      void startPress('選擇影片');
       expect(await screen.findByText('正在準備影片…')).toBeTruthy();
       expect(screen.getByLabelText('正在準備影片')).toBeTruthy();
       expect(screen.getByRole('button', { name: '選擇影片' }).props.accessibilityState).toMatchObject({ disabled: true });
@@ -165,25 +166,43 @@ describe('UploadForm', () => {
       expect(screen.queryByText('正在準備影片…')).toBeNull();
     });
 
-    it('replaces the cover picker and disables the change button while changing the video', async () => {
+    it('hides the cover picker and disables the change button while changing the video', async () => {
       await renderForm();
       await choose();
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValueOnce(pending.promise);
-      startPress('更換影片');
+      void startPress('更換影片');
       expect(await screen.findByText('正在準備影片…')).toBeTruthy();
-      expect(screen.queryByTestId('cover-preview')).toBeNull();
+      expect(screen.getByTestId('cover-preview', { includeHiddenElements: true })).not.toBeVisible();
       expect(screen.getByRole('button', { name: '更換影片' }).props.accessibilityState).toMatchObject({ disabled: true });
       await act(async () => pending.resolve({ ...video, uri: 'file:///w.mp4' }));
       await screen.findByTestId('cover-preview');
       expect(screen.queryByText('正在準備影片…')).toBeNull();
     });
 
+    it('keeps the chosen cover when changing the video is cancelled', async () => {
+      const { onSubmit } = await renderForm();
+      await choose();
+      await pickTag();
+      const bar = screen.getByLabelText('封面時間');
+      await fireEvent(bar, 'layout', { nativeEvent: { layout: { width: 300 } } });
+      await fireEvent(bar, 'responderGrant', { nativeEvent: { locationX: 210 } });
+      const pending = deferred();
+      jest.mocked(pickVideo).mockReturnValueOnce(pending.promise);
+      const pressing = startPress('更換影片');
+      await screen.findByText('正在準備影片…');
+      await act(async () => pending.resolve('cancelled'));
+      await pressing;
+      expect(screen.getByText('封面 0:21')).toBeTruthy();
+      await press('發布作品');
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ coverTimeMs: 21_000 }));
+    });
+
     it('goes back to the choose button when cancelled', async () => {
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValue(pending.promise);
       await renderForm();
-      startPress('選擇影片');
+      void startPress('選擇影片');
       await screen.findByText('正在準備影片…');
       await act(async () => pending.resolve('cancelled'));
       expect(screen.queryByText('正在準備影片…')).toBeNull();
@@ -194,7 +213,7 @@ describe('UploadForm', () => {
       const pending = deferred();
       jest.mocked(pickVideo).mockReturnValue(pending.promise);
       await renderForm();
-      startPress('選擇影片');
+      void startPress('選擇影片');
       await screen.findByText('正在準備影片…');
       await act(async () => pending.resolve('invalid'));
       expect(screen.queryByText('正在準備影片…')).toBeNull();
@@ -226,7 +245,6 @@ describe('UploadForm', () => {
     await emit('keyboardDidShow');
 
     expect(scrollToEnd).not.toHaveBeenCalled();
-    jest.restoreAllMocks();
   });
 
   it('previews the chosen video with the cover at 1 second', async () => {

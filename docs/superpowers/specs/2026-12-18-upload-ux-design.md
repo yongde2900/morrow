@@ -14,7 +14,7 @@
 
 | 問題 | 原因 | 做法 |
 |---|---|---|
-| 1. 選完卡住 | `pickVideo` 用 `videoExportPreset` 讓 iOS 先轉成 H.264 1080p，轉完才回傳，期間畫面沒有變化 | 選影片的視窗一關就進入「準備中」：在封面選取器的位置顯示轉圈和「正在準備影片…」，轉完換成封面選取器；取消或失敗回到原本的畫面（失敗照舊顯示錯誤） |
+| 1. 選完卡住 | `pickVideo` 用 `videoExportPreset` 讓 iOS 先轉成 H.264 1080p，轉完才回傳，期間畫面沒有變化 | 選影片的視窗一關就進入「準備中」（實作上從打開選影片視窗時就開始，因為沒有「視窗關閉」事件可用，除非改 `pickVideo`；視窗還開著時，後面就看得到轉圈）：在封面選取器的位置顯示轉圈和「正在準備影片…」，轉完換成封面選取器；取消或失敗回到原本的畫面（失敗照舊顯示錯誤） |
 | 2. 記憶體沒有釋放 | `tus-js-client` 在 React Native 用 XHR 把整個檔案讀成 Blob，它的 `FileSource.close()` 不做事，React Native 的 Blob 要 `close()` 才會釋放原生記憶體 | 傳入自訂 `fileReader`：同樣把 uri 讀成 Blob，`close()` 時呼叫 `blob.close()`；上傳成功、放棄（abort）後都會關。上傳成功後刪掉 iOS 匯出的暫存影片檔（`expo-file-system`），失敗或取消時保留給重試 |
 | 3. 鍵盤把畫面捲到底 | 上傳表單用了共用的 `useKeyboardAwareScroll`，鍵盤出現就捲到底（這是為登入這類短表單設計的） | 上傳表單不用這個 hook，改用 ScrollView 的 `automaticallyAdjustKeyboardInsets`，系統只把輸入中的欄位捲到鍵盤上方；其他表單維持原樣 |
 
