@@ -68,6 +68,22 @@ describe('useWorkList', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it('reports isFetchNextPageError when loading the next page fails', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(json(200, { items: [work('w1', 'published')], nextCursor: 'c1' }))
+      .mockRejectedValueOnce(new Error('network'));
+    const { result } = await renderHook(() => useWorkList('u1', true), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+    expect(result.current.isFetchNextPageError).toBe(false);
+
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+
+    await waitFor(() => expect(result.current.isFetchNextPageError).toBe(true));
+  });
+
   it('polls every 5 seconds while the owner has a recent processing work', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     global.fetch = jest.fn().mockImplementation(async () => json(200, { items: [work('w1', 'processing', minutes(10))] }));

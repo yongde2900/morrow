@@ -21,7 +21,7 @@ const hasRecentProcessing = (works: Work[]) =>
 // 因為 infinite 的快取資料形狀不同，不能和一般的 query 共用；用原本的 key 做 prefix 失效仍然有效。
 // enabled：頁面還不知道誰是自己時先不要查，免得自己的頁面先打別人的 API。
 export const useWorkList = (designerId: string, isOwner: boolean, enabled = true) => {
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, isLoading } = useInfiniteQuery({
     enabled,
     queryKey: [...(isOwner ? getListMyWorksQueryKey() : getListDesignerWorksQueryKey(designerId)), 'infinite'],
     initialPageParam: undefined as string | undefined,
@@ -36,5 +36,5 @@ export const useWorkList = (designerId: string, isOwner: boolean, enabled = true
   });
   // 用 data?.pages 當依賴，讓 works 在沒有新資料時維持同一個陣列（理由同 useFeed）。
   const works = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data?.pages]);
-  return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading };
+  return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, isLoading };
 };

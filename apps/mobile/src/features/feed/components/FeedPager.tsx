@@ -111,6 +111,8 @@ export function FeedPager({ source, initialIndex = 0, active, header, bottomInse
         keyExtractor={(item) => (item === END ? END : item.id)}
         getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
         initialScrollIndex={initialIndex}
+        // 一起給 contentOffset，第一幀就在起始那格，不先露出 offset 0 的空白。
+        contentOffset={{ x: 0, y: initialIndex * height }}
         renderItem={({ item, index }) =>
           item === END ? (
             <FeedEnd height={height} variant={hasNextPage ? 'loading' : 'end'} />

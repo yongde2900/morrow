@@ -55,6 +55,7 @@ const list = (works: Work[], overrides: object = {}) => ({
   fetchNextPage: jest.fn(),
   hasNextPage: false,
   isFetchingNextPage: false,
+  isFetchNextPageError: false,
   isLoading: false,
   ...overrides,
 });
@@ -155,6 +156,16 @@ describe('designer works feed page', () => {
     expect(value.fetchNextPage).toHaveBeenCalled();
     expect(mockRouter.replace).not.toHaveBeenCalled();
     expect(screen.getByTestId('feed-end-loading')).toBeTruthy();
+  });
+
+  it('opens the single work page when loading the next page fails while the start is missing', async () => {
+    mockParams = { id: 'u1', start: 'w9' };
+    const value = list([work('w1')], { hasNextPage: true, isFetchNextPageError: true });
+    mockUseWorkList.mockReturnValue(value);
+    await render(<WorksFeedPage />);
+
+    expect(mockRouter.replace).toHaveBeenCalledWith('/works/w9');
+    expect(value.fetchNextPage).not.toHaveBeenCalled();
   });
 
   it('shows the loading state with a back button until the list arrives', async () => {

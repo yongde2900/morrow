@@ -30,16 +30,16 @@ export default function DesignerWorksFeedScreen() {
   const [initialIndex, setInitialIndex] = useState<number | null>(null);
   if (initialIndex === null && !loading && found >= 0) setInitialIndex(found);
 
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = list;
   useEffect(() => {
     if (initialIndex !== null || loading) return;
-    // 已經載好的頁裡沒有那支：還有下一頁就繼續載，載完仍沒有（例如剛被下架）就改開單支播放頁。
-    if (hasNextPage) {
+    // 已經載好的頁裡沒有那支：還有下一頁就繼續載，載完仍沒有（例如剛被下架）或下一頁載入失敗就改開單支播放頁。
+    if (hasNextPage && !isFetchNextPageError) {
       if (!isFetchingNextPage) fetchNextPage({ cancelRefetch: false });
     } else {
       router.replace(start ? `/works/${start}` : `/designers/${id}`);
     }
-  }, [initialIndex, loading, hasNextPage, isFetchingNextPage, fetchNextPage, router, start, id]);
+  }, [initialIndex, loading, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage, router, start, id]);
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace(`/designers/${id}`));
   const header = (

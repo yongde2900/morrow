@@ -100,6 +100,7 @@ describe('FeedPager', () => {
 
     const list = screen.getByTestId('feed-list');
     expect(list.props.initialScrollIndex).toBe(3);
+    expect(list.props.contentOffset).toEqual({ x: 0, y: 2400 });
     expect(list.props.getItemLayout(null, 3)).toEqual({ length: 800, offset: 2400, index: 3 });
   });
 
