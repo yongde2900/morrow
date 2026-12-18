@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Keyboard } from 'react-native';
+import { Keyboard, ScrollView } from 'react-native';
 
 import { pickVideo, type PickedVideo } from '../pickVideo';
 import { UploadForm } from './UploadForm';
@@ -55,6 +55,15 @@ const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('butto
 const choose = async () => {
   await press('選擇影片');
   await screen.findByTestId('cover-preview');
+};
+// 從欄位往上找到包住它的 ScrollView。
+type Node = ReturnType<typeof screen.getByLabelText>;
+const scrollViewOf = (element: Node) => {
+  let node: Node | null = element;
+  while (node && String(node.type) !== 'RCTScrollView') {
+    node = node.parent;
+  }
+  return node!;
 };
 const pickTag = async () => fireEvent.press(await screen.findByRole('button', { name: /層次剪/ }));
 
@@ -191,6 +200,33 @@ describe('UploadForm', () => {
       expect(screen.queryByText('正在準備影片…')).toBeNull();
       expect(screen.getByText('影片要是 120 秒以內的直式影片')).toBeTruthy();
     });
+  });
+
+  it('lets the system adjust the scroll view for the keyboard', async () => {
+    await renderForm();
+    await choose();
+
+    expect(scrollViewOf(screen.getByLabelText('作品描述')).props.automaticallyAdjustKeyboardInsets).toBe(true);
+  });
+
+  it('does not scroll to the end when the keyboard shows', async () => {
+    const scrollToEnd = jest.fn();
+    jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(scrollToEnd);
+    // jest 裡的 Keyboard 是 mock，沒有 emit：記下註冊的監聽，自己呼叫。
+    const listeners: Record<string, (() => void)[]> = {};
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, listener: () => void) => {
+      (listeners[event] ??= []).push(listener);
+      return { remove: () => {} };
+    }) as never);
+    const emit = (event: string) => act(async () => listeners[event]?.forEach((listener) => listener()));
+    await renderForm();
+    await choose();
+
+    await emit('keyboardWillShow');
+    await emit('keyboardDidShow');
+
+    expect(scrollToEnd).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
   });
 
   it('previews the chosen video with the cover at 1 second', async () => {

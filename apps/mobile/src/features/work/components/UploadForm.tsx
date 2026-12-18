@@ -1,11 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErrorText } from '@/ui/FormField';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
-import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
 import { tagsMessage } from '../errors';
 import { formatWorkPrice } from '../format';
@@ -56,7 +55,6 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   const [choosingService, setChoosingService] = useState(false);
   const [tagsMissing, setTagsMissing] = useState(false);
   const insets = useSafeAreaInsets();
-  const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
 
   const choose = async () => {
     // 選完後 iOS 要先匯出影片，期間顯示準備中；picker 匯出或下載失敗時會 reject。
@@ -98,16 +96,16 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   const service = services.find((item) => item.id === serviceId);
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.screen}>
       {/* accessible={false}：不要把整個畫面合併成一個無障礙元素。 */}
       <Pressable accessible={false} style={[styles.fill, { paddingTop: insets.top }]} onPress={() => Keyboard.dismiss()}>
         <ScrollView
-          ref={scrollRef}
           style={styles.fill}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical={false}
-          onContentSizeChange={onContentSizeChange}>
+          // 系統只把輸入中的欄位捲到鍵盤上方，不會捲到最下面。
+          automaticallyAdjustKeyboardInsets>
           {header ? <View style={styles.header}>{header}</View> : null}
           <View style={styles.titleRow}>
             <Text style={styles.title}>上傳作品</Text>
@@ -189,7 +187,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           )}
         </ScrollView>
         {video ? (
-          <View style={[styles.bottom, { paddingBottom: bottomPadding }]}>
+          <View style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
             {progress ?? (
               <>
                 <ErrorText alert>{error ?? (tagsMissing ? tagsMessage : undefined)}</ErrorText>
@@ -210,7 +208,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           onClose={() => setChoosingService(false)}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
