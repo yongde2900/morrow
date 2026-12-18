@@ -111,6 +111,8 @@ CREATE INDEX works_feed ON works (published_at DESC, id DESC)
 
 暫停：切到「我的」、進入其他頁面（`useIsFocused`）、App 進入背景（`AppState`）時暫停，回來時繼續播目前這支。
 
+作品播放頁（`WorkPlayer`）同樣有 `active`：從它推進設計師頁時頁面被蓋住就暫停，返回後繼續播，除非使用者先點了暫停；App 進入背景也暫停（2026-12-18 實機發現：推進設計師頁後影片還在播）。
+
 ### 影片上的資訊
 
 feature 之間不互相 import：`FeedPager` 接受頁面傳入的 `renderOverlay(work)`，由 `(tabs)/index.tsx` 組合。
