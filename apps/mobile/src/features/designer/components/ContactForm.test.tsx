@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { TextInput } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Keyboard, ScrollView, TextInput } from 'react-native';
 
 import type { DesignerContact } from '@/api/gen/models';
 
@@ -38,7 +38,19 @@ const renderForm = async (initial: DesignerContact = {}) => {
 const type = (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
 const save = () => fireEvent.press(screen.getByRole('button', { name: '儲存' }));
 
+// 從欄位往上找到包住它的 ScrollView。
+type Node = ReturnType<typeof screen.getByLabelText>;
+const scrollViewOf = (element: Node) => {
+  let node: Node | null = element;
+  while (node && String(node.type) !== 'RCTScrollView') {
+    node = node.parent;
+  }
+  return node!;
+};
+
 describe('ContactForm', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('shows the copy and the current values', async () => {
     await renderForm({ lineId: 'amber.mori', instagram: 'amber', phone: '0912345678', bookingUrl: 'https://example.com' });
 
@@ -138,5 +150,30 @@ describe('ContactForm', () => {
     await fireEvent(screen.getByLabelText('外部預約連結'), 'submitEditing');
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     focus.mockRestore();
+  });
+
+  it('lets the system lift the focused field above the keyboard', async () => {
+    await renderForm();
+
+    const scroll = scrollViewOf(screen.getByLabelText('LINE ID'));
+    expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+    expect(scroll.props.keyboardDismissMode).toBe('interactive');
+  });
+
+  it('does not scroll to the end when the keyboard shows', async () => {
+    const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+    // jest 裡的 Keyboard 是 mock，沒有 emit：記下註冊的監聽，自己呼叫。
+    const listeners: Record<string, (() => void)[]> = {};
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, listener: () => void) => {
+      (listeners[event] ??= []).push(listener);
+      return { remove: () => {} };
+    }) as never);
+    const emit = (event: string) => act(async () => listeners[event]?.forEach((listener) => listener()));
+    await renderForm();
+
+    await emit('keyboardWillShow');
+    await emit('keyboardDidShow');
+
+    expect(scrollToEnd).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { File } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
 
 import type { ApiError } from '@/api/fetcher';
@@ -56,6 +57,12 @@ export const useUploadWork = () => {
       onSuccess: () => {
         if (isCurrent()) {
           current.done = true;
+          // 匯出的暫存影片用不到了；失敗或取消時保留給重試。
+          try {
+            new File(video.uri).delete();
+          } catch {
+            // 刪不掉不影響已經傳完的作品。
+          }
           refreshMyWorks();
           setStatus({ state: 'done', canRetry: false });
         }
