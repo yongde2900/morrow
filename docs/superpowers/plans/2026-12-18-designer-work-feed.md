@@ -27,9 +27,9 @@
 
 **Files:** `features/feed/components/FeedPager.tsx`（+ test）、`app/(tabs)/index.tsx`
 
-- [ ] 測試：傳入 `source` 的作品會顯示；`initialIndex` 3 時，播放器視窗、播放的那支、封面預載都從 3 開始，第 0 支的播放器從沒被要求播放；FlatList 從第 3 格開始（`initialScrollIndex` + `getItemLayout`）；`header` 照舊。
-- [ ] 實作：`FeedPager` 的 props 加 `source: FeedSource`（型別放在 `features/feed`，欄位同 `useFeed` 的回傳）和 `initialIndex?: number`（預設 0），移除內部的 `useFeed`。首頁頁面改成 `source={useFeed()}`。
-- [ ] Commit：`Let the feed pager take its works from the page`
+- [x] 測試：傳入 `source` 的作品會顯示；`initialIndex` 3 時，播放器視窗、播放的那支、封面預載都從 3 開始，第 0 支的播放器從沒被要求播放；FlatList 從第 3 格開始（`initialScrollIndex` + `getItemLayout`）；`header` 照舊。
+- [x] 實作：`FeedPager` 的 props 加 `source: FeedSource`（型別放在 `features/feed`，欄位同 `useFeed` 的回傳）和 `initialIndex?: number`（預設 0），移除內部的 `useFeed`。首頁頁面改成 `source={useFeed()}`。
+- [x] Commit：`Let the feed pager take its works from the page`
 
 ### Task 2: 設計師作品影片流頁面
 

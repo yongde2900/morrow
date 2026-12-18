@@ -7,8 +7,7 @@ import { FeedPager } from './FeedPager';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
-const mockUseFeed = jest.fn();
-jest.mock('../hooks/useFeed', () => ({ useFeed: () => mockUseFeed() }));
+const mockSource = jest.fn();
 const mockUsePlayerPool = jest.fn();
 jest.mock('../hooks/usePlayerPool', () => ({ usePlayerPool: (...args: unknown[]) => mockUsePlayerPool(...args) }));
 const mockUseCoverPrefetch = jest.fn();
@@ -54,8 +53,10 @@ const renderOverlay = jest.fn((w: Work, state: { expanded: boolean; onToggleExpa
   </Pressable>
 ));
 
-const renderPager = async (active = true) => {
-  const view = await render(<FeedPager active={active} bottomInset={49} renderOverlay={renderOverlay} />);
+const renderPager = async (active = true, initialIndex?: number) => {
+  const view = await render(
+    <FeedPager source={mockSource()} initialIndex={initialIndex} active={active} bottomInset={49} renderOverlay={renderOverlay} />,
+  );
   await fireEvent(screen.getByTestId('feed-pager'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
   return view;
 };
@@ -68,7 +69,7 @@ const lastPool = () => mockUsePlayerPool.mock.calls[mockUsePlayerPool.mock.calls
 let appStateListener: (state: string) => void;
 beforeEach(() => {
   jest.clearAllMocks();
-  mockUseFeed.mockReturnValue(feed());
+  mockSource.mockReturnValue(feed());
   mockUsePlayerPool.mockReturnValue({ playerFor: () => null });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appStateListener = listener as (state: string) => void;
@@ -78,6 +79,39 @@ beforeEach(() => {
 });
 
 describe('FeedPager', () => {
+  it('shows the works of the source it is given', async () => {
+    mockSource.mockReturnValue(feed({ works: [work('a'), work('b')] }));
+    await renderPager();
+
+    expect(screen.getByText('a')).toBeTruthy();
+  });
+
+  it('starts at initialIndex: window, playing work and cover prefetch all begin there', async () => {
+    await renderPager(true, 3);
+
+    for (const call of mockUsePlayerPool.mock.calls) expect(call.slice(1)).toEqual([3, 3, 3]);
+    expect(mockUsePlayerPool.mock.calls.some((call) => call[3] === 0)).toBe(false);
+    expect(mockUseCoverPrefetch).toHaveBeenLastCalledWith(expect.any(Array), 3);
+    for (const call of mockUseCoverPrefetch.mock.calls) expect(call[1]).toBe(3);
+  });
+
+  it('scrolls the list to the cell of initialIndex without rendering from the top', async () => {
+    await renderPager(true, 3);
+
+    const list = screen.getByTestId('feed-list');
+    expect(list.props.initialScrollIndex).toBe(3);
+    expect(list.props.getItemLayout(null, 3)).toEqual({ length: 800, offset: 2400, index: 3 });
+  });
+
+  it('does not fetch another page for the starting index until the user moves', async () => {
+    const value = feed({ works: works(5) });
+    mockSource.mockReturnValue(value);
+    await renderPager(true, 4);
+    await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 4 * 800 + 10 } } });
+
+    expect(value.fetchNextPage).not.toHaveBeenCalled();
+  });
+
   it('pages one video at a time using the measured height', async () => {
     await renderPager();
 
@@ -93,7 +127,7 @@ describe('FeedPager', () => {
   });
 
   it('renders nothing until it is measured', async () => {
-    await render(<FeedPager active bottomInset={49} renderOverlay={renderOverlay} />);
+    await render(<FeedPager source={mockSource()} active bottomInset={49} renderOverlay={renderOverlay} />);
 
     expect(screen.queryByTestId('feed-list')).toBeNull();
   });
@@ -129,7 +163,7 @@ describe('FeedPager', () => {
 
   it('fetches the next page as soon as the on-screen work nears the end, without a settle', async () => {
     const value = feed();
-    mockUseFeed.mockReturnValue(value);
+    mockSource.mockReturnValue(value);
     await renderPager();
     const scroll = (y: number) =>
       fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y } } });
@@ -197,7 +231,7 @@ describe('FeedPager', () => {
 
   it('does not fetch again when a zero-velocity drag end settles on the index that already fetched', async () => {
     const value = feed();
-    mockUseFeed.mockReturnValue(value);
+    mockSource.mockReturnValue(value);
     await renderPager();
     const list = () => screen.getByTestId('feed-list');
 
@@ -240,10 +274,10 @@ describe('FeedPager', () => {
     const { rerender } = await renderPager();
     expect(lastPool()[3]).toBe(0);
 
-    await rerender(<FeedPager active={false} bottomInset={49} renderOverlay={renderOverlay} />);
+    await rerender(<FeedPager source={mockSource()} active={false} bottomInset={49} renderOverlay={renderOverlay} />);
     expect(lastPool()[3]).toBeNull();
 
-    await rerender(<FeedPager active bottomInset={49} renderOverlay={renderOverlay} />);
+    await rerender(<FeedPager source={mockSource()} active bottomInset={49} renderOverlay={renderOverlay} />);
     expect(lastPool()[3]).toBe(0);
 
     await act(async () => appStateListener('background'));
@@ -276,7 +310,7 @@ describe('FeedPager', () => {
 
   it('fetches the next page when settling on the fifth video from the end', async () => {
     const value = feed();
-    mockUseFeed.mockReturnValue(value);
+    mockSource.mockReturnValue(value);
     await renderPager();
 
     await settle(24 * 800);
@@ -288,7 +322,7 @@ describe('FeedPager', () => {
 
   it('tries again when settling on the last cell after a failed fetch', async () => {
     const value = feed();
-    mockUseFeed.mockReturnValue(value);
+    mockSource.mockReturnValue(value);
     await renderPager();
 
     await settle(25 * 800);
@@ -299,21 +333,21 @@ describe('FeedPager', () => {
 
   it('does not fetch while a page is loading or when there is none', async () => {
     const value = feed({ isFetchingNextPage: true });
-    mockUseFeed.mockReturnValue(value);
+    mockSource.mockReturnValue(value);
     await renderPager();
     await settle(26 * 800);
     expect(value.fetchNextPage).not.toHaveBeenCalled();
   });
 
   it('ends with a message when there is no next page', async () => {
-    mockUseFeed.mockReturnValue(feed({ works: works(1), hasNextPage: false }));
+    mockSource.mockReturnValue(feed({ works: works(1), hasNextPage: false }));
     await renderPager();
 
     expect(screen.getByText('沒有更多影片了')).toBeTruthy();
   });
 
   it('ends with a spinner while more may come', async () => {
-    mockUseFeed.mockReturnValue(feed({ works: works(1), hasNextPage: true }));
+    mockSource.mockReturnValue(feed({ works: works(1), hasNextPage: true }));
     await renderPager();
 
     expect(screen.getByTestId('feed-end-loading')).toBeTruthy();
@@ -321,14 +355,14 @@ describe('FeedPager', () => {
   });
 
   it('shows the empty state', async () => {
-    mockUseFeed.mockReturnValue(feed({ works: [], hasNextPage: false }));
+    mockSource.mockReturnValue(feed({ works: [], hasNextPage: false }));
     await renderPager();
 
     expect(screen.getByText('還沒有影片，晚點再來看看')).toBeTruthy();
   });
 
   it('shows a spinner while loading the first page', async () => {
-    mockUseFeed.mockReturnValue(feed({ works: [], isLoading: true }));
+    mockSource.mockReturnValue(feed({ works: [], isLoading: true }));
     await renderPager();
 
     expect(screen.getByTestId('feed-end-loading')).toBeTruthy();
@@ -337,7 +371,7 @@ describe('FeedPager', () => {
 
   it('shows the error and retries', async () => {
     const value = feed({ works: [], isError: true });
-    mockUseFeed.mockReturnValue(value);
+    mockSource.mockReturnValue(value);
     await renderPager();
 
     expect(screen.getByText('影片載入失敗')).toBeTruthy();
@@ -347,12 +381,12 @@ describe('FeedPager', () => {
   });
 
   it('shows the header over the feed but not over the error screen', async () => {
-    const { rerender } = await render(<FeedPager active bottomInset={49} header={<Text>brand</Text>} renderOverlay={renderOverlay} />);
+    const { rerender } = await render(<FeedPager source={mockSource()} active bottomInset={49} header={<Text>brand</Text>} renderOverlay={renderOverlay} />);
     await fireEvent(screen.getByTestId('feed-pager'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
     expect(screen.getByText('brand')).toBeTruthy();
 
-    mockUseFeed.mockReturnValue(feed({ works: [], isError: true }));
-    await rerender(<FeedPager active bottomInset={49} header={<Text>brand</Text>} renderOverlay={renderOverlay} />);
+    mockSource.mockReturnValue(feed({ works: [], isError: true }));
+    await rerender(<FeedPager source={mockSource()} active bottomInset={49} header={<Text>brand</Text>} renderOverlay={renderOverlay} />);
     expect(screen.queryByText('brand')).toBeNull();
   });
 

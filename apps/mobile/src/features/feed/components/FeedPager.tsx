@@ -8,13 +8,15 @@ import { colors } from '@/ui/theme';
 
 import { windowFor } from '../slots';
 import { useCoverPrefetch } from '../hooks/useCoverPrefetch';
-import { useFeed } from '../hooks/useFeed';
 import { usePlayerPool } from '../hooks/usePlayerPool';
+import type { FeedSource } from '../types';
 import { FeedEnd } from './FeedEnd';
 import { FeedItem } from './FeedItem';
 
 type Props = {
-  active: boolean; // 首頁分頁在前景
+  source: FeedSource; // 影片清單和翻頁，由頁面提供
+  initialIndex?: number; // 一開始就停在第幾支（預設 0）；只在第一次 render 讀
+  active: boolean; // 這個影片流在前景
   header?: ReactNode; // 疊在深色畫面上的左上角內容；載入失敗的淺色畫面不顯示
   bottomInset: number; // 分頁列高度，傳給 renderOverlay
   renderOverlay: (work: Work, state: { expanded: boolean; onToggleExpanded: () => void; bottomInset: number }) => ReactNode;
@@ -26,14 +28,14 @@ const prefetchAhead = 5; // 停在倒數第 5 支就載下一頁
 // FeedPager 是一次一支的上下滑影片流。onScreen 是畫面上正對著的那支，滑動途中就更新：播放、封面預載、翻頁都跟著它。
 // 播放器的預載範圍跟著 windowIndex：跟著畫面但有滯後（離視窗超過 0.6 頁才換，停下來時對齊），連續快滑時預載才跟得上。
 // 翻頁每個 index 只判斷一次，載入失敗要等下一次換支才重試。current 只在滑動停下來時更新：重設使用者暫停和展開、決定倒回（彈回來的不倒回）。
-export function FeedPager({ active, header, bottomInset, renderOverlay }: Props) {
-  const { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch } = useFeed();
+export function FeedPager({ source, initialIndex = 0, active, header, bottomInset, renderOverlay }: Props) {
+  const { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch } = source;
   const [height, setHeight] = useState(0);
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useState(initialIndex);
   // 畫面上正對著的是第幾支：滑動途中就更新，播放跟著它。
-  const [onScreen, setOnScreen] = useState(0);
+  const [onScreen, setOnScreen] = useState(initialIndex);
   // 播放器視窗的中心：在兩支中間來回晃時不動（見 windowFor），播放仍照 onScreen。
-  const [windowIndex, setWindowIndex] = useState(0);
+  const [windowIndex, setWindowIndex] = useState(initialIndex);
   // 使用者暫停和展開都只屬於目前這支：current 改變時一起重設。
   const [userPaused, setUserPaused] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -53,7 +55,7 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
   const loadMore = (index: number) => {
     if (index >= works.length - prefetchAhead && hasNextPage && !isFetchingNextPage) fetchNextPage();
   };
-  const trackedIndex = useRef(0); // 上一次 onScroll 看到的那支，同一支的連續事件不重複判斷
+  const trackedIndex = useRef(initialIndex); // 上一次 onScroll 看到的那支，同一支的連續事件不重複判斷
 
   // 頂端下拉過頭時 offset 是負的，夾在 0，不讓第一支被當成離開。
   const pageAt = (event: NativeSyntheticEvent<NativeScrollEvent>) =>
@@ -108,6 +110,7 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
         data={[...works, END] as (Work | typeof END)[]}
         keyExtractor={(item) => (item === END ? END : item.id)}
         getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+        initialScrollIndex={initialIndex}
         renderItem={({ item, index }) =>
           item === END ? (
             <FeedEnd height={height} variant={hasNextPage ? 'loading' : 'end'} />
