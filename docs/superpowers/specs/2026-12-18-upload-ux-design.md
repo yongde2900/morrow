@@ -28,10 +28,16 @@
 - 「更換影片」只在有影片時顯示在右上角。拿掉原本的提示文字和「選擇影片」按鈕。
 - 底部列和「發布作品」一律顯示，欄位在選影片前就能編輯。沒有影片時按發布不送出，在同一行錯誤顯示「請先選擇影片」（優先於標籤的錯誤），選了影片就清掉。
 
+## 問題 5：設計師申請表和聯繫方式表單也被捲到最下面
+
+使用者 2026-12-18 在實機發現：設計師申請表點任何欄位，畫面都跳到最下面，正在輸入的欄位被捲走。原因和問題 3 相同：`ApplicationForm` 和 `ContactForm` 是長表單，卻用了為短表單設計的 `useKeyboardAwareScroll`，`keyboardDidShow` 時 `scrollToEnd`。
+
+做法同問題 3：兩個表單不用這個 hook、拿掉 `KeyboardAvoidingView`，ScrollView 加 `automaticallyAdjustKeyboardInsets` 和 `keyboardDismissMode="interactive"`，底部留白 `insets.bottom + 32`，「下一欄」的 return 鍵照舊。`AuthForm`、`DeleteAccountForm` 是短表單，維持原樣，hook 不動。
+
 ## 不做
 
 - 不改成從磁碟邊讀邊傳（自己實作 tus 續傳）：上傳中整支影片仍在記憶體裡，只是傳完會釋放。之後檔案變大或真機記憶體不足時再評估。
-- 不改其他表單的鍵盤行為。
+- 不改 `AuthForm`、`DeleteAccountForm` 的鍵盤行為，也不改 `useKeyboardAwareScroll`。
 
 ## 方案
 

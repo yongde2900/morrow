@@ -1,12 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DesignerApplicationInput, DesignerSkill } from '@/api/gen/models';
 import { ErrorText, FormField } from '@/ui/FormField';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
-import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
 import { skillOptions } from '../skills';
 import { validateApplication, type FieldErrors } from '../validation';
@@ -29,7 +28,6 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
   const shopNameRef = useRef<TextInputInstance>(null);
   const instagramRef = useRef<TextInputInstance>(null);
   const insets = useSafeAreaInsets();
-  const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
 
   const submit = () => {
     if (pending) {
@@ -52,17 +50,18 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
     setSkills((current) => (current.includes(skill) ? current.filter((value) => value !== skill) : [...current, skill]));
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.screen}>
       {/* accessible={false}：不要把整個畫面合併成一個無障礙元素。 */}
       <Pressable testID="application-form-background" accessible={false} style={[styles.fill, { paddingTop: insets.top }]} onPress={() => Keyboard.dismiss()}>
         <ScrollView
-          ref={scrollRef}
           testID="application-form-scroll"
           style={styles.fill}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           alwaysBounceVertical={false}
-          onContentSizeChange={onContentSizeChange}>
+          // 系統只把輸入中的欄位捲到鍵盤上方，不會捲到最下面。
+          automaticallyAdjustKeyboardInsets>
           {header ? <View style={styles.header}>{header}</View> : null}
           <Text style={styles.title}>申請成為設計師</Text>
           <Text style={styles.description}>審核通過後就能上傳作品。我們會在 3 個工作天內回覆。</Text>
@@ -122,13 +121,13 @@ export function ApplicationForm({ header, initial, pending, error, onSubmit }: P
             </View>
           </View>
         </ScrollView>
-        <View testID="application-form-bottom" style={[styles.bottom, { paddingBottom: bottomPadding }]}>
+        <View testID="application-form-bottom" style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
           <ErrorText alert>{error}</ErrorText>
           <Text style={styles.note}>送出後，我們會透過你填的 Instagram 或店家確認身分。聯繫方式可以在審核通過後於個人頁設定。</Text>
           <PrimaryButton label="送出申請" disabled={pending} onPress={submit} />
         </View>
       </Pressable>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
