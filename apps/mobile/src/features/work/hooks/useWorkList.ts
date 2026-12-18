@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import {
@@ -33,5 +34,7 @@ export const useWorkList = (designerId: string, isOwner: boolean, enabled = true
     refetchInterval: (query) =>
       isOwner && hasRecentProcessing(query.state.data?.pages.flatMap((page) => page.items) ?? []) ? pollIntervalMs : false,
   });
-  return { works: data?.pages.flatMap((page) => page.items) ?? [], fetchNextPage, hasNextPage, isFetchingNextPage, isLoading };
+  // 用 data?.pages 當依賴，讓 works 在沒有新資料時維持同一個陣列（理由同 useFeed）。
+  const works = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data?.pages]);
+  return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading };
 };

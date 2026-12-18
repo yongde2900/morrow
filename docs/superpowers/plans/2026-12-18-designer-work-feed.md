@@ -35,14 +35,14 @@
 
 **Files:** 移動 `app/designers/[id].tsx` → `app/designers/[id]/index.tsx`；新增 `app/designers/[id]/works.tsx`（+ `src/__tests__/` 的頁面測試）
 
-- [ ] 測試：
+- [x] 測試：
   - 只有已發布的作品進影片流，`initialIndex` 是 `start` 在已發布清單中的位置。
   - 點設計師名字或「聯繫設計師」會返回；不能返回時 `replace` 到 `/designers/<id>`。
   - 清單載完找不到 `start` 時 `replace('/works/<start>')`。
   - 返回鍵存在。
   - 離開焦點時暫停（`active` 用 `useIsFocused`）。
-- [ ] 實作：頁面用 `useWorkList(id, isOwner, !userLoading)`，用 `useMemo` 過濾出已發布的作品，組成 `FeedSource` 傳給 `FeedPager`。`isError` 為 false，`refetch` 為 no-op。`bottomInset` 是安全區域加 8；`header` 放返回鍵（樣式同 `WorkPlayer` 的返回鍵）。清單載入中顯示和首頁相同的載入狀態。
-- [ ] Commit：`Play a designer's works as a feed`
+- [x] 實作：頁面用 `useWorkList(id, isOwner, !userLoading)`，用 `useMemo` 過濾出已發布的作品，組成 `FeedSource` 傳給 `FeedPager`。`isError` 為 false，`refetch` 為 no-op。`bottomInset` 是安全區域加 8；`header` 放返回鍵（樣式同 `WorkPlayer` 的返回鍵）。清單載入中顯示和首頁相同的載入狀態。
+- [x] Commit：`Play a designer's works as a feed`
 
 ### Task 3: 設計師頁改用影片流
 

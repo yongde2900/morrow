@@ -107,4 +107,15 @@ describe('useWorkList', () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the same works array across renders while the data has not changed', async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, { items: [work('w1', 'published')] }));
+    const { result, rerender } = await renderHook(() => useWorkList('u1', true), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.works).toHaveLength(1));
+
+    const before = result.current.works;
+    await rerender({});
+
+    expect(result.current.works).toBe(before);
+  });
 });
