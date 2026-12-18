@@ -123,6 +123,31 @@ describe('FeedPager', () => {
     expect(lastPool()[2]).toBe(true);
   });
 
+  it('settles when a drag ends on a page with no momentum', async () => {
+    await renderPager();
+    const endDrag = (y: number, velocity?: { x: number; y: number }) =>
+      fireEvent(screen.getByTestId('feed-list'), 'scrollEndDrag', { nativeEvent: { contentOffset: { x: 0, y }, velocity } });
+
+    await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 800 } } });
+    expect(lastPool()[2]).toBe(false);
+
+    await endDrag(800, { x: 0, y: 0 });
+    expect(lastPool()[1]).toBe(1);
+    expect(lastPool()[2]).toBe(true);
+
+    // 還有速度時等 momentum 結束再決定。
+    await endDrag(1600, { x: 0, y: 1.2 });
+    expect(lastPool()[1]).toBe(1);
+  });
+
+  it('keeps playing while overscrolled above the first work', async () => {
+    await renderPager();
+
+    await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: -480 } } });
+
+    expect(lastPool()[2]).toBe(true);
+  });
+
   it('pauses when the tab is not active and when the app goes to the background', async () => {
     const { rerender } = await renderPager();
     expect(lastPool()[2]).toBe(true);

@@ -8,7 +8,7 @@ import { WorkPlayer } from './WorkPlayer';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
-const mockPlayer = { loop: false, playing: true, play: jest.fn(), pause: jest.fn() };
+const mockPlayer = { loop: false, play: jest.fn(), pause: jest.fn() };
 let mockSetup: ((player: typeof mockPlayer) => void) | undefined;
 let mockSource: unknown;
 let mockSetupDone = false;
@@ -55,6 +55,13 @@ const renderPlayer = async (overrides: Partial<Work> = {}, active = true) => {
 };
 
 let appStateListener: (state: string) => void;
+const originalState = Object.getOwnPropertyDescriptor(AppState, 'currentState');
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  if (originalState) Object.defineProperty(AppState, 'currentState', originalState);
+  else delete (AppState as { currentState?: unknown }).currentState;
+});
 
 beforeEach(() => {
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
@@ -66,7 +73,6 @@ beforeEach(() => {
   mockPlayer.play.mockClear();
   mockPlayer.pause.mockClear();
   mockPlayer.loop = false;
-  mockPlayer.playing = true;
 });
 
 describe('WorkPlayer', () => {
@@ -123,7 +129,6 @@ describe('WorkPlayer', () => {
     await fireEvent.press(video);
     expect(mockPlayer.pause).toHaveBeenCalledTimes(1);
 
-    mockPlayer.playing = false;
     await fireEvent.press(video);
     expect(mockPlayer.play).toHaveBeenCalledTimes(1);
   });

@@ -43,12 +43,21 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
   const { playerFor } = usePlayerPool(works, current, playing);
   useCoverPrefetch(works, current);
 
+  // 頂端下拉過頭時 offset 是負的，夾在 0，不讓第一支被當成離開。
+  const pageAt = (event: NativeSyntheticEvent<NativeScrollEvent>) =>
+    Math.max(0, Math.round(event.nativeEvent.contentOffset.y / height));
+
   const track = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setOnScreen(Math.round(event.nativeEvent.contentOffset.y / height));
+    setOnScreen(pageAt(event));
+  };
+
+  // 放手時沒有速度就不會有 momentum，直接在這裡停下來；有速度則等 momentum 結束。
+  const endDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if ((event.nativeEvent.velocity?.y ?? 0) === 0) settle(event);
   };
 
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(event.nativeEvent.contentOffset.y / height);
+    const next = pageAt(event);
     setOnScreen(next);
     if (next !== current) {
       setCurrent(next);
@@ -109,6 +118,7 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
         onScroll={track}
         scrollEventThrottle={16}
         scrollsToTop={false}
+        onScrollEndDrag={endDrag}
         onMomentumScrollEnd={settle}
       />
     );
