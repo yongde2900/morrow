@@ -22,7 +22,7 @@ export const useMyDesignerApplication = () => {
   };
 };
 
-// useSubmitDesignerApplication 送出成功後重新取得申請和目前使用者，讓首頁的入口同步。
+// useSubmitDesignerApplication 送出成功後重新取得申請和目前使用者，讓「我的」頁的入口同步。
 export const useSubmitDesignerApplication = () => {
   const queryClient = useQueryClient();
   return useCreateDesignerApplication<ApiError>({

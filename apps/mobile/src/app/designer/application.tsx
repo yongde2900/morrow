@@ -12,7 +12,7 @@ export default function ApplicationScreen() {
   const { application, isLoading, refetch } = useMyDesignerApplication();
   const { refetch: refetchUser } = useCurrentUser();
 
-  // 回到頁面時重新取得，指令核准或駁回後看得到新狀態，首頁的入口也同步。
+  // 回到頁面時重新取得，指令核准或駁回後看得到新狀態，「我的」頁的入口也同步。
   useFocusEffect(
     useCallback(() => {
       refetch();
