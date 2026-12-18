@@ -307,7 +307,8 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
 | 29 | 管理後台（`apps/web`）：審核設計師申請、管理店家和任職關係、審核影片、處理檢舉 | 4、8、12、24、27 | |
 | 30 | 正式部署：Cloud Run、Cloud SQL、Redis（8.0 以上）、EAS 三個環境 | — | |
 | 31 | 觀測：Sentry、OpenTelemetry，帳號持續刪除失敗的告警 | 30 | |
-| 32 | 上架準備：Sign in with Apple、LINE Login，隱私權政策、使用條款、示範帳號、隱私標籤、TestFlight | 全部 | |
+| 32 | 啟動畫面：打開 App 先顯示 logo 和 slogan，等首頁第一支影片可以播（或逾時）才淡出到首頁，不讓使用者先看到還沒載好的播放器（2026-12-18 實機測試提出；logo 和 slogan 先在畫布上設計） | 9 | |
+| 33 | 上架準備：Sign in with Apple、LINE Login，隱私權政策、使用條款、示範帳號、隱私標籤、TestFlight | 全部 | |
 
 - 第三方登入排在上架準備（2026-12-12 決定：只有 email + 密碼也能開發和測試，第三方登入需要的開發者帳號和 `bundleIdentifier` 等上架準備時才設定）。
 - #30 正式部署不依賴其他功能，需要在雲端測試（例如影片流的實機 Release 測試）時可以提前。
