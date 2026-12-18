@@ -101,6 +101,22 @@ describe('FeedPager', () => {
     expect(lastPool()[1]).toBe(2);
   });
 
+  it('pauses as soon as the on-screen work is no longer the current one, and resumes when it snaps back', async () => {
+    await renderPager();
+    const scroll = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y } } });
+
+    await scroll(300);
+    expect(lastPool()[2]).toBe(true);
+
+    await scroll(400);
+    expect(lastPool()[1]).toBe(0);
+    expect(lastPool()[2]).toBe(false);
+
+    await scroll(0);
+    expect(lastPool()[2]).toBe(true);
+  });
+
   it('pauses when the tab is not active and when the app goes to the background', async () => {
     const { rerender } = await renderPager();
     expect(lastPool()[2]).toBe(true);

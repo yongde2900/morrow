@@ -22,11 +22,13 @@ type Props = {
 const END = 'end';
 const prefetchAhead = 5; // 停在倒數第 5 支就載下一頁
 
-// FeedPager 是一次一支的上下滑影片流。current 只在滑動停下來時更新，拖曳途中不換。
+// FeedPager 是一次一支的上下滑影片流。current 只在滑動停下來時更新，拖曳途中不換；但畫面上換成別支的那一刻，目前這支就暫停。
 export function FeedPager({ active, header, bottomInset, renderOverlay }: Props) {
   const { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch } = useFeed();
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState(0);
+  // 畫面上正對著的是第幾支：滑動途中就更新，離開 current 的那一刻目前這支就暫停。
+  const [onScreen, setOnScreen] = useState(0);
   // 使用者暫停和展開都只屬於目前這支：current 改變時一起重設。
   const [userPaused, setUserPaused] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -37,12 +39,17 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
     return () => subscription.remove();
   }, []);
 
-  const playing = active && appActive && !userPaused;
+  const playing = active && appActive && !userPaused && onScreen === current;
   const { playerFor } = usePlayerPool(works, current, playing);
   useCoverPrefetch(works, current);
 
+  const track = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setOnScreen(Math.round(event.nativeEvent.contentOffset.y / height));
+  };
+
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(event.nativeEvent.contentOffset.y / height);
+    setOnScreen(next);
     if (next !== current) {
       setCurrent(next);
       setUserPaused(false);
@@ -99,6 +106,8 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
         initialNumToRender={2}
         maxToRenderPerBatch={2}
         removeClippedSubviews
+        onScroll={track}
+        scrollEventThrottle={16}
         onMomentumScrollEnd={settle}
       />
     );

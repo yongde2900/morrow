@@ -105,6 +105,8 @@ CREATE INDEX works_feed ON works (published_at DESC, id DESC)
 | `hooks/useCoverPrefetch.ts` | 預先把目前這支後面 5 支的封面載進快取（`Image.prefetch`，`memory-disk`），每個網址只要求一次。快速連滑時格子才掛載再下載封面會來不及，露出深色底（2026-12-18 實機發現） |
 | `components/FeedEnd.tsx` | 最後一格「沒有更多影片了」；沒有作品時的空狀態 |
 
+畫面上正對著的不是目前這支時（滑動途中，不等停下來）就暫停；拖一點又彈回來則繼續播（2026-12-18 實機發現：快速長滑時第一支一直播到停下來才換）。
+
 暫停：切到「我的」、進入其他頁面（`useIsFocused`）、App 進入背景（`AppState`）時暫停，回來時繼續播目前這支。
 
 ### 影片上的資訊
