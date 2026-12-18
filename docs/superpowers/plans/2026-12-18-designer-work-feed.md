@@ -48,9 +48,9 @@
 
 **Files:** `app/designers/[id]/index.tsx`（+ test）
 
-- [ ] 測試：點已發布的作品 push `/designers/<id>/works?start=<workId>`；點處理中、失敗、已下架的作品維持 push `/works/<workId>`。
-- [ ] 實作：`WorkGrid` 的 `onOpen` 依作品狀態決定路由（頁面查 `list.works` 找狀態；`WorkGrid` 不改）。
-- [ ] Commit：`Open published works from the designer page as a feed`
+- [x] 測試：點已發布的作品 push `/designers/<id>/works?start=<workId>`；點處理中、失敗、已下架的作品維持 push `/works/<workId>`。
+- [x] 實作：`WorkGrid` 的 `onOpen` 依作品狀態決定路由（頁面查 `list.works` 找狀態；`WorkGrid` 不改）。
+- [x] Commit：`Open published works from the designer page as a feed`
 
 ### 收尾
 
