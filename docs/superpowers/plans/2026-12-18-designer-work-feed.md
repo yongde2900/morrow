@@ -54,7 +54,7 @@
 
 ### 收尾
 
-- [ ] reviewer 審查整個分支。
-- [ ] `make check-gen && make test && pnpm --filter mobile lint` 通過。
-- [ ] 模擬器：從設計師頁點第 3 支 → 從第 3 支開始播，上下滑只有這位設計師的作品，點設計師名字回到設計師頁。
+- [x] reviewer 審查整個分支。
+- [x] `make check-gen && make test && pnpm --filter mobile lint` 通過。
+- [x] 模擬器：從設計師頁點第 3 支 → 從第 3 支開始播，上下滑只有這位設計師的作品，點設計師名字回到設計師頁。
 - [ ] 開 App PR（base `feat/feed-app`）。
