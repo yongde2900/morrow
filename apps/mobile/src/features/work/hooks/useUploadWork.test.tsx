@@ -7,6 +7,18 @@ import { startUpload } from '../upload';
 import { useUploadWork } from './useUploadWork';
 
 jest.mock('../upload', () => ({ startUpload: jest.fn() }));
+const mockDelete = jest.fn();
+const mockFile = jest.fn();
+jest.mock('expo-file-system', () => ({
+  File: class {
+    constructor(uri: string) {
+      mockFile(uri);
+    }
+    delete() {
+      mockDelete();
+    }
+  },
+}));
 
 const draft: UploadDraft = {
   video: { uri: 'file:///v.mp4', durationMs: 30_000, width: 1080, height: 1920, sizeBytes: 500 },
@@ -88,6 +100,37 @@ describe('useUploadWork', () => {
 
     expect(result.current.state).toBe('done');
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['/v1/me/works'] });
+  });
+
+  it('deletes the exported video file once the upload succeeds', async () => {
+    await submitted();
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    await act(() => handlers().onSuccess());
+
+    expect(mockFile).toHaveBeenCalledWith('file:///v.mp4');
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('is still done when the video file cannot be deleted', async () => {
+    mockDelete.mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    const { result } = await submitted();
+
+    await act(() => handlers().onSuccess());
+
+    expect(result.current.state).toBe('done');
+  });
+
+  it('keeps the video file when the upload fails, is cancelled or the screen goes away', async () => {
+    const { result, unmount } = await submitted();
+
+    await act(() => handlers().onError(new Error('offline')));
+    await act(() => result.current.cancel());
+    await unmount();
+
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 
   it('fails without uploading when the work cannot be created, and can be submitted again', async () => {
