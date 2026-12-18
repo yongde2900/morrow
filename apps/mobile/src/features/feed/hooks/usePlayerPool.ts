@@ -24,13 +24,15 @@ function rewind(player: VideoPlayer) {
 export function usePlayerPool(
   works: Work[],
   current: number,
-  playing: boolean, // 首頁在前景、App 在前景、使用者沒有點暫停
+  playIndex: number | null, // 要播第幾支；null 表示都不播（首頁不在前景、App 在背景、使用者暫停）
 ): { playerFor: (index: number) => VideoPlayer | null } {
-  // 固定順序呼叫三次，不放在迴圈裡。
+  // 固定順序呼叫五次，不放在迴圈裡。
   const p0 = useVideoPlayer(null, setupPlayer);
   const p1 = useVideoPlayer(null, setupPlayer);
   const p2 = useVideoPlayer(null, setupPlayer);
-  const players = useMemo(() => [p0, p1, p2], [p0, p1, p2]);
+  const p3 = useVideoPlayer(null, setupPlayer);
+  const p4 = useVideoPlayer(null, setupPlayer);
+  const players = useMemo(() => [p0, p1, p2, p3, p4], [p0, p1, p2, p3, p4]);
 
   const [view, setView] = useState<SlotView[]>(EMPTY);
   // 序號和每個槽位目前要的作品只在 effect 裡讀寫，不參與渲染。
@@ -38,6 +40,7 @@ export function usePlayerPool(
     Array.from({ length: POOL_SIZE }, () => ({ workId: null, seq: 0 })),
   );
   const previousCurrent = useRef(current);
+  const previousPlayIndex = useRef<number | null>(playIndex);
 
   useEffect(() => {
     const wanted = assignSlots(current, works.length);
@@ -77,19 +80,26 @@ export function usePlayerPool(
   }, [works, current, players]);
 
   useEffect(() => {
-    const currentSlot = slotOf(current);
-    const state = view[currentSlot];
-    const shouldPlay = playing && state.ready && state.workId === (works[current]?.id ?? null);
+    const playSlot = playIndex === null ? -1 : slotOf(playIndex);
+    const playWork = playIndex === null ? undefined : works[playIndex];
+    const shouldPlay = playWork !== undefined && view[playSlot].ready && view[playSlot].workId === playWork.id;
 
     players.forEach((player, slot) => {
-      if (slot === currentSlot && shouldPlay) player.play();
+      if (slot === playSlot && shouldPlay) player.play();
       else player.pause();
     });
 
+    // current 換了：舊的 current 回到開頭。
     const previous = previousCurrent.current;
     previousCurrent.current = current;
     if (previous !== current) rewind(players[slotOf(previous)]);
-  }, [current, playing, view, works, players]);
+
+    // 播放的換成別支：被離開的那支回到開頭，但 current 例外：滑到一半又彈回來，要從原處接著播。
+    // 暫停（null）不算離開。
+    const left = previousPlayIndex.current;
+    previousPlayIndex.current = playIndex;
+    if (left !== null && playIndex !== null && left !== playIndex && left !== current) rewind(players[slotOf(left)]);
+  }, [current, playIndex, view, works, players]);
 
   const playerFor = useCallback(
     (index: number): VideoPlayer | null => {
