@@ -7,6 +7,8 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Work } from '@/api/gen/models';
 import { colors, fonts } from '@/ui/theme';
 
+import { coverCachePolicy } from '../hooks/useCoverPrefetch';
+
 type Props = {
   work: Work;
   height: number;
@@ -22,7 +24,7 @@ const fadeMs = 200;
 export function FeedItem({ work, height, player, isCurrent, onTogglePlay, overlay }: Props) {
   return (
     <View style={[styles.cell, { height }]}>
-      <Image source={work.coverUrl} style={StyleSheet.absoluteFill} contentFit="cover" testID="feed-cover" />
+      <Image source={work.coverUrl} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy={coverCachePolicy} testID="feed-cover" />
       {player ? <Video key={`${work.id}:${playerKey(player)}`} player={player} isCurrent={isCurrent} /> : null}
       <Pressable accessibilityRole="button" accessibilityLabel="播放或暫停" style={StyleSheet.absoluteFill} onPress={onTogglePlay} />
       {overlay}

@@ -6,6 +6,7 @@ import { PrimaryButton } from '@/ui/PrimaryButton';
 import { ScreenMessage } from '@/ui/ScreenMessage';
 import { colors } from '@/ui/theme';
 
+import { useCoverPrefetch } from '../hooks/useCoverPrefetch';
 import { useFeed } from '../hooks/useFeed';
 import { usePlayerPool } from '../hooks/usePlayerPool';
 import { FeedEnd } from './FeedEnd';
@@ -38,6 +39,7 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
 
   const playing = active && appActive && !userPaused;
   const { playerFor } = usePlayerPool(works, current, playing);
+  useCoverPrefetch(works, current);
 
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(event.nativeEvent.contentOffset.y / height);

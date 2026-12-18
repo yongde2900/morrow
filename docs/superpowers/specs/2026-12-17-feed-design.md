@@ -102,6 +102,7 @@ CREATE INDEX works_feed ON works (published_at DESC, id DESC)
 | `hooks/usePlayerPool.ts` | 建 3 個 `VideoPlayer`，依 `assignSlots` 呼叫 `replaceAsync`。只有目前這支播放（`loop`），其他兩支暫停並回到開頭 |
 | `components/FeedPager.tsx` | `FlatList`，一格一個畫面高；`snapToInterval`、`disableIntervalMomentum`（一次手勢只前進一支）、`decelerationRate="fast"`。目前這支在 `onMomentumScrollEnd` 才確定，滑動停下來才播放 |
 | `components/FeedItem.tsx` | 底層是封面（`expo-image`）；這一格分到播放器時疊上 `VideoView`，`onFirstFrameRender` 後淡入。點畫面切換播放、暫停 |
+| `hooks/useCoverPrefetch.ts` | 預先把目前這支後面 5 支的封面載進快取（`Image.prefetch`，`memory-disk`），每個網址只要求一次。快速連滑時格子才掛載再下載封面會來不及，露出深色底（2026-12-18 實機發現） |
 | `components/FeedEnd.tsx` | 最後一格「沒有更多影片了」；沒有作品時的空狀態 |
 
 暫停：切到「我的」、進入其他頁面（`useIsFocused`）、App 進入背景（`AppState`）時暫停，回來時繼續播目前這支。
