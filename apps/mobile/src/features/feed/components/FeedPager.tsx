@@ -108,6 +108,7 @@ export function FeedPager({ active, header, bottomInset, renderOverlay }: Props)
         removeClippedSubviews
         onScroll={track}
         scrollEventThrottle={16}
+        scrollsToTop={false}
         onMomentumScrollEnd={settle}
       />
     );

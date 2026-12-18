@@ -84,6 +84,12 @@ describe('FeedPager', () => {
     expect(list.props.disableIntervalMomentum).toBe(true);
   });
 
+  it('does not scroll to the top when the status bar is tapped', async () => {
+    await renderPager();
+
+    expect(screen.getByTestId('feed-list').props.scrollsToTop).toBe(false);
+  });
+
   it('renders nothing until it is measured', async () => {
     await render(<FeedPager active bottomInset={49} renderOverlay={renderOverlay} />);
 
