@@ -1,4 +1,4 @@
-import { assignSlots, POOL_SIZE, slotOf } from './slots';
+import { assignSlots, POOL_SIZE, slotOf, windowFor } from './slots';
 
 describe('assignSlots', () => {
   it.each([
@@ -39,5 +39,21 @@ describe('assignSlots', () => {
   it('pool has five slots and slotOf is index % 5', () => {
     expect(POOL_SIZE).toBe(5);
     expect([0, 1, 2, 3, 4, 5, 7].map(slotOf)).toEqual([0, 1, 2, 3, 4, 0, 2]);
+  });
+});
+
+describe('windowFor', () => {
+  it.each([
+    [0.5, 0, 0],
+    [0.6, 0, 0],
+    [0.61, 0, 1],
+    [0.5, 1, 1],
+    [0.4, 1, 1],
+    [0.39, 1, 0],
+    [2.7, 0, 3],
+    [-0.5, 0, 0],
+    [3.0, 3, 3],
+  ])('page %f from window %i -> %i', (page, previous, expected) => {
+    expect(windowFor(page, previous)).toBe(expected);
   });
 });

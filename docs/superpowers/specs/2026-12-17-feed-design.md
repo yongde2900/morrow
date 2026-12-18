@@ -97,17 +97,19 @@ CREATE INDEX works_feed ON works (published_at DESC, id DESC)
 
 | 檔案 | 內容 |
 |---|---|
-| `hooks/useFeed.ts` | `useInfiniteQuery` 包 orval 的 `getFeed`，寫法比照 `useWorkList`；剩 5 支時載入下一頁 |
-| `slots.ts` | 純函式 `assignSlots(currentIndex, workIds)`：5 個播放器各放第幾支（`currentIndex - 1` 到 `currentIndex + 3`：前一支、目前、往前三支，超出範圍的不放）。槽位是 `index % 5`，前後滑動時還在範圍內的影片不換播放器。另有換影片的序號規則：每次換影片記序號，完成時序號已經不是最新的就不採用 |
-| `hooks/usePlayerPool.ts` | 建 5 個 `VideoPlayer`，依 `assignSlots` 呼叫 `replaceAsync`；預載靠 5 個槽位先 `replaceAsync`。只播 `playIndex` 那一支（`loop`，準備好才播），其他暫停；被離開的那支回到開頭 |
-| `components/FeedPager.tsx` | `FlatList`，一格一個畫面高；`snapToInterval`、`disableIntervalMomentum`（一次手勢只前進一支）、`decelerationRate="fast"`。目前這支（`current`，決定預載、翻頁、倒回）在 `onMomentumScrollEnd` 才確定；播放跟著畫面上正對著的那支（`onScreen`），不等停下來 |
+| `hooks/useFeed.ts` | `useInfiniteQuery` 包 orval 的 `getFeed`，寫法比照 `useWorkList`；畫面上那支進到倒數第 5 支內時載入下一頁（見「播放器視窗與翻頁」） |
+| `slots.ts` | 純函式 `assignSlots(windowIndex, count)`：5 個播放器各放第幾支（`windowIndex - 1` 到 `windowIndex + 3`：前一支、畫面上這支、往前三支，超出範圍的不放）。槽位是 `index % 5`，前後滑動時還在範圍內的影片不換播放器。另有換影片的序號規則：每次換影片記序號，完成時序號已經不是最新的就不採用 |
+| `hooks/usePlayerPool.ts` | 建 5 個 `VideoPlayer`，依 `assignSlots(windowIndex)` 呼叫 `replaceAsync`；預載靠 5 個槽位先 `replaceAsync`。只播 `playIndex` 那一支（`loop`，準備好才播），其他暫停；被離開的那支回到開頭（`current` 例外，見下） |
+| `components/FeedPager.tsx` | `FlatList`，一格一個畫面高；`snapToInterval`、`disableIntervalMomentum`（一次手勢只前進一支）、`decelerationRate="fast"`。畫面上正對著的那支（`onScreen`，在 `onScroll` 就更新）決定播放、封面預載、翻頁，不等停下來；播放器視窗另有 `windowIndex`，跟著畫面但有滯後（見「播放器視窗與翻頁」）；`current` 在 `onMomentumScrollEnd`（或放手時沒有速度）才確定，只用來重設使用者暫停和展開、決定倒回 |
 | `components/FeedItem.tsx` | 底層是封面（`expo-image`）；這一格分到播放器時疊上 `VideoView`，`onFirstFrameRender` 後淡入。點畫面切換播放、暫停 |
-| `hooks/useCoverPrefetch.ts` | 預先把目前這支後面 5 支的封面載進快取（`Image.prefetch`，`memory-disk`），每個網址只要求一次。快速連滑時格子才掛載再下載封面會來不及，露出深色底（2026-12-18 實機發現） |
+| `hooks/useCoverPrefetch.ts` | 預先把畫面上這支（`onScreen`）後面 5 支的封面載進快取（`Image.prefetch`，`memory-disk`），每個網址只要求一次。快速連滑時格子才掛載再下載封面會來不及，露出深色底（2026-12-18 實機發現） |
 | `components/FeedEnd.tsx` | 最後一格「沒有更多影片了」；沒有作品時的空狀態 |
 
 畫面上正對著的不是目前這支時（滑動途中，不等停下來）目前這支就暫停；拖一點又彈回來則繼續播（2026-12-18 實機發現：快速長滑時第一支一直播到停下來才換）。
 
-播放時機（2026-12-18 實機回饋，取代「滑動停下來才播放」）：實機上每次滑動都要等一下新的作品才開始播，所以改成畫面上那支（`onScreen`）一接手、播放器準備好就播，不等停下來。`usePlayerPool` 收 `playIndex`（要播第幾支，`null` 都不播）取代原本的 `playing`；`FeedPager` 在首頁在前景、App 在前景、使用者沒有暫停時傳 `onScreen`，否則傳 `null`。槽位分配、預載、翻頁、倒回仍跟著 `current`；`current` 重設使用者暫停和展開仍在停下來時。被離開去播別支的那支回到開頭（`current` 例外：彈回來要從原處接著播）；暫停不倒回。使用者暫停時，滑動途中新接手的那支也要等停下來（`current` 換了、暫停重設）才播。
+播放時機（2026-12-18 實機回饋，取代「滑動停下來才播放」）：實機上每次滑動都要等一下新的作品才開始播，所以改成畫面上那支（`onScreen`）一接手、播放器準備好就播，不等停下來。`usePlayerPool` 收 `playIndex`（要播第幾支，`null` 都不播）取代原本的 `playing`；`FeedPager` 在首頁在前景、App 在前景、使用者沒有暫停時傳 `onScreen`，否則傳 `null`。封面預載、翻頁已改成跟著 `onScreen`，槽位分配跟著有滯後的 `windowIndex`（見下一段「播放器視窗與翻頁」）；`current` 重設使用者暫停和展開仍在停下來時。被離開去播別支的那支回到開頭（`current` 例外：彈回來要從原處接著播）；暫停不倒回。使用者暫停時，滑動途中新接手的那支也要等停下來（`current` 換了、暫停重設）才播。
+
+播放器視窗與翻頁（2026-12-18 實機回饋，取代「槽位分配、預載、翻頁跟著 `current`」）：連續快滑、清單來不及停下來時，視窗只在停下來才移動，滑過幾支之後畫面上那支沒有載好的播放器。所以視窗跟著畫面上那支：`usePlayerPool(works, windowIndex, current, playIndex)`，`FeedPager` 傳 `windowIndex`：視窗的中心跟著畫面，但在兩支中間來回晃時不動（`windowFor`）——離目前的視窗超過 0.6 頁才換成最近的那一頁（0.4 頁以內回到原處則不動），停下來（settle）時直接對齊到停下來的那支。視窗換了才重新分配槽位（例如 1–5 在播第 2 支，視窗移到第 3 支時變成 2–6，第 6 支載進原本放第 1 支的槽位）。播放仍照 `onScreen`（四捨五入），所以播放那支一定落在視窗保留的範圍 `windowIndex - 1` 到 `windowIndex + 3` 內。倒回的規則不變，但改成只倒回槽位裡還放著那支的播放器（視窗移動後，離開那支的槽位可能已經換成別支，不能動它）；`current` 因此仍傳進來，讓彈回來的那支不倒回，`current` 換了（停下來）才倒回舊的 `current`。翻頁：`onScroll` 看到 `onScreen` 換支、而且在倒數第 5 支內時載入下一頁；每個 index 只判斷一次，停下來時若 `onScroll` 已經判斷過同一支就不再判斷（沒有判斷過才補判斷）。因此載入失敗或被擋下時，停下來不會重試，要等下一次換支（例如滑到底那格）才再試。不放在 effect，載入失敗後才不會一直重試。`useCoverPrefetch` 同樣吃 `onScreen`。
 
 預載（同一次回饋）：播放器從 3 個增加到 5 個，預載範圍從前後各一支改成前一支、目前、往前三支，預載靠 5 個槽位先 `replaceAsync`（不設 `bufferOptions`：它不會讓暫停的播放器緩衝，還會限制正在播的那支）。**5 個播放器的記憶體要在實機確認**（連續滑 100 支不上升、不閃退），尚未驗證。
 
@@ -144,7 +146,7 @@ feature 之間不互相 import：`FeedPager` 接受頁面傳入的 `renderOverla
 - server：`make test` 涵蓋只回傳已發布、不回傳刪除中帳號的作品、依發布時間排序、同時間依 id、分頁不重複不遺漏、游標格式錯誤回 `INVALID_CURSOR`；`DesignersByID`；handler 用 `httptest`。
 - App：Jest 涵蓋
   - `slots`：往下、往上、頭尾邊界、快速連續滑 N 次後分配正確、晚到的舊結果不採用。
-  - `usePlayerPool`（mock `expo-video`）：固定 5 個播放器、只播 `playIndex` 那一支（準備好才播）、離開的倒回、彈回來不倒回、換影片的呼叫正確。
+  - `usePlayerPool`（mock `expo-video`）：固定 5 個播放器、只播 `playIndex` 那一支（準備好才播）、離開的倒回、彈回來不倒回、換影片的呼叫正確；連續 `onScreen` 0→1→2→3 沒有停下來時，視窗每次都等於畫面上那支、`onScreen + 3` 的槽位放著那支；視窗移動後不倒回已經換成別支的槽位。`FeedPager`：沒有停下來，`onScreen` 接近結尾就載入下一頁。
   - `FeedPager`、`FeedItem`：畫面上那支一接手就播、第一幀前顯示封面、滑到底的結尾格、空狀態、錯誤狀態。
   - `WorkInfo`：預設收合只有名字和一行描述；沒有描述時顯示標籤；輕觸展開、再輕觸收回；換作品時回到收合；只有名字時不能點；點名字、點「聯繫設計師」呼叫對應的 callback；沒有服務時不顯示卡片。
   - 「我的」：原本首頁的入口和測試搬過去，行為不變。

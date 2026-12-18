@@ -26,11 +26,11 @@ describe('useCoverPrefetch', () => {
     expect(prefetch).toHaveBeenCalledWith(expect.any(Array), 'memory-disk');
   });
 
-  it('only requests the newly reachable cover when current moves', async () => {
+  it('only requests the newly reachable cover when the on-screen work moves', async () => {
     const works = makeWorks(10);
-    const { rerender } = await renderHook((p: { current: number }) => useCoverPrefetch(works, p.current), { initialProps: { current: 0 } });
+    const { rerender } = await renderHook((p: { onScreen: number }) => useCoverPrefetch(works, p.onScreen), { initialProps: { onScreen: 0 } });
     prefetch.mockClear();
-    await rerender({ current: 1 });
+    await rerender({ onScreen: 1 });
     expect(requestedUrls()).toEqual(['https://cdn/c6.jpg']);
   });
 

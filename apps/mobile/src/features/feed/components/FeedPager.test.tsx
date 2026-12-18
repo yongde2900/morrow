@@ -11,6 +11,8 @@ const mockUseFeed = jest.fn();
 jest.mock('../hooks/useFeed', () => ({ useFeed: () => mockUseFeed() }));
 const mockUsePlayerPool = jest.fn();
 jest.mock('../hooks/usePlayerPool', () => ({ usePlayerPool: (...args: unknown[]) => mockUsePlayerPool(...args) }));
+const mockUseCoverPrefetch = jest.fn();
+jest.mock('../hooks/useCoverPrefetch', () => ({ useCoverPrefetch: (...args: unknown[]) => mockUseCoverPrefetch(...args) }));
 jest.mock('./FeedItem', () => {
   const { Pressable, Text, View } = require('react-native');
   return {
@@ -61,7 +63,7 @@ const renderPager = async (active = true) => {
 const settle = (y: number) =>
   fireEvent(screen.getByTestId('feed-list'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y } } });
 
-const lastPool = () => mockUsePlayerPool.mock.calls[mockUsePlayerPool.mock.calls.length - 1] as [Work[], number, number | null];
+const lastPool = () => mockUsePlayerPool.mock.calls[mockUsePlayerPool.mock.calls.length - 1] as [Work[], number, number, number | null];
 
 let appStateListener: (state: string) => void;
 beforeEach(() => {
@@ -98,31 +100,114 @@ describe('FeedPager', () => {
 
   it('changes current only when the momentum ends, not while dragging', async () => {
     await renderPager();
-    expect(lastPool()[1]).toBe(0);
+    expect(lastPool()[2]).toBe(0);
 
     await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 900 } } });
-    expect(lastPool()[1]).toBe(0);
+    expect(lastPool()[2]).toBe(0);
 
     await settle(1600);
-    expect(lastPool()[1]).toBe(2);
+    expect(lastPool()[2]).toBe(2);
+  });
+
+  it('moves the player window with the on-screen work, before the momentum ends', async () => {
+    await renderPager();
+    const scroll = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y } } });
+
+    for (const page of [1, 2, 3]) {
+      await scroll(page * 800);
+      expect(lastPool()[1]).toBe(page);
+      expect(lastPool()[2]).toBe(0);
+    }
+  });
+
+  it('prefetches covers from the on-screen work', async () => {
+    await renderPager();
+    await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 2 * 800 } } });
+    expect(mockUseCoverPrefetch).toHaveBeenLastCalledWith(expect.any(Array), 2);
+  });
+
+  it('fetches the next page as soon as the on-screen work nears the end, without a settle', async () => {
+    const value = feed();
+    mockUseFeed.mockReturnValue(value);
+    await renderPager();
+    const scroll = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y } } });
+
+    await scroll(24 * 800);
+    expect(value.fetchNextPage).not.toHaveBeenCalled();
+
+    await scroll(25 * 800);
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(1);
+
+    // Same page, more scroll events: no repeat while the index has not changed.
+    await scroll(25 * 800 + 100);
+    await scroll(25 * 800 + 200);
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(1);
+
+    // A failed load does not loop: the next call only comes from another index change.
+    await scroll(26 * 800);
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(2);
   });
 
   it('plays the on-screen work as soon as it takes over, before the momentum ends', async () => {
     await renderPager();
     const scroll = (y: number) =>
       fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y } } });
-    expect(lastPool()[1]).toBe(0);
     expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
 
     await scroll(300);
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
 
     await scroll(400);
-    expect(lastPool()[1]).toBe(0);
-    expect(lastPool()[2]).toBe(1);
+    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(1);
 
     await scroll(0);
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
+  });
+
+  it('keeps the player window still while the offset wiggles around half a page', async () => {
+    await renderPager();
+    const scroll = (pages: number) =>
+      fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: pages * 800 } } });
+    const windowAt = () => lastPool()[1];
+
+    for (const pages of [0.55, 0.45, 0.55, 0.49, 0.58]) {
+      await scroll(pages);
+      expect(windowAt()).toBe(0);
+    }
+    await scroll(0.65); // past 0.6: the window moves
+    expect(windowAt()).toBe(1);
+    for (const pages of [0.55, 0.45, 0.41, 0.5]) {
+      await scroll(pages);
+      expect(windowAt()).toBe(1);
+    }
+    await scroll(0.35); // below 0.4: back
+    expect(windowAt()).toBe(0);
+  });
+
+  it('plays the on-screen work at the halfway point even though the window has not moved', async () => {
+    await renderPager();
+    await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 0.55 * 800 } } });
+    expect(lastPool()[1]).toBe(0);
+    expect(lastPool()[3]).toBe(1);
+  });
+
+  it('does not fetch again when a zero-velocity drag end settles on the index that already fetched', async () => {
+    const value = feed();
+    mockUseFeed.mockReturnValue(value);
+    await renderPager();
+    const list = () => screen.getByTestId('feed-list');
+
+    await fireEvent.scroll(list(), { nativeEvent: { contentOffset: { x: 0, y: 25 * 800 } } });
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(1);
+    await fireEvent(list(), 'scrollEndDrag', {
+      nativeEvent: { contentOffset: { x: 0, y: 25 * 800 }, velocity: { x: 0, y: 0 } },
+    });
+    expect(lastPool()[2]).toBe(25); // it did settle
+    expect(value.fetchNextPage).toHaveBeenCalledTimes(1);
   });
 
   it('settles when a drag ends on a page with no momentum', async () => {
@@ -131,16 +216,16 @@ describe('FeedPager', () => {
       fireEvent(screen.getByTestId('feed-list'), 'scrollEndDrag', { nativeEvent: { contentOffset: { x: 0, y }, velocity } });
 
     await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: 800 } } });
-    expect(lastPool()[1]).toBe(0);
-    expect(lastPool()[2]).toBe(1);
+    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(1);
 
     await endDrag(800, { x: 0, y: 0 });
-    expect(lastPool()[1]).toBe(1);
     expect(lastPool()[2]).toBe(1);
+    expect(lastPool()[3]).toBe(1);
 
     // 還有速度時等 momentum 結束再決定。
     await endDrag(1600, { x: 0, y: 1.2 });
-    expect(lastPool()[1]).toBe(1);
+    expect(lastPool()[2]).toBe(1);
   });
 
   it('keeps playing the first work while overscrolled above it', async () => {
@@ -148,45 +233,45 @@ describe('FeedPager', () => {
 
     await fireEvent.scroll(screen.getByTestId('feed-list'), { nativeEvent: { contentOffset: { x: 0, y: -480 } } });
 
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
   });
 
   it('pauses when the tab is not active and when the app goes to the background', async () => {
     const { rerender } = await renderPager();
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
 
     await rerender(<FeedPager active={false} bottomInset={49} renderOverlay={renderOverlay} />);
-    expect(lastPool()[2]).toBeNull();
+    expect(lastPool()[3]).toBeNull();
 
     await rerender(<FeedPager active bottomInset={49} renderOverlay={renderOverlay} />);
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
 
     await act(async () => appStateListener('background'));
-    expect(lastPool()[2]).toBeNull();
+    expect(lastPool()[3]).toBeNull();
 
     await act(async () => appStateListener('active'));
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
   });
 
   it('starts paused when the app is already in the background', async () => {
     Object.defineProperty(AppState, 'currentState', { value: 'background', configurable: true });
     await renderPager();
 
-    expect(lastPool()[2]).toBeNull();
+    expect(lastPool()[3]).toBeNull();
   });
 
   it('pauses on a tap and plays again once current changes', async () => {
     await renderPager();
 
     await fireEvent.press(screen.getByLabelText('toggle-w0'));
-    expect(lastPool()[2]).toBeNull();
+    expect(lastPool()[3]).toBeNull();
 
     await fireEvent.press(screen.getByLabelText('toggle-w0'));
-    expect(lastPool()[2]).toBe(0);
+    expect(lastPool()[3]).toBe(0);
 
     await fireEvent.press(screen.getByLabelText('toggle-w0'));
     await settle(800);
-    expect(lastPool()[2]).toBe(1);
+    expect(lastPool()[3]).toBe(1);
   });
 
   it('fetches the next page when settling on the fifth video from the end', async () => {

@@ -23,7 +23,8 @@ function rewind(player: VideoPlayer) {
 
 export function usePlayerPool(
   works: Work[],
-  current: number,
+  windowIndex: number, // 播放器視窗的中心：跟著畫面但有滯後（離視窗超過 0.6 頁才換，停下來時對齊），5 個槽位的範圍跟著它；播放那支仍在範圍內
+  current: number, // 停下來的那支：只用來決定倒回（彈回來的不倒回）
   playIndex: number | null, // 要播第幾支；null 表示都不播（首頁不在前景、App 在背景、使用者暫停）
 ): { playerFor: (index: number) => VideoPlayer | null } {
   // 固定順序呼叫五次，不放在迴圈裡。
@@ -43,7 +44,7 @@ export function usePlayerPool(
   const previousPlayIndex = useRef<number | null>(playIndex);
 
   useEffect(() => {
-    const wanted = assignSlots(current, works.length);
+    const wanted = assignSlots(windowIndex, works.length);
     const changes: { slot: number; workId: string | null }[] = [];
     wanted.forEach((index, slot) => {
       const work = index === null ? undefined : works[index];
@@ -77,7 +78,7 @@ export function usePlayerPool(
         }),
       );
     }
-  }, [works, current, players]);
+  }, [works, windowIndex, players]);
 
   useEffect(() => {
     const playSlot = playIndex === null ? -1 : slotOf(playIndex);
@@ -89,16 +90,23 @@ export function usePlayerPool(
       else player.pause();
     });
 
-    // current 換了：舊的 current 回到開頭。
+    // 倒回只對還在槽位裡的那支：視窗跟著畫面移動，離開的那支可能已經被換掉，槽位現在放的是別支，不能動它。
+    const rewindIndex = (index: number) => {
+      const slot = slotOf(index);
+      const work = works[index];
+      if (work && assigned.current[slot].workId === work.id) rewind(players[slot]);
+    };
+
+    // current 換了（停下來）：舊的 current 回到開頭。
     const previous = previousCurrent.current;
     previousCurrent.current = current;
-    if (previous !== current) rewind(players[slotOf(previous)]);
+    if (previous !== current) rewindIndex(previous);
 
     // 播放的換成別支：被離開的那支回到開頭，但 current 例外：滑到一半又彈回來，要從原處接著播。
     // 暫停（null）不算離開。
     const left = previousPlayIndex.current;
     previousPlayIndex.current = playIndex;
-    if (left !== null && playIndex !== null && left !== playIndex && left !== current) rewind(players[slotOf(left)]);
+    if (left !== null && playIndex !== null && left !== playIndex && left !== current) rewindIndex(left);
   }, [current, playIndex, view, works, players]);
 
   const playerFor = useCallback(
