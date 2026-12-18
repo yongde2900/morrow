@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 
 import { pickVideo, type PickedVideo } from '../pickVideo';
@@ -131,6 +131,66 @@ describe('UploadForm', () => {
     await waitFor(() => expect(pickVideo).toHaveBeenCalled());
     expect(screen.queryByLabelText('作品描述')).toBeNull();
     expect(screen.queryByText('影片要是 120 秒以內的直式影片')).toBeNull();
+  });
+
+  describe('while the picked video is being prepared', () => {
+    const deferred = () => {
+      let resolve!: (value: Awaited<ReturnType<typeof pickVideo>>) => void;
+      const promise = new Promise<Awaited<ReturnType<typeof pickVideo>>>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    // 不 await：fireEvent 會等 handler 的 promise，而它要等到測試 resolve 才結束。
+    const startPress = (name: string) => void fireEvent.press(screen.getByRole('button', { name }));
+
+    it('shows the spinner and disables the choose button until the video resolves', async () => {
+      const pending = deferred();
+      jest.mocked(pickVideo).mockReturnValue(pending.promise);
+      await renderForm();
+      startPress('選擇影片');
+      expect(await screen.findByText('正在準備影片…')).toBeTruthy();
+      expect(screen.getByLabelText('正在準備影片')).toBeTruthy();
+      expect(screen.getByRole('button', { name: '選擇影片' }).props.accessibilityState).toMatchObject({ disabled: true });
+      await act(async () => pending.resolve(video));
+      await screen.findByTestId('cover-preview');
+      expect(screen.queryByText('正在準備影片…')).toBeNull();
+    });
+
+    it('replaces the cover picker and disables the change button while changing the video', async () => {
+      await renderForm();
+      await choose();
+      const pending = deferred();
+      jest.mocked(pickVideo).mockReturnValueOnce(pending.promise);
+      startPress('更換影片');
+      expect(await screen.findByText('正在準備影片…')).toBeTruthy();
+      expect(screen.queryByTestId('cover-preview')).toBeNull();
+      expect(screen.getByRole('button', { name: '更換影片' }).props.accessibilityState).toMatchObject({ disabled: true });
+      await act(async () => pending.resolve({ ...video, uri: 'file:///w.mp4' }));
+      await screen.findByTestId('cover-preview');
+      expect(screen.queryByText('正在準備影片…')).toBeNull();
+    });
+
+    it('goes back to the choose button when cancelled', async () => {
+      const pending = deferred();
+      jest.mocked(pickVideo).mockReturnValue(pending.promise);
+      await renderForm();
+      startPress('選擇影片');
+      await screen.findByText('正在準備影片…');
+      await act(async () => pending.resolve('cancelled'));
+      expect(screen.queryByText('正在準備影片…')).toBeNull();
+      expect(screen.getByRole('button', { name: '選擇影片' }).props.accessibilityState).toMatchObject({ disabled: false });
+    });
+
+    it('goes back and shows the error when the picker fails', async () => {
+      const pending = deferred();
+      jest.mocked(pickVideo).mockReturnValue(pending.promise);
+      await renderForm();
+      startPress('選擇影片');
+      await screen.findByText('正在準備影片…');
+      await act(async () => pending.resolve('invalid'));
+      expect(screen.queryByText('正在準備影片…')).toBeNull();
+      expect(screen.getByText('影片要是 120 秒以內的直式影片')).toBeTruthy();
+    });
   });
 
   it('previews the chosen video with the cover at 1 second', async () => {

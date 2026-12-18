@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErrorText } from '@/ui/FormField';
@@ -33,11 +33,21 @@ const pickErrors = {
   'too-large': '影片檔案需要在 1 GiB 以內',
 } as const;
 
+function Preparing() {
+  return (
+    <View style={styles.preparing}>
+      <ActivityIndicator accessibilityLabel="正在準備影片" color={colors.accent} />
+      <Text style={styles.hint}>正在準備影片…</Text>
+    </View>
+  );
+}
+
 // UploadForm 是上傳作品表單（D3 刪減版），只負責畫面和輸入，不呼叫上傳 API。
 export function UploadForm({ header, services, submitting, error, progress, onSubmit }: Props) {
   const [video, setVideo] = useState<PickedVideo>();
   const [pickError, setPickError] = useState<keyof typeof pickErrors>();
   const [pickCount, setPickCount] = useState(0);
+  const [preparing, setPreparing] = useState(false);
   const [coverTimeMs, setCoverTimeMs] = useState(0);
   const coverPicker = useRef<CoverPickerHandle>(null);
   const [description, setDescription] = useState('');
@@ -49,8 +59,11 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
 
   const choose = async () => {
-    // picker 匯出或下載失敗時會 reject。
-    const picked = await pickVideo().catch(() => 'unreadable' as const);
+    // 選完後 iOS 要先匯出影片，期間顯示準備中；picker 匯出或下載失敗時會 reject。
+    setPreparing(true);
+    const picked = await pickVideo()
+      .catch(() => 'unreadable' as const)
+      .finally(() => setPreparing(false));
     if (picked === 'cancelled') {
       return;
     }
@@ -65,7 +78,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   };
 
   const submit = () => {
-    if (submitting || !video) {
+    if (submitting || preparing || !video) {
       return;
     }
     setTagsMissing(tags.length === 0);
@@ -101,8 +114,8 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
             {video ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ disabled: submitting }}
-                disabled={submitting}
+                accessibilityState={{ disabled: submitting || preparing }}
+                disabled={submitting || preparing}
                 style={styles.change}
                 onPress={choose}>
                 <Text style={styles.changeText}>更換影片</Text>
@@ -114,7 +127,11 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
             <View style={[styles.form, styles.videoForm]}>
               <Text style={styles.hint}>拖曳進度條選封面，停在哪一格就用哪一格。</Text>
               {/* key：每次選影片都重新建立，封面回到預設秒數（即使 uri 相同）。 */}
-              <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
+              {preparing ? (
+                <Preparing />
+              ) : (
+                <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
+              )}
               {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
 
               <View style={styles.field}>
@@ -165,7 +182,8 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           ) : (
             <View style={styles.form}>
               <Text style={styles.hint}>選一支 120 秒以內的直式影片。</Text>
-              <PrimaryButton label="選擇影片" disabled={submitting} onPress={choose} />
+              <PrimaryButton label="選擇影片" disabled={submitting || preparing} onPress={choose} />
+              {preparing ? <Preparing /> : null}
               {pickError ? <ErrorText>{pickErrors[pickError]}</ErrorText> : null}
             </View>
           )}
@@ -205,6 +223,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 36, color: colors.ink },
   form: { marginTop: 24, gap: 16 },
   videoForm: { marginTop: 8 },
+  preparing: { alignItems: 'center', gap: 12, paddingVertical: 24 },
   hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.muted },
   change: { minHeight: 44, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center' },
   changeText: { fontFamily: fonts.medium, fontSize: 14, color: colors.accent },
