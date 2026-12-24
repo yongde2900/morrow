@@ -2,6 +2,7 @@ import { isValidElement, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { validateNickname } from '../nickname';
 import { Logo } from '@/ui/Logo';
 import { colors, fonts } from '@/ui/theme';
 import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
@@ -15,7 +16,8 @@ type Props = {
   error?: string;
   passwordHint?: string; // 密碼欄下方的提示（註冊頁用）
   passwordAutoComplete?: 'current-password' | 'new-password';
-  onSubmit: (email: string, password: string) => void;
+  withNickname?: boolean; // 註冊頁：email 上方多一個必填的暱稱欄位
+  onSubmit: (email: string, password: string, nickname?: string) => void;
   footer?: ReactNode; // 送出按鈕下方的連結
 };
 
@@ -29,11 +31,15 @@ export function AuthForm({
   error,
   passwordHint,
   passwordAutoComplete = 'current-password',
+  withNickname,
   onSubmit,
   footer,
 }: Props) {
+  const [nickname, setNickname] = useState('');
+  const [nicknameError, setNicknameError] = useState<string>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
   const insets = useSafeAreaInsets();
   const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
@@ -42,8 +48,17 @@ export function AuthForm({
   const inputStyle = [styles.input, error ? styles.inputError : null];
 
   const submit = () => {
-    if (!pending) {
+    if (pending) {
+      return;
+    }
+    if (!withNickname) {
       onSubmit(email.trim(), password);
+      return;
+    }
+    const nicknameProblem = validateNickname(nickname);
+    setNicknameError(nicknameProblem);
+    if (!nicknameProblem) {
+      onSubmit(email.trim(), password, nickname.trim());
     }
   };
 
@@ -64,9 +79,34 @@ export function AuthForm({
           <Text style={[styles.title, { marginTop: hasLogo ? 40 : 24 }]}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
           <View style={styles.form}>
+            {withNickname ? (
+              <View style={styles.field}>
+                <Text style={styles.label}>暱稱</Text>
+                <TextInput
+                  accessibilityLabel="暱稱"
+                  style={[styles.input, nicknameError ? styles.inputError : null]}
+                  placeholder="大家會看到的名字"
+                  placeholderTextColor={colors.muted}
+                  textContentType="nickname"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  value={nickname}
+                  onChangeText={setNickname}
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                />
+                {nicknameError ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {nicknameError}
+                  </Text>
+                ) : (
+                  <Text style={styles.hint}>1 到 30 個字</Text>
+                )}
+              </View>
+            ) : null}
             <View style={styles.field}>
               <Text style={styles.label}>Email</Text>
               <TextInput
+                ref={emailRef}
                 accessibilityLabel="Email"
                 style={inputStyle}
                 placeholder="you@example.com"
