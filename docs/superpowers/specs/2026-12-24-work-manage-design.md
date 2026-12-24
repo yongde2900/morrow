@@ -132,7 +132,7 @@ components:
         pinned:
           type: boolean
     Work:
-      required: [..., unlisted, pinned]     # 加兩個必填欄位
+      # unlisted、pinned 不設必填（App 的測試 fixture 是型別化的，設必填會讓 server PR 破壞 App typecheck），server 一律回傳；App 用 work.unlisted === true / work.pinned === true 判斷
       properties:
         unlisted:
           type: boolean

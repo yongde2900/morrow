@@ -160,8 +160,8 @@ func (h *Handler) toWork(d work.Detail) gen.Work {
 		PublishedAt:   utcPtr(w.PublishedAt),
 		Designer:      gen.WorkDesigner{UserId: d.Designer.UserID.String(), DisplayName: d.Designer.DisplayName},
 		FailureReason: failureReason(w.FailureReason),
-		Unlisted:      w.UnlistedAt != nil,
-		Pinned:        w.PinnedAt != nil,
+		Unlisted:      boolPtr(w.UnlistedAt != nil),
+		Pinned:        boolPtr(w.PinnedAt != nil),
 	}
 	for i, t := range d.Tags {
 		out.Tags[i] = gen.WorkTag{Id: t.ID.String(), Name: t.Name}
@@ -199,3 +199,6 @@ func utcPtr(t *time.Time) *time.Time {
 	u := t.UTC()
 	return &u
 }
+
+// boolPtr 給 API 不設必填、但 server 一律回傳的布林欄位；false 也要輸出。
+func boolPtr(b bool) *bool { return &b }

@@ -69,8 +69,8 @@ export const CreateMyWorkResponse = zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
 }),
-  "unlisted": zod.boolean().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到'),
-  "pinned": zod.boolean().describe('置頂；只有已發布的作品可能是 true')
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 }),
   "uploadUrl": zod.string().describe('一次性的 tus 上傳網址，大小是 sizeBytes，6 小時後失效')
 })
@@ -111,8 +111,8 @@ export const ListMyWorksResponse = zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
 }),
-  "unlisted": zod.boolean().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到'),
-  "pinned": zod.boolean().describe('置頂；只有已發布的作品可能是 true')
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 })),
   "nextCursor": zod.string().optional().describe('有下一頁時才有；當作下一次請求的 cursor')
 })
@@ -156,8 +156,8 @@ export const UpdateMyWorkResponse = zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
 }),
-  "unlisted": zod.boolean().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到'),
-  "pinned": zod.boolean().describe('置頂；只有已發布的作品可能是 true')
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 })
 
 /**
@@ -208,8 +208,8 @@ export const ListDesignerWorksResponse = zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
 }),
-  "unlisted": zod.boolean().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到'),
-  "pinned": zod.boolean().describe('置頂；只有已發布的作品可能是 true')
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 })),
   "nextCursor": zod.string().optional().describe('有下一頁時才有；當作下一次請求的 cursor')
 })
@@ -247,7 +247,7 @@ export const GetWorkResponse = zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
 }),
-  "unlisted": zod.boolean().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到'),
-  "pinned": zod.boolean().describe('置頂；只有已發布的作品可能是 true')
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 })
 

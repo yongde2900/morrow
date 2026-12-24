@@ -739,7 +739,7 @@ git commit -m "Let designers unlist, relist, pin and delete their works"
 
 **Interfaces:**
 - Consumes: Task 2 的 `ListMine(…, MyWorkFilter, …)`，Task 3 的 `Update`、`Delete`。
-- Produces（給 App PR）：`GET /v1/me/works?filter=published|unlisted|hidden`、`PATCH /v1/me/works/{workId}`（operationId `updateMyWork`，body `WorkUpdate { unlisted?, pinned? }`，回 200 `Work`）、`DELETE /v1/me/works/{workId}`（operationId 仍是 `cancelMyWork`）任何狀態都能刪、`Work.unlisted`、`Work.pinned`（必填布林）。orval 產生 `useUpdateMyWork`、`useCancelMyWork`、`ListMyWorksParams.filter`、`MyWorkFilter`。
+- Produces（給 App PR）：`GET /v1/me/works?filter=published|unlisted|hidden`、`PATCH /v1/me/works/{workId}`（operationId `updateMyWork`，body `WorkUpdate { unlisted?, pinned? }`，回 200 `Work`）、`DELETE /v1/me/works/{workId}`（operationId 仍是 `cancelMyWork`）任何狀態都能刪、`Work.unlisted`、`Work.pinned`（不設必填（App 的測試 fixture 是型別化的，設必填會讓 server PR 破壞 App typecheck），server 一律回傳；App 端用 `work.unlisted === true` / `work.pinned === true` 判斷）。orval 產生 `useUpdateMyWork`、`useCancelMyWork`、`ListMyWorksParams.filter`、`MyWorkFilter`。
 
 - [ ] **Step 1：寫失敗的 handler 測試**
 
@@ -803,7 +803,7 @@ func TestManageMyWork(t *testing.T) {
 
 - `/v1/me/works/{workId}` 加 `patch`（照 spec 的 YAML：operationId `updateMyWork`、tags `[work]`、summary「下架、重新上架、置頂自己的作品」、description「只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。」、bearerAuth、body `WorkUpdate`、200 回 `Work`、default `Problem`）；`delete` 的 summary 改成「刪除自己的作品」、description「任何狀態都能刪；影片會在背景刪除。」，operationId 不改。
 - `components.schemas` 加 `MyWorkFilter`（`enum: [published, unlisted, hidden]`，description「published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的」）和 `WorkUpdate`（`unlisted`、`pinned` 兩個可省略的 boolean）。
-- `Work.required` 加 `unlisted`、`pinned`；`properties` 加：
+- `Work.required` 不加 `unlisted`、`pinned`（不設必填（App 的測試 fixture 是型別化的，設必填會讓 server PR 破壞 App typecheck），server 一律回傳）；`properties` 加：
 
 ```yaml
         unlisted:
@@ -894,7 +894,7 @@ export type Visibility = 'public' | 'unlisted' | 'hidden' | 'processing' | 'fail
 
 // visibility 是作品對顧客的狀態：public 是顧客看得到；unlisted 是自己下架；hidden 是被管理員下架。
 export const visibility = (work: Pick<Work, 'status' | 'unlisted'>): Visibility =>
-  work.status === 'published' ? (work.unlisted ? 'unlisted' : 'public') : work.status;
+  work.status === 'published' ? (work.unlisted === true ? 'unlisted' : 'public') : work.status;
 
 export const visibilityLabel: Record<Visibility, string> = {
   public: '已發布',
@@ -911,7 +911,7 @@ export const visibilityLabel: Record<Visibility, string> = {
 
 `visibility.test.ts`：四種組合（published/unlisted false → public、published/unlisted true → unlisted、hidden → hidden、processing → processing）和 `visibilityLabel` 的五個文字。
 
-`WorkGrid.test.tsx`（`base` fixture 補上 `unlisted: false, pinned: false`）：
+`WorkGrid.test.tsx`（`base` fixture 可以補上 `unlisted: false, pinned: false`；App 端一律用 `work.unlisted === true` / `work.pinned === true` 判斷，`visibility` 和 `pinned` 的判斷照此寫）：
 - 置頂的作品有「置頂」標記（自己和別人的格子都有）。
 - 自己的頁面：`unlisted: true` 的卡片標「已下架」、半透明封面、無障礙名稱「已下架：<描述>」、可以點；`status: 'hidden'` 的卡片標「被管理員下架」和原因、無障礙名稱「被管理員下架：<描述>」。
 - 既有「已下架」的測試（11a 寫的，`status: 'hidden'`）改成期待「被管理員下架」。
@@ -928,7 +928,7 @@ Expected：FAIL。
 - `WorkGrid` 的 `Tile`：用 `visibility(work)`；可以點的是 `public`、`unlisted`、`hidden`；`unlisted`、`hidden` 用半透明封面；狀態文字用 `visibilityLabel`（`public` 不顯示文字）；`hidden` 下面顯示 `hiddenReason`；無障礙名稱 `public` 是描述，其他是 `${visibilityLabel[v]}：${描述}`。`pinned` 時左上角加：
 
 ```tsx
-        {work.pinned ? (
+        {work.pinned === true ? (
           <View style={styles.pin}>
             <Text style={styles.pinText}>置頂</Text>
           </View>

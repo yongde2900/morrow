@@ -45,8 +45,8 @@ export const GetFeedResponse = zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
 }),
-  "unlisted": zod.boolean().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到'),
-  "pinned": zod.boolean().describe('置頂；只有已發布的作品可能是 true')
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 })),
   "nextCursor": zod.string().optional().describe('有下一頁時才有；當作下一次請求的 cursor')
 })

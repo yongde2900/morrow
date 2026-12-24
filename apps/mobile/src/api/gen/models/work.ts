@@ -33,8 +33,8 @@ export interface Work {
   createdAt: string;
   publishedAt?: string;
   designer: WorkDesigner;
-  /** 設計師自己下架；只有已發布的作品可能是 true，顧客看不到 */
-  unlisted: boolean;
-  /** 置頂；只有已發布的作品可能是 true */
-  pinned: boolean;
+  /** 設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得 */
+  unlisted?: boolean;
+  /** 置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得 */
+  pinned?: boolean;
 }
