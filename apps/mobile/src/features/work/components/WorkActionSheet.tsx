@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Work } from '@/api/gen/models';
 import { colors, fonts } from '@/ui/theme';
 
-import { visibility, visibilityLabel } from '../visibility';
+import { visibility, visibilityLabel, workName } from '../visibility';
 
 type Props = {
   work: Work;
@@ -48,7 +48,7 @@ export function WorkActionSheet({ work, pending, error, onPin, onUnlist, onDelet
         <View style={styles.heading}>
           <View style={styles.titles}>
             <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>
-              {work.description || '作品'}
+              {workName(work)}
             </Text>
             <Text style={styles.subtitle}>
               {work.service ? `${visibilityLabel[v]} · 關聯服務：${work.service.name}` : visibilityLabel[v]}

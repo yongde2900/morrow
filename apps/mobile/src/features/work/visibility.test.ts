@@ -1,4 +1,4 @@
-import { visibility, visibilityLabel } from './visibility';
+import { visibility, visibilityLabel, workName } from './visibility';
 
 describe('visibility', () => {
   it('tells the states apart', () => {
@@ -17,5 +17,10 @@ describe('visibility', () => {
       processing: '處理中',
       failed: '處理失敗',
     });
+  });
+
+  it('falls back to a default work name', () => {
+    expect(workName({ description: '' })).toBe('作品');
+    expect(workName({ description: '染髮' })).toBe('染髮');
   });
 });

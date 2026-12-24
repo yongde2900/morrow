@@ -5,7 +5,7 @@ import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
 
 import { failureReasonText } from '../format';
-import { visibility, visibilityLabel } from '../visibility';
+import { visibility, visibilityLabel, workName } from '../visibility';
 
 type Props = {
   works: Work[];
@@ -49,7 +49,7 @@ function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
   const faded = v === 'unlisted' || v === 'hidden';
   // 已發布和兩種下架有影片可以播（下架的是只有本人拿得到的簽章網址）；處理中、失敗沒有。
   const openable = v === 'public' || faded;
-  const name = work.description || '作品';
+  const name = workName(work);
   return (
     <Pressable
       testID={`work-${work.id}`}

@@ -5,7 +5,7 @@ import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
 
 import type { ManageFilter } from '../hooks/useManageWorks';
-import { visibility, visibilityLabel } from '../visibility';
+import { visibility, visibilityLabel, workName } from '../visibility';
 
 type Props = {
   filter: ManageFilter;
@@ -53,7 +53,7 @@ export function ManageWorkList({ filter, onChangeFilter, works, isLoading, onEnd
       }
       ListEmptyComponent={
         isLoading ? (
-          <ActivityIndicator color={colors.muted} style={styles.empty} />
+          <ActivityIndicator testID="manage-loading" color={colors.muted} style={styles.empty} />
         ) : filter === 'all' ? (
           <View style={styles.empty}>
             <Text style={styles.emptyText}>這裡還沒有作品</Text>
@@ -73,7 +73,7 @@ export function ManageWorkList({ filter, onChangeFilter, works, isLoading, onEnd
 function Row({ work, onOpenActions }: { work: Work; onOpenActions: (work: Work) => void }) {
   const v = visibility(work);
   const faded = v === 'unlisted' || v === 'hidden';
-  const name = work.description || '作品';
+  const name = workName(work);
   return (
     <View style={styles.row}>
       <View style={styles.thumb}>

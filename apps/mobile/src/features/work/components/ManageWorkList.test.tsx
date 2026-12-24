@@ -62,7 +62,7 @@ describe('ManageWorkList', () => {
         work({ id: 'a' }),
         work({ id: 'b', unlisted: true }),
         work({ id: 'c', status: 'hidden' }),
-        work({ id: 'd', status: 'processing', coverUrl: undefined }),
+        work({ id: 'd', status: 'processing' }),
       ],
     });
     const opacity = (id: string) => StyleSheet.flatten(screen.getByTestId(`manage-cover-${id}`).props.style).opacity;
@@ -71,6 +71,12 @@ describe('ManageWorkList', () => {
     expect(opacity('c')).toBe(0.45);
     expect(screen.queryByTestId('manage-cover-d')).toBeNull();
     expect(screen.getByText('處理中')).toBeTruthy();
+  });
+
+  it('shows a spinner while loading', async () => {
+    await setup({ works: [], isLoading: true });
+    expect(screen.getByTestId('manage-loading')).toBeTruthy();
+    expect(screen.queryByText('這裡還沒有作品')).toBeNull();
   });
 
   it('opens the actions of a work', async () => {

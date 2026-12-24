@@ -13,3 +13,5 @@ export const visibilityLabel: Record<Visibility, string> = {
   processing: '處理中',
   failed: '處理失敗',
 };
+
+export const workName = (work: Pick<Work, 'description'>) => work.description || '作品';
