@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/platform/cloudflare"
 )
@@ -381,4 +382,54 @@ func TestManageMyWork(t *testing.T) {
 		t.Fatalf("delete: %d %v", deleted.status, deleted.body)
 	}
 	wantProblem(t, call(t, env.srv, http.MethodDelete, path, authorization, ""), http.StatusNotFound, "WORK_NOT_FOUND")
+}
+
+func TestListMyWorksFilters(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+	created := createWork(t, env.srv, authorization, validWork)
+	publishWork(t, env, created)
+	id := workID(created)
+	path := "/v1/me/works/" + id
+	count := func(filter string) int {
+		t.Helper()
+		got := call(t, env.srv, http.MethodGet, "/v1/me/works?filter="+filter, authorization, "")
+		if got.status != http.StatusOK {
+			t.Fatalf("filter=%s: %d %v", filter, got.status, got.body)
+		}
+		return len(got.body["items"].([]any))
+	}
+
+	if err := env.db.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return env.works.Hide(ctx, tx, uuid.MustParse(id), "reason")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := count("hidden"); got != 1 {
+		t.Fatalf("filter=hidden = %d, want 1", got)
+	}
+	if count("published") != 0 || count("unlisted") != 0 {
+		t.Fatal("hidden work listed under published or unlisted")
+	}
+	if err := env.db.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		return env.works.Unhide(ctx, tx, uuid.MustParse(id))
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 不合法的 filter 由 OpenAPI 驗證 middleware 擋下。
+	invalid := call(t, env.srv, http.MethodGet, "/v1/me/works?filter=bogus", authorization, "")
+	t.Logf("filter=bogus: %d %v", invalid.status, invalid.body)
+	wantProblem(t, invalid, http.StatusBadRequest, "BAD_REQUEST")
+
+	pinned := call(t, env.srv, http.MethodPatch, path, authorization, `{"pinned":true}`)
+	unpinned := call(t, env.srv, http.MethodPatch, path, authorization, `{"pinned":false}`)
+	if pinned.body["pinned"] != true || unpinned.status != http.StatusOK || unpinned.body["pinned"] != false {
+		t.Fatalf("unpin: %d %v", unpinned.status, unpinned.body)
+	}
+	call(t, env.srv, http.MethodPatch, path, authorization, `{"unlisted":true}`)
+	relisted := call(t, env.srv, http.MethodPatch, path, authorization, `{"unlisted":false}`)
+	if relisted.status != http.StatusOK || relisted.body["unlisted"] != false || count("published") != 1 {
+		t.Fatalf("relist: %d %v", relisted.status, relisted.body)
+	}
 }
