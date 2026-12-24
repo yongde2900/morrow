@@ -33,7 +33,7 @@ func createUser(t *testing.T, d *db.DB) uuid.UUID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	_, err := d.Bun().ExecContext(context.Background(),
-		"INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'x')", id, id.String()+"@example.com")
+		"INSERT INTO users (id, email, password_hash, nickname) VALUES (?, ?, 'x', 'x')", id, id.String()+"@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
