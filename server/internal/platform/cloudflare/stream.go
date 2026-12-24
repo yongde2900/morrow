@@ -4,6 +4,7 @@ package cloudflare
 import (
 	"bytes"
 	"context"
+	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,9 +33,12 @@ const uploadExpiry = 6 * time.Hour
 var ErrVideoNotFound = errors.New("cloudflare: video not found")
 
 // StreamConfig 是 Stream 的設定；APIBase 空字串時用 Cloudflare 的正式網址，測試填 httptest 的網址。
+// SigningKeyID、SigningKey 是簽章網址用的 signing key（POST /stream/keys 建立）。
 type StreamConfig struct {
 	AccountID, Token, CustomerCode string
 	APIBase                        string
+	SigningKeyID                   string
+	SigningKey                     *rsa.PrivateKey
 }
 
 // Stream 呼叫 Cloudflare Stream API。
