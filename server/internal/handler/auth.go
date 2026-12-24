@@ -8,7 +8,7 @@ import (
 )
 
 func (h *Handler) Register(ctx context.Context, req gen.RegisterRequestObject) (gen.RegisterResponseObject, error) {
-	res, err := h.auth.Register(ctx, req.Body.Email, req.Body.Password)
+	res, err := h.auth.Register(ctx, req.Body.Email, req.Body.Password, "")
 	if err != nil {
 		return nil, err
 	}

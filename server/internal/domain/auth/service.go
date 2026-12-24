@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	maxLoginFailures = 5
-	maxEmailLength   = 254
+	maxLoginFailures  = 5
+	maxEmailLength    = 254
+	maxNicknameLength = 30
 )
 
 // Service 是 auth 領域對外的入口。
@@ -30,13 +31,18 @@ func NewService(d *db.DB, r *redis.Client) *Service {
 	return &Service{db: d, cache: &cache{redis: r}, store: &store{db: d.Bun()}}
 }
 
-// Register 用 email 和密碼建立帳號，成功後直接登入。
-func (s *Service) Register(ctx context.Context, email, password string) (*AuthResult, error) {
+// Register 用 email 和密碼建立帳號，成功後直接登入。nickname 是空字串時用 email 的 @ 前面那段。
+func (s *Service) Register(ctx context.Context, email, password, nickname string) (*AuthResult, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return nil, err
 	}
 	if err := validatePassword(password); err != nil {
+		return nil, err
+	}
+	if nickname == "" {
+		nickname = defaultNickname(email)
+	} else if nickname, err = normalizeNickname(nickname); err != nil {
 		return nil, err
 	}
 	hash, err := hashPassword(password)
@@ -48,7 +54,7 @@ func (s *Service) Register(ctx context.Context, email, password string) (*AuthRe
 		return nil, err
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	u := &User{ID: id, Email: email, PasswordHash: hash, CreatedAt: now, UpdatedAt: now}
+	u := &User{ID: id, Email: email, PasswordHash: hash, Nickname: nickname, CreatedAt: now, UpdatedAt: now}
 	if err := s.store.insertUser(ctx, u); err != nil {
 		return nil, err
 	}

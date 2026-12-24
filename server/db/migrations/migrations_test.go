@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestUserDeletionColumnsMustBeSetTogether(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.Must(uuid.NewV7())
 	if _, err := d.Bun().ExecContext(ctx,
-		"INSERT INTO users (id, email, password_hash) VALUES (?, 'a@example.com', 'x')", id); err != nil {
+		"INSERT INTO users (id, email, password_hash, nickname) VALUES (?, 'a@example.com', 'x', 'x')", id); err != nil {
 		t.Fatal(err)
 	}
 
@@ -216,7 +217,7 @@ func TestWorkStatusCheck(t *testing.T) {
 
 	userID := uuid.Must(uuid.NewV7())
 	if _, err := d.Bun().ExecContext(ctx,
-		"INSERT INTO users (id, email, password_hash) VALUES (?, 'w@example.com', 'x')", userID); err != nil {
+		"INSERT INTO users (id, email, password_hash, nickname) VALUES (?, 'w@example.com', 'x', 'x')", userID); err != nil {
 		t.Fatal(err)
 	}
 	appID := uuid.Must(uuid.NewV7())
@@ -273,4 +274,55 @@ func TestWorksFeedIndex(t *testing.T) {
 	if !strings.Contains(def, "(published_at DESC, id DESC)") || !strings.Contains(def, "WHERE") {
 		t.Errorf("indexdef = %s", def)
 	}
+}
+
+// 既有帳號的暱稱用 email 的 @ 前面那段回填，超過 30 個字時截斷。
+func TestUserNicknameBackfill(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	up, down := readMigration(t, "add_user_nickname")
+	if _, err := d.Bun().ExecContext(ctx, down); err != nil {
+		t.Fatal(err)
+	}
+	short, long := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	if _, err := d.Bun().ExecContext(ctx,
+		"INSERT INTO users (id, email, password_hash) VALUES (?, 'amy@example.com', 'x'), (?, ?, 'x')",
+		short, long, strings.Repeat("a", 40)+"@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Bun().ExecContext(ctx, up); err != nil {
+		t.Fatal(err)
+	}
+
+	for id, want := range map[uuid.UUID]string{short: "amy", long: strings.Repeat("a", 30)} {
+		var got string
+		if err := d.Bun().QueryRowContext(ctx, "SELECT nickname FROM users WHERE id = ?", id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("nickname = %q, want %q", got, want)
+		}
+	}
+	_, err := d.Bun().ExecContext(ctx, "INSERT INTO users (id, email, password_hash) VALUES (?, 'b@example.com', 'x')", uuid.Must(uuid.NewV7()))
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23502" {
+		t.Errorf("insert without nickname: error = %v, want not-null violation (23502)", err)
+	}
+}
+
+// readMigration 讀出名稱是 name 的那一對 .tx.up.sql / .tx.down.sql。
+func readMigration(t *testing.T, name string) (up, down string) {
+	t.Helper()
+	read := func(suffix string) string {
+		matches, err := fs.Glob(migrations.FS(), "*_"+name+suffix)
+		if err != nil || len(matches) != 1 {
+			t.Fatalf("glob %s%s: %v %v", name, suffix, matches, err)
+		}
+		b, err := fs.ReadFile(migrations.FS(), matches[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	return read(".tx.up.sql"), read(".tx.down.sql")
 }

@@ -14,6 +14,7 @@ import (
 var (
 	ErrInvalidEmail       = apperr.New("INVALID_EMAIL", http.StatusUnprocessableEntity, "email 格式不正確")
 	ErrWeakPassword       = apperr.New("WEAK_PASSWORD", http.StatusUnprocessableEntity, "密碼長度需要 8 到 128 個字元")
+	ErrInvalidNickname    = apperr.New("INVALID_NICKNAME", http.StatusUnprocessableEntity, "暱稱需要 1 到 30 個字")
 	ErrEmailTaken         = apperr.New("EMAIL_TAKEN", http.StatusConflict, "這個 email 已經註冊過")
 	ErrInvalidCredentials = apperr.New("INVALID_CREDENTIALS", http.StatusUnauthorized, "email 或密碼不正確")
 	ErrTooManyAttempts    = apperr.New("TOO_MANY_ATTEMPTS", http.StatusTooManyRequests, "登入失敗次數過多，請稍後再試")
@@ -32,6 +33,7 @@ type User struct {
 	ID              uuid.UUID  `bun:"id,pk,type:uuid"`
 	Email           string     `bun:"email,notnull"`
 	PasswordHash    string     `bun:"password_hash,notnull"`
+	Nickname        string     `bun:"nickname,notnull"`
 	EmailVerifiedAt *time.Time `bun:"email_verified_at"`
 	// 刪除帳號的申請時間和預定刪除時間，兩個欄位同時有值或同時為 nil。
 	DeletionRequestedAt *time.Time `bun:"deletion_requested_at"`

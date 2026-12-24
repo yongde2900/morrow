@@ -26,7 +26,7 @@ func newDueUser(t *testing.T) (*db.DB, *account.Service, uuid.UUID) {
 	t.Helper()
 	d := dbtest.New(t)
 	authSvc := auth.NewService(d, redistest.New(t))
-	reg, err := authSvc.Register(context.Background(), "amy@example.com", "correct-horse")
+	reg, err := authSvc.Register(context.Background(), "amy@example.com", "correct-horse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,8 +98,8 @@ func TestAccountPurgeLogsFailures(t *testing.T) {
 	// purge_blocker 讓第二個到期使用者的設計師資料因外鍵刪不掉。
 	const blocked = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 	for _, query := range []string{
-		`INSERT INTO users (id, email, password_hash, deletion_requested_at, deletion_scheduled_at)
-			VALUES ('` + blocked + `', 'bob@example.com', 'x', now() - interval '15 days', now() - interval '1 day')`,
+		`INSERT INTO users (id, email, password_hash, nickname, deletion_requested_at, deletion_scheduled_at)
+			VALUES ('` + blocked + `', 'bob@example.com', 'x', 'x', now() - interval '15 days', now() - interval '1 day')`,
 		`INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
 			VALUES ('` + blocked + `', '` + blocked + `', 'approved', 'Bob', 'Bob Hair', 'bob', '{hair}', now())`,
 		`INSERT INTO designers (user_id, application_id, display_name, skills)

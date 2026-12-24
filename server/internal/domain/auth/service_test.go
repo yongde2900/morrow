@@ -15,7 +15,7 @@ func TestRegisterCreatesUserAndSession(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
 
-	res, err := s.Register(ctx, "  Amy@Example.COM ", "correct-horse")
+	res, err := s.Register(ctx, "  Amy@Example.COM ", "correct-horse", "")
 	if err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
@@ -38,10 +38,10 @@ func TestRegisterRejectsDuplicateEmailIgnoringCase(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
 
-	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Register(ctx, "AMY@example.com", "another-pass"); !errors.Is(err, ErrEmailTaken) {
+	if _, err := s.Register(ctx, "AMY@example.com", "another-pass", ""); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("second Register() error = %v, want ErrEmailTaken", err)
 	}
 }
@@ -49,19 +49,21 @@ func TestRegisterRejectsDuplicateEmailIgnoringCase(t *testing.T) {
 func TestRegisterValidatesInput(t *testing.T) {
 	s := newTestService(t)
 	tests := []struct {
-		name, email, password string
-		want                  error
+		name, email, password, nickname string
+		want                            error
 	}{
-		{"empty email", "", "correct-horse", ErrInvalidEmail},
-		{"no at sign", "amy.example.com", "correct-horse", ErrInvalidEmail},
-		{"display name", "Amy <amy@example.com>", "correct-horse", ErrInvalidEmail},
-		{"too long email", strings.Repeat("a", 250) + "@x.co", "correct-horse", ErrInvalidEmail},
-		{"short password", "amy@example.com", "1234567", ErrWeakPassword},
-		{"long password", "amy@example.com", strings.Repeat("密", 129), ErrWeakPassword},
+		{"empty email", "", "correct-horse", "", ErrInvalidEmail},
+		{"no at sign", "amy.example.com", "correct-horse", "", ErrInvalidEmail},
+		{"display name", "Amy <amy@example.com>", "correct-horse", "", ErrInvalidEmail},
+		{"too long email", strings.Repeat("a", 250) + "@x.co", "correct-horse", "", ErrInvalidEmail},
+		{"short password", "amy@example.com", "1234567", "", ErrWeakPassword},
+		{"long password", "amy@example.com", strings.Repeat("密", 129), "", ErrWeakPassword},
+		{"blank nickname", "amy@example.com", "correct-horse", " ​ ", ErrInvalidNickname},
+		{"long nickname", "amy@example.com", "correct-horse", strings.Repeat("暱", 31), ErrInvalidNickname},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := s.Register(context.Background(), tt.email, tt.password); !errors.Is(err, tt.want) {
+			if _, err := s.Register(context.Background(), tt.email, tt.password, tt.nickname); !errors.Is(err, tt.want) {
 				t.Fatalf("Register() error = %v, want %v", err, tt.want)
 			}
 		})
@@ -70,10 +72,10 @@ func TestRegisterValidatesInput(t *testing.T) {
 
 func TestRegisterAcceptsPasswordLengthBoundaries(t *testing.T) {
 	s := newTestService(t)
-	if _, err := s.Register(context.Background(), "min@example.com", "12345678"); err != nil {
+	if _, err := s.Register(context.Background(), "min@example.com", "12345678", ""); err != nil {
 		t.Fatalf("8-char password: %v", err)
 	}
-	if _, err := s.Register(context.Background(), "max@example.com", strings.Repeat("密", 128)); err != nil {
+	if _, err := s.Register(context.Background(), "max@example.com", strings.Repeat("密", 128), ""); err != nil {
 		t.Fatalf("128-rune password: %v", err)
 	}
 }
@@ -81,7 +83,7 @@ func TestRegisterAcceptsPasswordLengthBoundaries(t *testing.T) {
 func TestLoginWithCorrectPassword(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
-	reg, err := s.Register(ctx, "amy@example.com", "correct-horse")
+	reg, err := s.Register(ctx, "amy@example.com", "correct-horse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +100,7 @@ func TestLoginWithCorrectPassword(t *testing.T) {
 func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
-	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -113,7 +115,7 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 func TestLoginLocksAfterFiveFailures(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
-	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,7 +136,7 @@ func TestLoginLocksAfterFiveFailures(t *testing.T) {
 func TestSuccessfulLoginClearsFailures(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
-	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -151,7 +153,7 @@ func TestSuccessfulLoginClearsFailures(t *testing.T) {
 
 func TestMeReturnsLoggedInUser(t *testing.T) {
 	s := newTestService(t)
-	reg, err := s.Register(context.Background(), "amy@example.com", "correct-horse")
+	reg, err := s.Register(context.Background(), "amy@example.com", "correct-horse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +169,7 @@ func TestMeWithoutSessionOrUserIsUnauthenticated(t *testing.T) {
 	if _, err := s.Me(context.Background()); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("Me() without session error = %v, want ErrUnauthenticated", err)
 	}
-	reg, err := s.Register(context.Background(), "amy@example.com", "correct-horse")
+	reg, err := s.Register(context.Background(), "amy@example.com", "correct-horse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +183,7 @@ func TestMeWithoutSessionOrUserIsUnauthenticated(t *testing.T) {
 func TestConcurrentLoginsCannotExceedLimit(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
-	if _, err := s.Register(ctx, "amy@example.com", "correct-horse"); err != nil {
+	if _, err := s.Register(ctx, "amy@example.com", "correct-horse", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -222,5 +224,31 @@ func TestLoginRejectsOverlongEmailWithoutCounting(t *testing.T) {
 	}
 	if _, err := s.cache.redis.Get(ctx, loginFailKey(email)); !errors.Is(err, redis.ErrNil) {
 		t.Fatalf("failure counter for overlong email: err = %v, want ErrNil (nothing written)", err)
+	}
+}
+
+func TestRegisterNickname(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	tests := []struct{ name, email, nickname, want string }{
+		{"given", "a1@example.com", "  小美​ ", "小美"},
+		{"thirty runes", "a2@example.com", strings.Repeat("暱", 30), strings.Repeat("暱", 30)},
+		{"default from email", "Amy.Lin@Example.com", "", "amy.lin"},
+		{"default truncated", strings.Repeat("a", 40) + "@example.com", "", strings.Repeat("a", 30)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := s.Register(ctx, tt.email, "correct-horse", tt.nickname)
+			if err != nil {
+				t.Fatalf("Register() error = %v", err)
+			}
+			if res.User.Nickname != tt.want {
+				t.Fatalf("nickname = %q, want %q", res.User.Nickname, tt.want)
+			}
+			stored, err := s.store.getUserByID(ctx, res.User.ID)
+			if err != nil || stored.Nickname != tt.want {
+				t.Fatalf("stored nickname = %v, %v; want %q", stored, err, tt.want)
+			}
+		})
 	}
 }
