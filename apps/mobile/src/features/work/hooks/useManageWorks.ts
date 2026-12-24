@@ -31,13 +31,13 @@ export const useManagedWorks = (filter: ManageFilter) => {
   return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError };
 };
 
-// useWorkActions 提供下架、重新上架、置頂（update）和刪除（remove）；成功後讓自己的清單和設計師頁的作品失效。
-export const useWorkActions = (designerId: string) => {
+// useWorkActions 提供下架、重新上架、置頂（update）和刪除（remove）；成功後讓自己的清單和設計師頁的作品失效（designerId 還不知道時只失效自己的清單）。
+export const useWorkActions = (designerId: string | undefined) => {
   const queryClient = useQueryClient();
   const onSuccess = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: getListMyWorksQueryKey() }),
-      queryClient.invalidateQueries({ queryKey: getListDesignerWorksQueryKey(designerId) }),
+      designerId ? queryClient.invalidateQueries({ queryKey: getListDesignerWorksQueryKey(designerId) }) : undefined,
     ]);
   };
   const update = useUpdateMyWork<ApiError>({ mutation: { onSuccess } });

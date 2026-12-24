@@ -24,7 +24,7 @@ const renderGrid = async (works: Work[], isOwner = true) => {
 };
 
 describe('WorkGrid', () => {
-  it('lets the owner open the manage screen, and hides the button from others', async () => {
+  it('shows the owner a manage button that opens the manage screen', async () => {
     const { onManage } = await renderGrid([base]);
     await fireEvent.press(screen.getByRole('button', { name: '管理作品' }));
     expect(onManage).toHaveBeenCalledTimes(1);

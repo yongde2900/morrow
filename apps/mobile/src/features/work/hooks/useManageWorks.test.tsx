@@ -82,6 +82,20 @@ describe('useWorkActions', () => {
     expect((global.fetch as jest.Mock).mock.calls[0][1].method).toBe('DELETE');
     expect(isStale(client)).toBe(true);
   });
+
+  it('only invalidates my works while the designer id is unknown', async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, {}));
+    const { client, wrapper } = setup();
+    seed(client);
+    const { result } = await renderHook(() => useWorkActions(undefined), { wrapper });
+
+    await act(async () => {
+      await result.current.update.mutateAsync({ workId: 'w1', data: { pinned: true } });
+    });
+
+    expect(client.getQueryState(myKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(designerKey)?.isInvalidated).toBe(false);
+  });
 });
 
 describe('workActionError', () => {

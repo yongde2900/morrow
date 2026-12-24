@@ -1,5 +1,5 @@
 import { Alert } from 'react-native';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
 import { useAuthStore } from '@/features/auth/store';
 
@@ -104,7 +104,7 @@ it('pins, unlists and deletes works from the manage screen', async () => {
   expect(requests).toContainEqual(expect.objectContaining({ route: 'PATCH /v1/me/works/w2', body: { pinned: true } }));
 
   // 返回設計師頁：第一格是 w2，有置頂標記
-  await fireEvent.press(screen.getAllByRole('button', { name: '返回' }).at(-1)!);
+  await fireEvent.press(within(screen.getByTestId('manage-screen')).getByRole('button', { name: '返回' }));
   expect(await screen.findByTestId('work-w2')).toBeTruthy();
   await waitFor(() => {
     const tiles = screen.getAllByTestId(/^work-w\d$/);
@@ -121,7 +121,9 @@ it('pins, unlists and deletes works from the manage screen', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: '已下架' }));
   await waitFor(() => expect(requests.some((r) => r.route === 'GET /v1/me/works' && r.search.includes('filter=unlisted'))).toBe(true));
-  await fireEvent.press(await screen.findByLabelText('更多操作：霧感短髮'));
+  expect(await screen.findByLabelText('更多操作：霧感短髮')).toBeTruthy();
+  expect(screen.queryByLabelText('更多操作：韓系染髮')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('更多操作：霧感短髮'));
 
   // 刪除
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
@@ -130,4 +132,6 @@ it('pins, unlists and deletes works from the manage screen', async () => {
   await buttons.find((b) => b.style === 'destructive')!.onPress!();
   await waitFor(() => expect(requests).toContainEqual(expect.objectContaining({ route: 'DELETE /v1/me/works/w2' })));
   alert.mockRestore();
+  await waitFor(() => expect(screen.queryByLabelText('更多操作：霧感短髮')).toBeNull());
+  expect(await screen.findByText('沒有符合的作品')).toBeTruthy();
 });
