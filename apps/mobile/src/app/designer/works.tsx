@@ -19,6 +19,8 @@ export default function ManageWorksScreen() {
   const list = useManagedWorks(filter);
   const { update, remove } = useWorkActions(user?.id);
   const selected = list.works.find((work) => work.id === selectedId);
+  // 選到的作品不在清單裡（被刪除、被篩選掉）時清掉，免得它重新出現時選單自己打開（render 期間更新自己的 state，lint 不允許在 effect 裡做）。
+  if (selectedId && !selected) setSelectedId(undefined);
   const pending = update.isPending || remove.isPending;
   const error = update.error ?? remove.error;
 
@@ -26,6 +28,11 @@ export default function ManageWorksScreen() {
     setSelectedId(undefined);
     update.reset();
     remove.reset();
+  };
+  const open = (work: { id: string }) => {
+    update.reset();
+    remove.reset();
+    setSelectedId(work.id);
   };
   const run = (action: () => Promise<unknown>) => {
     action().then(close, () => undefined); // 失敗時選單留著顯示錯誤
@@ -50,7 +57,7 @@ export default function ManageWorksScreen() {
         onEndReached={() => {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
         }}
-        onOpenActions={(work) => setSelectedId(work.id)}
+        onOpenActions={open}
         onUpload={() => router.push('/works/new')}
       />
       {selected ? (
