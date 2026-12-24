@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
 
@@ -29,7 +30,7 @@ describe('WorkGrid', () => {
     expect(screen.getByTestId('work-w1').props.style).toEqual(
       expect.objectContaining({ width: '33.3333%', aspectRatio: 9 / 16 }),
     );
-    fireEvent.press(screen.getByTestId('work-w1'));
+    await fireEvent.press(screen.getByTestId('work-w1'));
     expect(onOpen).toHaveBeenCalledWith('w1');
   });
 
@@ -39,7 +40,7 @@ describe('WorkGrid', () => {
     expect(screen.getByText('處理中')).toBeTruthy();
     expect(screen.getByTestId('work-spinner-w1')).toBeTruthy();
     expect(screen.queryByTestId('work-cover-w1')).toBeNull();
-    fireEvent.press(screen.getByTestId('work-w1'));
+    await fireEvent.press(screen.getByTestId('work-w1'));
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -50,17 +51,22 @@ describe('WorkGrid', () => {
 
     expect(screen.getByText('處理失敗')).toBeTruthy();
     expect(screen.getByText('影片超過 120 秒')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('work-w1'));
+    await fireEvent.press(screen.getByTestId('work-w1'));
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('shows the hidden reason and does not open a hidden work', async () => {
-    const { onOpen } = await renderGrid([{ ...base, status: 'hidden', hiddenReason: '違反社群規範' }]);
+  it('shows a faded cover for a hidden work and opens it', async () => {
+    const { onOpen } = await renderGrid([
+      { ...base, status: 'hidden', hiddenReason: '違反社群規範', description: '層次剪', coverUrl: 'https://example.com/signed.jpg' },
+    ]);
 
     expect(screen.getByText('已下架')).toBeTruthy();
     expect(screen.getByText('違反社群規範')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('work-w1'));
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(StyleSheet.flatten(screen.getByTestId(`work-cover-${base.id}`).props.style).opacity).toBe(0.45);
+
+    await fireEvent.press(screen.getByRole('button', { name: '已下架：層次剪' }));
+
+    expect(onOpen).toHaveBeenCalledWith(base.id);
   });
 
   it('tells visitors there are no works yet', async () => {
@@ -74,14 +80,14 @@ describe('WorkGrid', () => {
     const { onUpload } = await renderGrid([]);
 
     expect(screen.getByText('這裡還沒有作品')).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: '上傳第一支作品' }));
+    await fireEvent.press(screen.getByRole('button', { name: '上傳第一支作品' }));
     expect(onUpload).toHaveBeenCalledTimes(1);
   });
 
   it('shows the owner an upload button above their works, but not visitors', async () => {
     const { onUpload } = await renderGrid([base]);
 
-    fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
+    await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
     expect(onUpload).toHaveBeenCalledTimes(1);
   });
 

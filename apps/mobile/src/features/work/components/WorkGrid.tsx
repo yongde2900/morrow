@@ -13,7 +13,7 @@ type Props = {
   onUpload: () => void;
 };
 
-// WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。只有已發布的作品能點開；其他狀態只有自己看得到。
+// WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。已發布和已下架（只有本人看得到）的作品能點開；處理中、失敗的不能。
 // 沒有 onEndReached：它放在設計師頁的 ScrollView 裡，載入下一頁由頁面的捲動事件觸發。
 export function WorkGrid({ works, isOwner, onOpen, onUpload }: Props) {
   if (works.length === 0) {
@@ -44,18 +44,25 @@ export function WorkGrid({ works, isOwner, onOpen, onUpload }: Props) {
 }
 
 function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
-  const published = work.status === 'published';
+  const hidden = work.status === 'hidden';
+  // 已發布和已下架有影片可以播（已下架的是只有本人拿得到的簽章網址）；處理中、失敗沒有。
+  const openable = work.status === 'published' || hidden;
+  const name = work.description || '作品';
   return (
     <Pressable
       testID={`work-${work.id}`}
-      disabled={!published}
-      accessibilityRole={published ? 'button' : undefined}
-      accessibilityLabel={published ? work.description || '作品' : undefined}
+      disabled={!openable}
+      accessibilityRole={openable ? 'button' : undefined}
+      accessibilityLabel={openable ? (hidden ? `已下架：${name}` : name) : undefined}
       style={styles.tile}
       onPress={() => onOpen(work.id)}>
       <View style={styles.cell}>
         {work.coverUrl ? (
-          <Image testID={`work-cover-${work.id}`} source={{ uri: work.coverUrl }} style={StyleSheet.absoluteFill} />
+          <Image
+            testID={`work-cover-${work.id}`}
+            source={{ uri: work.coverUrl }}
+            style={[StyleSheet.absoluteFill, hidden && styles.fadedCover]}
+          />
         ) : null}
         {work.status === 'processing' ? (
           <>
@@ -69,7 +76,7 @@ function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
             {work.failureReason ? <Text style={styles.reason}>{failureReasonText(work.failureReason)}</Text> : null}
           </>
         ) : null}
-        {work.status === 'hidden' ? (
+        {hidden ? (
           <>
             <Text style={styles.status}>已下架</Text>
             {work.hiddenReason ? <Text style={styles.reason}>{work.hiddenReason}</Text> : null}
@@ -89,6 +96,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '33.3333%', aspectRatio: 9 / 16, padding: 1 },
   cell: { flex: 1, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6, overflow: 'hidden' },
+  fadedCover: { opacity: 0.45 }, // 畫布 D4：已下架的封面半透明
   status: { fontFamily: fonts.medium, fontSize: 12, color: colors.ink, textAlign: 'center' },
   reason: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: colors.muted, textAlign: 'center' },
 });
