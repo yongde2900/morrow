@@ -94,3 +94,62 @@ func TestDeleteAnyStatusQueuesVideoDeletion(t *testing.T) {
 		}
 	}
 }
+
+func managedTimes(t *testing.T, d *db.DB, id uuid.UUID) (unlisted, pinned *time.Time) {
+	t.Helper()
+	err := d.Bun().QueryRowContext(context.Background(), "SELECT unlisted_at, pinned_at FROM works WHERE id = ?", id).Scan(&unlisted, &pinned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return unlisted, pinned
+}
+
+func TestUpdateRepeatedKeepsTimestamps(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	pinnedID := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	unlistedID := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	if _, err := s.Update(ctx, me, pinnedID, UpdateInput{Pinned: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(ctx, me, unlistedID, UpdateInput{Unlisted: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	_, pinnedBefore := managedTimes(t, d, pinnedID)
+	unlistedBefore, _ := managedTimes(t, d, unlistedID)
+
+	if _, err := s.Update(ctx, me, pinnedID, UpdateInput{Pinned: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(ctx, me, unlistedID, UpdateInput{Unlisted: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, pinnedAfter := managedTimes(t, d, pinnedID); !pinnedAfter.Equal(*pinnedBefore) {
+		t.Errorf("pinned_at = %v, want %v kept", pinnedAfter, pinnedBefore)
+	}
+	if unlistedAfter, _ := managedTimes(t, d, unlistedID); !unlistedAfter.Equal(*unlistedBefore) {
+		t.Errorf("unlisted_at = %v, want %v kept", unlistedAfter, unlistedBefore)
+	}
+	if n := syncJobs(t, d, unlistedID); n != 1 {
+		t.Errorf("repeated unlist queued %d sync jobs in total, want 1", n)
+	}
+}
+
+func TestUpdateRelistAndPinTogether(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	id := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	if _, err := s.Update(ctx, me, id, UpdateInput{Unlisted: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Update(ctx, me, id, UpdateInput{Unlisted: ptr(false), Pinned: ptr(true)})
+	if err != nil || got.Work.UnlistedAt != nil || got.Work.PinnedAt == nil {
+		t.Fatalf("relist and pin = %+v, %v; want listed and pinned", got, err)
+	}
+	if n := syncJobs(t, d, id); n != 2 {
+		t.Errorf("queued %d sync jobs in total, want 2 (unlist, relist)", n)
+	}
+}

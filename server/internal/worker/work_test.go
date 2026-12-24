@@ -19,16 +19,21 @@ import (
 )
 
 // stubVideo 只記錄 SetPublic；其他方法 worker 的測試用不到。
+type setPublicCall struct {
+	VideoID string
+	Public  bool
+}
+
 type stubVideo struct {
-	setPublic []string
+	setPublic []setPublicCall
 }
 
 func (v *stubVideo) CreateUpload(context.Context, int64, time.Duration) (string, string, error) {
 	return "", "", nil
 }
 
-func (v *stubVideo) SetPublic(_ context.Context, videoID string, _ bool) error {
-	v.setPublic = append(v.setPublic, videoID)
+func (v *stubVideo) SetPublic(_ context.Context, videoID string, public bool) error {
+	v.setPublic = append(v.setPublic, setPublicCall{videoID, public})
 	return nil
 }
 
@@ -102,7 +107,7 @@ func TestWorkModerateCallsModerate(t *testing.T) {
 	if got := workStatus(t, d, id); got != "published" {
 		t.Fatalf("status = %s, want published", got)
 	}
-	if len(video.setPublic) != 1 || video.setPublic[0] != "v1" {
+	if len(video.setPublic) != 1 || video.setPublic[0] != (setPublicCall{"v1", true}) {
 		t.Fatalf("SetPublic calls = %v, want [v1]", video.setPublic)
 	}
 }
@@ -120,15 +125,29 @@ func TestWorkReconcileCallsReconcile(t *testing.T) {
 }
 
 func TestWorkSyncVisibilityCallsSetPublic(t *testing.T) {
-	svc, d, video := newWorkService(t)
-	id := insertWork(t, d, "v1", time.Now(), true)
+	for name, c := range map[string]struct {
+		unlisted bool
+		want     bool
+	}{
+		"published and listed": {false, true},
+		"unlisted":             {true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, d, video := newWorkService(t)
+			id := insertWork(t, d, "v1", time.Now(), true)
+			if _, err := d.Bun().ExecContext(context.Background(),
+				"UPDATE works SET status = 'published', published_at = now(), unlisted_at = CASE WHEN ? THEN now() END WHERE id = ?", c.unlisted, id); err != nil {
+				t.Fatal(err)
+			}
 
-	err := worker.NewWorkSyncVisibility(svc).Work(context.Background(), &river.Job[work.SyncVisibilityArgs]{Args: work.SyncVisibilityArgs{WorkID: id}})
-	if err != nil {
-		t.Fatalf("Work() error = %v", err)
-	}
-	if len(video.setPublic) != 1 || video.setPublic[0] != "v1" {
-		t.Fatalf("SetPublic calls = %v, want [v1]", video.setPublic)
+			err := worker.NewWorkSyncVisibility(svc).Work(context.Background(), &river.Job[work.SyncVisibilityArgs]{Args: work.SyncVisibilityArgs{WorkID: id}})
+			if err != nil {
+				t.Fatalf("Work() error = %v", err)
+			}
+			if len(video.setPublic) != 1 || video.setPublic[0] != (setPublicCall{"v1", c.want}) {
+				t.Fatalf("SetPublic calls = %v, want [{v1 %v}]", video.setPublic, c.want)
+			}
+		})
 	}
 }
 

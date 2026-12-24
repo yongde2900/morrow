@@ -35,15 +35,20 @@ func (s *Service) Update(ctx context.Context, designerID, workID uuid.UUID, in U
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
 		wasUnlisted := w.UnlistedAt != nil
+		// 已經是要求的狀態時保留原本的時間，不改也不排工作。
 		if in.Unlisted != nil {
-			w.UnlistedAt = nil
-			if *in.Unlisted {
+			switch {
+			case !*in.Unlisted:
+				w.UnlistedAt = nil
+			case w.UnlistedAt == nil:
 				w.UnlistedAt, w.PinnedAt = &now, nil
 			}
 		}
 		if in.Pinned != nil && w.UnlistedAt == nil {
-			w.PinnedAt = nil
-			if *in.Pinned {
+			switch {
+			case !*in.Pinned:
+				w.PinnedAt = nil
+			case w.PinnedAt == nil:
 				w.PinnedAt = &now
 			}
 		}
