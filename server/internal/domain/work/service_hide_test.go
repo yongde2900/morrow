@@ -180,3 +180,33 @@ func TestHideClearsPinKeepsUnlisted(t *testing.T) {
 		t.Errorf("after Hide: pinned = %v, unlisted = %v; want false, true", pinned, unlisted)
 	}
 }
+
+func TestUnhideKeepsWorkUnlisted(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	id := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET unlisted_at = now() WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.Hide(ctx, tx, id, "違規內容") }); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.Unhide(ctx, tx, id) }); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var unlisted bool
+	if err := d.Bun().QueryRowContext(ctx, "SELECT status, unlisted_at IS NOT NULL FROM works WHERE id = ?", id).Scan(&status, &unlisted); err != nil {
+		t.Fatal(err)
+	}
+	if status != "published" || !unlisted {
+		t.Errorf("after Hide+Unhide: status = %s, unlisted = %v; want published, true", status, unlisted)
+	}
+	if err := s.SyncVisibility(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if last := fake.setPublic[len(fake.setPublic)-1]; last.Public {
+		t.Errorf("SyncVisibility set public = true for an unlisted work")
+	}
+}

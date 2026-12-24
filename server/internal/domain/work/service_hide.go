@@ -58,5 +58,6 @@ func (s *Service) SyncVisibility(ctx context.Context, workID uuid.UUID) error {
 	if w == nil {
 		return ErrWorkNotFound
 	}
+	// 不用 Public()：帳號刪除中（owner_hidden_at）的影片公開狀態由刪帳號流程處理，這裡不管。
 	return s.video.SetPublic(ctx, w.VideoID, w.Status == StatusPublished && w.UnlistedAt == nil)
 }
