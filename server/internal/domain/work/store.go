@@ -88,6 +88,12 @@ func (s *txStore) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID)
 	return w, nil
 }
 
+// updateManaged 寫入 w 的 unlisted_at 和 pinned_at。
+func (s *store) updateManaged(ctx context.Context, w *Work) error {
+	_, err := s.db.NewUpdate().Model(w).Column("unlisted_at", "pinned_at").WherePK().Exec(ctx)
+	return err
+}
+
 // deleteWork 刪除作品。
 func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	_, err := s.db.NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)

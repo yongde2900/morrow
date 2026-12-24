@@ -118,3 +118,28 @@ func TestWorkReconcileCallsReconcile(t *testing.T) {
 		t.Fatalf("status = %s, want failed (expired)", got)
 	}
 }
+
+func TestWorkSyncVisibilityCallsSetPublic(t *testing.T) {
+	svc, d, video := newWorkService(t)
+	id := insertWork(t, d, "v1", time.Now(), true)
+
+	err := worker.NewWorkSyncVisibility(svc).Work(context.Background(), &river.Job[work.SyncVisibilityArgs]{Args: work.SyncVisibilityArgs{WorkID: id}})
+	if err != nil {
+		t.Fatalf("Work() error = %v", err)
+	}
+	if len(video.setPublic) != 1 || video.setPublic[0] != "v1" {
+		t.Fatalf("SetPublic calls = %v, want [v1]", video.setPublic)
+	}
+}
+
+func TestWorkSyncVisibilityIgnoresDeletedWork(t *testing.T) {
+	svc, _, video := newWorkService(t)
+
+	err := worker.NewWorkSyncVisibility(svc).Work(context.Background(), &river.Job[work.SyncVisibilityArgs]{Args: work.SyncVisibilityArgs{WorkID: uuid.Must(uuid.NewV7())}})
+	if err != nil {
+		t.Fatalf("Work() error = %v, want nil", err)
+	}
+	if len(video.setPublic) != 0 {
+		t.Fatalf("SetPublic calls = %v, want none", video.setPublic)
+	}
+}

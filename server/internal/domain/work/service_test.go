@@ -333,8 +333,8 @@ func TestCreateConcurrentNewTagsOppositeOrder(t *testing.T) {
 	}
 }
 
-func TestCancelUpload(t *testing.T) {
-	s, d, fake := newTestService(t)
+func TestDeleteQueuesVideoDeletion(t *testing.T) {
+	s, d, _ := newTestService(t)
 	ctx := context.Background()
 	designerID := newDesigner(t, d)
 	detail, _, err := s.Create(ctx, designerID, validCreate())
@@ -342,63 +342,19 @@ func TestCancelUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.CancelUpload(ctx, designerID, detail.Work.ID); err != nil {
-		t.Fatalf("CancelUpload() error = %v", err)
+	if err := s.Delete(ctx, designerID, detail.Work.ID); err != nil {
+		t.Fatalf("Delete() error = %v", err)
 	}
 	if n := countRows(t, d, "SELECT count(*) FROM works WHERE id = ?", detail.Work.ID); n != 0 {
 		t.Errorf("work still exists")
 	}
-	if want := []string{detail.Work.VideoID}; !reflect.DeepEqual(fake.deleted, want) {
-		t.Errorf("Delete calls = %v, want %v", fake.deleted, want)
+	if n := countRows(t, d, "SELECT count(*) FROM river_job WHERE kind = 'work_delete_video' AND args->>'video_id' = ?", detail.Work.VideoID); n != 1 {
+		t.Errorf("queued %d delete jobs, want 1", n)
 	}
 }
 
-func TestCancelUploadDeleteFailureStillDeletesWork(t *testing.T) {
-	s, d, fake := newTestService(t)
-	ctx := context.Background()
-	designerID := newDesigner(t, d)
-	detail, _, err := s.Create(ctx, designerID, validCreate())
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake.deleteErr = errors.New("cloudflare down")
-
-	if err := s.CancelUpload(ctx, designerID, detail.Work.ID); err != nil {
-		t.Fatalf("CancelUpload() error = %v, want nil", err)
-	}
-	if n := countRows(t, d, "SELECT count(*) FROM works WHERE id = ?", detail.Work.ID); n != 0 {
-		t.Errorf("work still exists")
-	}
-	if len(fake.deleted) != 1 {
-		t.Errorf("Delete calls = %v, want 1", fake.deleted)
-	}
-}
-
-func TestCancelUploadPublishedWork(t *testing.T) {
-	s, d, fake := newTestService(t)
-	ctx := context.Background()
-	designerID := newDesigner(t, d)
-	detail, _, err := s.Create(ctx, designerID, validCreate())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET status = 'published' WHERE id = ?", detail.Work.ID); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := s.CancelUpload(ctx, designerID, detail.Work.ID); !errors.Is(err, ErrWorkNotCancellable) {
-		t.Fatalf("error = %v, want ErrWorkNotCancellable", err)
-	}
-	if n := countRows(t, d, "SELECT count(*) FROM works WHERE id = ?", detail.Work.ID); n != 1 {
-		t.Errorf("work was deleted")
-	}
-	if len(fake.deleted) != 0 {
-		t.Errorf("Delete was called")
-	}
-}
-
-func TestCancelUploadNotFound(t *testing.T) {
-	s, d, fake := newTestService(t)
+func TestDeleteNotFound(t *testing.T) {
+	s, d, _ := newTestService(t)
 	ctx := context.Background()
 	owner := newDesigner(t, d)
 	detail, _, err := s.Create(ctx, owner, validCreate())
@@ -411,7 +367,7 @@ func TestCancelUploadNotFound(t *testing.T) {
 		"missing":        {owner, uuid.Must(uuid.NewV7())},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := s.CancelUpload(ctx, c.designerID, c.workID); !errors.Is(err, ErrWorkNotFound) {
+			if err := s.Delete(ctx, c.designerID, c.workID); !errors.Is(err, ErrWorkNotFound) {
 				t.Fatalf("error = %v, want ErrWorkNotFound", err)
 			}
 		})
@@ -419,8 +375,8 @@ func TestCancelUploadNotFound(t *testing.T) {
 	if n := countRows(t, d, "SELECT count(*) FROM works WHERE id = ?", detail.Work.ID); n != 1 {
 		t.Errorf("work was deleted")
 	}
-	if len(fake.deleted) != 0 {
-		t.Errorf("Delete was called")
+	if n := countRows(t, d, "SELECT count(*) FROM river_job WHERE kind = 'work_delete_video'"); n != 0 {
+		t.Errorf("queued %d delete jobs, want 0", n)
 	}
 }
 

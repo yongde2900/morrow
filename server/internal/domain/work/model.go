@@ -19,7 +19,6 @@ var (
 	ErrVideoTooLarge      = apperr.New("VIDEO_TOO_LARGE", http.StatusRequestEntityTooLarge, "影片檔案需要在 1 GiB 以內")
 
 	ErrWorkNotFound       = apperr.New("WORK_NOT_FOUND", http.StatusNotFound, "找不到這個作品")
-	ErrWorkNotCancellable = apperr.New("WORK_NOT_CANCELLABLE", http.StatusConflict, "只有處理中的作品可以取消上傳")
 	ErrWorkStatusConflict = apperr.New("WORK_STATUS_CONFLICT", http.StatusConflict, "作品目前的狀態不能做這個操作")
 
 	ErrInvalidFilter       = apperr.New("INVALID_FILTER", http.StatusUnprocessableEntity, "篩選條件不正確")

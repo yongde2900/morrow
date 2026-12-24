@@ -97,6 +97,7 @@ func newClient(database *db.DB, rdb *redis.Client, video work.VideoHost) (*upstr
 	upstream.AddWorker(workers, worker.NewWorkModerate(workSvc))
 	upstream.AddWorker(workers, worker.NewWorkReconcile(workSvc))
 	upstream.AddWorker(workers, worker.NewWorkDeleteVideo(workSvc))
+	upstream.AddWorker(workers, worker.NewWorkSyncVisibility(workSvc))
 	return river.NewClient(database, workers, worker.PeriodicJobs())
 }
 

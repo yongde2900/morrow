@@ -150,7 +150,9 @@ func TestCancelMyWork(t *testing.T) {
 	}
 	wantProblem(t, call(t, env.srv, http.MethodDelete, "/v1/me/works/"+workID(cancelled), authorization, ""), http.StatusNotFound, "WORK_NOT_FOUND")
 	wantProblem(t, call(t, env.srv, http.MethodDelete, "/v1/me/works/not-a-uuid", authorization, ""), http.StatusNotFound, "WORK_NOT_FOUND")
-	wantProblem(t, call(t, env.srv, http.MethodDelete, "/v1/me/works/"+workID(published), authorization, ""), http.StatusConflict, "WORK_NOT_CANCELLABLE")
+	if got := call(t, env.srv, http.MethodDelete, "/v1/me/works/"+workID(published), authorization, ""); got.status != http.StatusNoContent {
+		t.Fatalf("delete published: %d %v", got.status, got.body)
+	}
 }
 
 func TestPublishedWorkIsVisible(t *testing.T) {

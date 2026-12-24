@@ -59,7 +59,7 @@ func (h *Handler) CancelMyWork(ctx context.Context, req gen.CancelMyWorkRequestO
 	if err != nil {
 		return nil, work.ErrWorkNotFound
 	}
-	if err := h.work.CancelUpload(ctx, userID, workID); err != nil {
+	if err := h.work.Delete(ctx, userID, workID); err != nil {
 		return nil, err
 	}
 	return gen.CancelMyWork204Response{}, nil
