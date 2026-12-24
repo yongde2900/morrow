@@ -267,7 +267,9 @@ func TestListMyWorksShowsEveryStatus(t *testing.T) {
 	if w := byID[workID(failed)]; w["status"] != "failed" || w["failureReason"] != "not_vertical" {
 		t.Errorf("failed = %v", w)
 	}
-	if w := byID[workID(hidden)]; w["status"] != "hidden" || w["hiddenReason"] != "違規內容" || w["coverUrl"] != nil || w["playbackUrl"] != nil {
+	if w := byID[workID(hidden)]; w["status"] != "hidden" || w["hiddenReason"] != "違規內容" ||
+		w["coverUrl"] != "https://video.example.com/signed/video-3/thumbnails/thumbnail.jpg?time=1500ms" ||
+		w["playbackUrl"] != "https://video.example.com/signed/video-3/manifest.m3u8" {
 		t.Errorf("hidden = %v", w)
 	}
 
@@ -319,4 +321,24 @@ func TestPublishedWorkOmitsStaleHiddenReason(t *testing.T) {
 	if reason, ok := got.body["hiddenReason"]; ok {
 		t.Fatalf("hiddenReason = %v, want it omitted", reason)
 	}
+}
+
+func TestHiddenWorkIsVisibleToItsDesignerOnly(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+	other, _ := registerUserWith(t, env.srv, "other@example.com")
+	created := createWork(t, env.srv, authorization, validWork)
+	publishWork(t, env, created)
+	id := workID(created)
+	if _, err := env.db.Bun().ExecContext(context.Background(), "UPDATE works SET status = 'hidden', hidden_reason = '違規內容' WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+
+	got := call(t, env.srv, http.MethodGet, "/v1/works/"+id, authorization, "")
+	if got.status != http.StatusOK || got.body["status"] != "hidden" || got.body["hiddenReason"] != "違規內容" ||
+		got.body["coverUrl"] != "https://video.example.com/signed/video-1/thumbnails/thumbnail.jpg?time=1500ms" ||
+		got.body["playbackUrl"] != "https://video.example.com/signed/video-1/manifest.m3u8" {
+		t.Fatalf("designer gets hidden work: %d %v", got.status, got.body)
+	}
+	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/works/"+id, other, ""), http.StatusNotFound, "WORK_NOT_FOUND")
 }

@@ -19,4 +19,7 @@ type VideoHost interface {
 	Status(ctx context.Context, videoID string) (cloudflare.Event, error)
 	PlaybackURL(videoID string) string
 	ThumbnailURL(videoID string, at time.Duration) string
+	// SignedPlaybackURL、SignedThumbnailURL 回傳需要簽章的影片也能用的網址，到 exp 失效；不呼叫 API。
+	SignedPlaybackURL(videoID string, exp time.Time) string
+	SignedThumbnailURL(videoID string, at time.Duration, exp time.Time) string
 }

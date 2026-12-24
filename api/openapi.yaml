@@ -471,7 +471,7 @@ paths:
     get:
       operationId: getWork
       tags: [work]
-      summary: 取得已發布的作品
+      summary: 取得已發布的作品；設計師本人也能取得自己已下架的作品
       security:
         - bearerAuth: []
       parameters:
@@ -922,10 +922,10 @@ components:
           $ref: "#/components/schemas/WorkService"
         coverUrl:
           type: string
-          description: 已發布時才有
+          description: 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有
         playbackUrl:
           type: string
-          description: 已發布時才有
+          description: 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有
         durationMs:
           type: integer
           description: 轉檔完成後才有
@@ -933,7 +933,7 @@ components:
           $ref: "#/components/schemas/WorkFailureReason"
         hiddenReason:
           type: string
-          description: 下架原因，只在自己的作品清單裡 hidden 時有值
+          description: 下架原因，只在設計師本人看自己已下架的作品時有值
         createdAt:
           type: string
           format: date-time

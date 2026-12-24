@@ -31,7 +31,7 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 	if p, err := s.ListPublished(ctx, me, ""); err != nil || len(p.Items) != 0 {
 		t.Errorf("ListPublished() = %v, %v; want no works", p, err)
 	}
-	if _, err := s.Get(ctx, mine); !errors.Is(err, ErrWorkNotFound) {
+	if _, err := s.Get(ctx, mine, uuid.Nil); !errors.Is(err, ErrWorkNotFound) {
 		t.Errorf("Get() error = %v, want ErrWorkNotFound", err)
 	}
 	tags, err := s.SearchTags(ctx, CategoryHair, "bob")
@@ -51,7 +51,7 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, me) }); err != nil {
 		t.Fatalf("UnhideUser() error = %v", err)
 	}
-	if _, err := s.Get(ctx, mine); err != nil {
+	if _, err := s.Get(ctx, mine, uuid.Nil); err != nil {
 		t.Errorf("Get() after UnhideUser error = %v", err)
 	}
 	tags, err = s.SearchTags(ctx, CategoryHair, "bob")

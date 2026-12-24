@@ -21,14 +21,14 @@ export interface Work {
   /** 依設計師填寫的順序 */
   tags: WorkTag[];
   service?: WorkService;
-  /** 已發布時才有 */
+  /** 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有 */
   coverUrl?: string;
-  /** 已發布時才有 */
+  /** 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有 */
   playbackUrl?: string;
   /** 轉檔完成後才有 */
   durationMs?: number;
   failureReason?: WorkFailureReason;
-  /** 下架原因，只在自己的作品清單裡 hidden 時有值 */
+  /** 下架原因，只在設計師本人看自己已下架的作品時有值 */
   hiddenReason?: string;
   createdAt: string;
   publishedAt?: string;

@@ -9,7 +9,18 @@
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard 右側的 Account ID |
 | `CLOUDFLARE_STREAM_TOKEN` | My Profile → API Tokens，建立有 **Stream: Edit**（Stream Write）權限的 token |
 | `CLOUDFLARE_STREAM_CUSTOMER_CODE` | Stream 頁面的播放網址 `customer-<code>.cloudflarestream.com` 中的 `<code>` |
+| `CLOUDFLARE_STREAM_SIGNING_KEY_ID` | signing key 的 id（見「建立 signing key」） |
+| `CLOUDFLARE_STREAM_SIGNING_KEY_PEM` | `POST /stream/keys` 回應的 `pem`，原樣貼上，是 base64 編碼的 PEM |
 | `CLOUDFLARE_STREAM_WEBHOOK_SECRET` | 設定 webhook 時 Cloudflare 回傳；本機由 `make stream-webhook` 寫進 `.env` |
+
+## 建立 signing key
+
+```bash
+curl -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/stream/keys" \
+  -H "Authorization: Bearer $CLOUDFLARE_STREAM_TOKEN"
+```
+
+回應的 `result.id` 填 `CLOUDFLARE_STREAM_SIGNING_KEY_ID`，`result.pem` 填 `CLOUDFLARE_STREAM_SIGNING_KEY_PEM`。每個環境（開發、正式）各建一把；私鑰只會出現在這次回應裡，存進設定後不要寫進 repo。server 用它在本機簽 token，不會每次呼叫 API。簽章網址的有效期限是 6 小時。
 
 ## Webhook 的限制
 

@@ -99,11 +99,15 @@ func (h *Handler) ListDesignerWorks(ctx context.Context, req gen.ListDesignerWor
 }
 
 func (h *Handler) GetWork(ctx context.Context, req gen.GetWorkRequestObject) (gen.GetWorkResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
 	workID, err := uuid.Parse(req.WorkId)
 	if err != nil {
 		return nil, work.ErrWorkNotFound
 	}
-	detail, err := h.work.Get(ctx, workID)
+	detail, err := h.work.Get(ctx, workID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +126,8 @@ func (h *Handler) toWorkPage(p *work.Page) gen.WorkPage {
 	return page
 }
 
-// toWork 轉成 API 的作品。影片網址只在已發布時給：還沒審核通過的影片不能公開播放；下架原因只在 hidden 時給。
+// toWork 轉成 API 的作品。影片網址由 work.Service.MediaURLs 依狀態決定：已發布是公開網址，已下架是只給設計師本人的簽章網址，其他狀態沒有；
+// 已下架的作品只會出現在設計師本人的清單和 GET /v1/works/{id}。下架原因只在 hidden 時給。
 func (h *Handler) toWork(d work.Detail) gen.Work {
 	w := d.Work
 	out := gen.Work{
@@ -151,9 +156,7 @@ func (h *Handler) toWork(d work.Detail) gen.Work {
 	if w.Status == work.StatusHidden {
 		out.HiddenReason = w.HiddenReason
 	}
-	if w.Status == work.StatusPublished {
-		cover := h.work.ThumbnailURL(w.VideoID, time.Duration(w.CoverTimeMS)*time.Millisecond)
-		playback := h.work.PlaybackURL(w.VideoID)
+	if cover, playback := h.work.MediaURLs(&w, time.Now()); playback != "" {
 		out.CoverUrl, out.PlaybackUrl = &cover, &playback
 	}
 	return out

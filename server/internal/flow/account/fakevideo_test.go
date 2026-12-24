@@ -33,4 +33,6 @@ func (f *fakeVideo) Status(context.Context, string) (cloudflare.Event, error) {
 
 func (f *fakeVideo) PlaybackURL(string) string { return "" }
 
-func (f *fakeVideo) ThumbnailURL(string, time.Duration) string { return "" }
+func (f *fakeVideo) ThumbnailURL(string, time.Duration) string                  { return "" }
+func (f *fakeVideo) SignedPlaybackURL(string, time.Time) string                 { return "" }
+func (f *fakeVideo) SignedThumbnailURL(string, time.Duration, time.Time) string { return "" }
