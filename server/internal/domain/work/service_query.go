@@ -14,6 +14,7 @@ import (
 const (
 	pageSize       = 30
 	maxTagSuggests = 20
+	signedURLTTL   = 6 * time.Hour // 簽章網址的有效期限；上限是 24 小時
 )
 
 // ErrInvalidCursor 是分頁游標格式不對。
@@ -77,11 +78,15 @@ func (s *Service) listPage(ctx context.Context, designerID uuid.UUID, cursor str
 	return page, nil
 }
 
-// Get 回傳已發布、沒有被隱藏帳號遮住的作品；其他情況回傳 ErrWorkNotFound。
-func (s *Service) Get(ctx context.Context, workID uuid.UUID) (*Detail, error) {
-	w, err := s.store.publishedWork(ctx, workID)
+// Get 回傳 viewerID 看得到的作品：已發布的作品任何人都看得到，已下架的作品只有設計師本人看得到；
+// 帳號刪除中（owner_hidden_at）的作品誰都看不到。其他情況回傳 ErrWorkNotFound。
+func (s *Service) Get(ctx context.Context, workID, viewerID uuid.UUID) (*Detail, error) {
+	w, err := s.store.workByID(ctx, workID)
 	if err != nil {
 		return nil, err
+	}
+	if w == nil || !visibleTo(w, viewerID) {
+		return nil, ErrWorkNotFound
 	}
 	d, err := s.designer.Designer(ctx, w.DesignerID)
 	if err != nil {
@@ -92,6 +97,13 @@ func (s *Service) Get(ctx context.Context, workID uuid.UUID) (*Detail, error) {
 		return nil, err
 	}
 	return &details[0], nil
+}
+
+func visibleTo(w *Work, viewerID uuid.UUID) bool {
+	if w.OwnerHiddenAt != nil {
+		return false
+	}
+	return w.Status == StatusPublished || (w.Status == StatusHidden && w.DesignerID == viewerID)
 }
 
 // SearchTags 回傳 category 類別裡名稱含 q 的標籤，最多 20 個。
@@ -136,12 +148,17 @@ func (s *Service) details(ctx context.Context, works []Work, designers map[uuid.
 	return out, nil
 }
 
-// PlaybackURL 回傳影片的播放網址；handler 只在作品已發布時使用。
-func (s *Service) PlaybackURL(videoID string) string {
-	return s.video.PlaybackURL(videoID)
-}
-
-// ThumbnailURL 回傳影片在 at 的縮圖網址；handler 只在作品已發布時使用。
-func (s *Service) ThumbnailURL(videoID string, at time.Duration) string {
-	return s.video.ThumbnailURL(videoID, at)
+// MediaURLs 回傳作品的封面和播放網址：已發布用公開網址；已下架用 signedURLTTL 後失效的簽章網址
+// （只能給設計師本人，由呼叫者負責）；其他狀態沒有可播的影片，回傳空字串。
+func (s *Service) MediaURLs(w *Work, now time.Time) (cover, playback string) {
+	at := time.Duration(w.CoverTimeMS) * time.Millisecond
+	switch w.Status {
+	case StatusPublished:
+		return s.video.ThumbnailURL(w.VideoID, at), s.video.PlaybackURL(w.VideoID)
+	case StatusHidden:
+		exp := now.Add(signedURLTTL)
+		return s.video.SignedThumbnailURL(w.VideoID, at, exp), s.video.SignedPlaybackURL(w.VideoID, exp)
+	default:
+		return "", ""
+	}
 }

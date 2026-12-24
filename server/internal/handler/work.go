@@ -99,11 +99,15 @@ func (h *Handler) ListDesignerWorks(ctx context.Context, req gen.ListDesignerWor
 }
 
 func (h *Handler) GetWork(ctx context.Context, req gen.GetWorkRequestObject) (gen.GetWorkResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
 	workID, err := uuid.Parse(req.WorkId)
 	if err != nil {
 		return nil, work.ErrWorkNotFound
 	}
-	detail, err := h.work.Get(ctx, workID)
+	detail, err := h.work.Get(ctx, workID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -151,9 +155,7 @@ func (h *Handler) toWork(d work.Detail) gen.Work {
 	if w.Status == work.StatusHidden {
 		out.HiddenReason = w.HiddenReason
 	}
-	if w.Status == work.StatusPublished {
-		cover := h.work.ThumbnailURL(w.VideoID, time.Duration(w.CoverTimeMS)*time.Millisecond)
-		playback := h.work.PlaybackURL(w.VideoID)
+	if cover, playback := h.work.MediaURLs(&w, time.Now()); playback != "" {
 		out.CoverUrl, out.PlaybackUrl = &cover, &playback
 	}
 	return out

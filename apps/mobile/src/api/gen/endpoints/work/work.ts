@@ -724,7 +724,7 @@ export const getGetWorkUrl = (workId: string,) => {
 }
 
 /**
- * @summary 取得已發布的作品
+ * @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品
  */
 export const getWork = async (workId: string, options?: Parameters<typeof fetcher>[1]): Promise<getWorkResponse> => {
 
@@ -770,7 +770,7 @@ export type GetWorkQueryResult = NonNullable<Awaited<ReturnType<typeof getWork>>
 export type GetWorkQueryError = ProblemResponse
 
 
-/** @summary 取得已發布的作品 */
+/** @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品 */
 export function useGetWork<TData = Awaited<ReturnType<typeof getWork>>, TError = ProblemResponse>(
  workId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWork>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -781,7 +781,7 @@ export function useGetWork<TData = Awaited<ReturnType<typeof getWork>>, TError =
       >, request?: SecondParameter<typeof fetcher>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary 取得已發布的作品 */
+/** @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品 */
 export function useGetWork<TData = Awaited<ReturnType<typeof getWork>>, TError = ProblemResponse>(
  workId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWork>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -792,12 +792,12 @@ export function useGetWork<TData = Awaited<ReturnType<typeof getWork>>, TError =
       >, request?: SecondParameter<typeof fetcher>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary 取得已發布的作品 */
+/** @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品 */
 export function useGetWork<TData = Awaited<ReturnType<typeof getWork>>, TError = ProblemResponse>(
  workId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWork>>, TError, TData>>, request?: SecondParameter<typeof fetcher>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary 取得已發布的作品 */
+/** @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品 */
 export function useGetWork<TData = Awaited<ReturnType<typeof getWork>>, TError = ProblemResponse>(
  workId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWork>>, TError, TData>>, request?: SecondParameter<typeof fetcher>}
  , queryClient?: QueryClient

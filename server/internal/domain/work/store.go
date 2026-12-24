@@ -205,23 +205,6 @@ func (s *store) feedWorks(ctx context.Context, hasCursor bool, before time.Time,
 	return works, err
 }
 
-// publishedWork 回傳已發布且 owner_hidden_at 為空的作品；沒有時回傳 ErrWorkNotFound。
-func (s *store) publishedWork(ctx context.Context, id uuid.UUID) (*Work, error) {
-	w := new(Work)
-	err := s.db.NewSelect().Model(w).
-		Where("id = ?", id).
-		Where("status = ?", StatusPublished).
-		Where("owner_hidden_at IS NULL").
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrWorkNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return w, nil
-}
-
 // tagsByID 一次取出 ids 的標籤；沒有 ids 時不查詢。
 func (s *store) tagsByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]StyleTag, error) {
 	byID := make(map[uuid.UUID]StyleTag, len(ids))

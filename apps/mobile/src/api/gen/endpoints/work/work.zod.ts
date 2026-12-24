@@ -58,11 +58,11 @@ export const CreateMyWorkResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
@@ -97,11 +97,11 @@ export const ListMyWorksResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
@@ -149,11 +149,11 @@ export const ListDesignerWorksResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
@@ -165,7 +165,7 @@ export const ListDesignerWorksResponse = zod.object({
 })
 
 /**
- * @summary 取得已發布的作品
+ * @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品
  */
 export const GetWorkParams = zod.object({
   "workId": zod.string()
@@ -186,11 +186,11 @@ export const GetWorkResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({

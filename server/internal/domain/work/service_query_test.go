@@ -257,7 +257,7 @@ func TestGetPublishedWorkWithRelations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Get(ctx, id)
+	got, err := s.Get(ctx, id, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestGetPublishedWorkWithRelations(t *testing.T) {
 	if _, err := d.Bun().ExecContext(ctx, "DELETE FROM designer_services WHERE id = ?", serviceID); err != nil {
 		t.Fatal(err)
 	}
-	got, err = s.Get(ctx, id)
+	got, err = s.Get(ctx, id, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,8 +300,55 @@ func TestGetHidesEverythingButVisiblePublished(t *testing.T) {
 	}
 
 	for name, id := range ids {
-		if _, err := s.Get(ctx, id); !errors.Is(err, ErrWorkNotFound) {
+		if _, err := s.Get(ctx, id, uuid.Nil); !errors.Is(err, ErrWorkNotFound) {
 			t.Errorf("%s: Get() error = %v, want ErrWorkNotFound", name, err)
+		}
+	}
+}
+
+func TestGetShowsHiddenWorkToItsDesignerOnly(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me, other := newDesigner(t, d), newDesigner(t, d)
+	now := time.Now().UTC()
+	hidden := insertWorkRow(t, d, me, "hidden", now)
+	processing := insertWorkRow(t, d, me, "processing", now)
+	ownerHidden := insertWorkRow(t, d, me, "hidden", now)
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", ownerHidden); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Get(ctx, hidden, me)
+	if err != nil || got.Work.ID != hidden || got.Work.Status != StatusHidden {
+		t.Fatalf("Get(hidden, designer) = %+v, %v", got, err)
+	}
+	for name, c := range map[string]struct{ id, viewer uuid.UUID }{
+		"hidden, other designer": {hidden, other},
+		"processing, designer":   {processing, me},
+		"owner hidden, designer": {ownerHidden, me},
+	} {
+		if _, err := s.Get(ctx, c.id, c.viewer); !errors.Is(err, ErrWorkNotFound) {
+			t.Errorf("%s: Get() error = %v, want ErrWorkNotFound", name, err)
+		}
+	}
+}
+
+func TestMediaURLs(t *testing.T) {
+	s, _, _ := newTestService(t)
+	now := time.Unix(1_800_000_000, 0)
+	exp := now.Add(6 * time.Hour).Unix()
+	for _, tt := range []struct {
+		status          Status
+		cover, playback string
+	}{
+		{StatusPublished, "https://video.example.com/v1/thumbnails/thumbnail.jpg?time=1s", "https://video.example.com/v1/manifest.m3u8"},
+		{StatusHidden, fmt.Sprintf("https://video.example.com/signed/v1/thumbnails/thumbnail.jpg?time=1500ms&exp=%d", exp), fmt.Sprintf("https://video.example.com/signed/v1/manifest.m3u8?exp=%d", exp)},
+		{StatusProcessing, "", ""},
+		{StatusFailed, "", ""},
+	} {
+		cover, playback := s.MediaURLs(&Work{Status: tt.status, VideoID: "v1", CoverTimeMS: 1500}, now)
+		if cover != tt.cover || playback != tt.playback {
+			t.Errorf("%s: MediaURLs() = %q, %q; want %q, %q", tt.status, cover, playback, tt.cover, tt.playback)
 		}
 	}
 }
