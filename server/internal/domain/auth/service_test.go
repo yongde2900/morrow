@@ -252,3 +252,39 @@ func TestRegisterNickname(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateProfileNickname(t *testing.T) {
+	s := newTestService(t)
+	res, err := s.Register(context.Background(), "amy@example.com", "correct-horse", "Amy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithSession(context.Background(), res.User.ID, res.Token)
+
+	nickname := "  小美 "
+	u, err := s.UpdateProfile(ctx, &nickname)
+	if err != nil {
+		t.Fatalf("UpdateProfile() error = %v", err)
+	}
+	if u.Nickname != "小美" || !u.UpdatedAt.After(res.User.UpdatedAt) {
+		t.Fatalf("user = %+v, want nickname 小美 and a newer updated_at", u)
+	}
+	stored, err := s.Me(ctx)
+	if err != nil || stored.Nickname != "小美" {
+		t.Fatalf("Me() = %v, %v", stored, err)
+	}
+
+	unchanged, err := s.UpdateProfile(ctx, nil)
+	if err != nil || unchanged.Nickname != "小美" {
+		t.Fatalf("UpdateProfile(nil) = %v, %v; want nickname unchanged", unchanged, err)
+	}
+
+	for _, bad := range []string{"", " ​ ", strings.Repeat("暱", 31), "a\nb"} {
+		if _, err := s.UpdateProfile(ctx, &bad); !errors.Is(err, ErrInvalidNickname) {
+			t.Errorf("UpdateProfile(%q) error = %v, want ErrInvalidNickname", bad, err)
+		}
+	}
+	if _, err := s.UpdateProfile(context.Background(), &nickname); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("without user: error = %v, want ErrUnauthenticated", err)
+	}
+}

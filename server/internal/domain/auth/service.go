@@ -121,6 +121,22 @@ func (s *Service) Me(ctx context.Context) (*User, error) {
 	return u, err
 }
 
+// UpdateProfile 更新目前登入的使用者的個人資料；欄位是 nil 時不改。
+func (s *Service) UpdateProfile(ctx context.Context, nickname *string) (*User, error) {
+	u, err := s.Me(ctx)
+	if err != nil || nickname == nil {
+		return u, err
+	}
+	if u.Nickname, err = normalizeNickname(*nickname); err != nil {
+		return nil, err
+	}
+	u.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+	if err := s.store.updateNickname(ctx, u); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
 func (s *Service) newAuthResult(ctx context.Context, u *User) (*AuthResult, error) {
 	token, err := s.createSession(ctx, u.ID)
 	if err != nil {
