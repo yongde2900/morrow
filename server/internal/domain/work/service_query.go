@@ -120,8 +120,9 @@ func (s *Service) listPage(ctx context.Context, designerID uuid.UUID, cursor str
 	return page, nil
 }
 
-// Get 回傳 viewerID 看得到的作品：已發布的作品任何人都看得到，已下架的作品只有設計師本人看得到；
-// 帳號刪除中（owner_hidden_at）的作品誰都看不到。其他情況回傳 ErrWorkNotFound。
+// Get 回傳 viewerID 看得到的作品：別人只看得到公開的作品（已發布、沒被設計師下架、帳號不是刪除中）；
+// 設計師本人另外看得到自己已下架和被管理員下架的作品。帳號刪除中（owner_hidden_at）的作品誰都看不到。
+// 其他情況回傳 ErrWorkNotFound。
 func (s *Service) Get(ctx context.Context, workID, viewerID uuid.UUID) (*Detail, error) {
 	w, err := s.store.workByID(ctx, workID)
 	if err != nil {
