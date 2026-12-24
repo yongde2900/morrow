@@ -57,7 +57,7 @@ beforeEach(() => {
 });
 
 it('edits the contact details and adds a service from the designer page', async () => {
-  await renderRouter('./src/app', { initialUrl: '/' });
+  await renderRouter('./src/app', { initialUrl: '/me' });
 
   // /v1/me 載入前按了不做事，等到顯示 email 再按。
   await screen.findByText('已登入：amber@example.com');

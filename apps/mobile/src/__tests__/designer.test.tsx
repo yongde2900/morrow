@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 
 import ApplicationScreen from '@/app/designer/application';
 import ApplyScreen from '@/app/designer/apply';
-import HomeScreen from '@/app/index';
+import MeScreen from '@/app/(tabs)/me';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn() };
 const mockRefetchApplication = jest.fn();
@@ -14,6 +14,7 @@ let mockApplication: unknown;
 let mockIsDesigner = false;
 let mockLoadFailed = false;
 
+jest.mock('expo-router/js-tabs', () => ({ useBottomTabBarHeight: () => 0 }));
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return {
@@ -205,14 +206,14 @@ describe('ApplicationScreen', () => {
   });
 });
 
-describe('HomeScreen designer entry', () => {
+describe('MeScreen designer entry', () => {
   it.each([
     [null, '申請成為設計師', '/designer/apply'],
     [application('pending'), '設計師申請審核中', '/designer/application'],
     [application('rejected'), '申請未通過，查看原因', '/designer/application'],
   ])('opens the right page (%#)', async (current, label, href) => {
     mockApplication = current;
-    await renderPage(<HomeScreen />);
+    await renderPage(<MeScreen />);
 
     await fireEvent.press(screen.getByText(label));
 
@@ -222,7 +223,7 @@ describe('HomeScreen designer entry', () => {
 
   it('opens a designer’s own page', async () => {
     mockIsDesigner = true;
-    await renderPage(<HomeScreen />);
+    await renderPage(<MeScreen />);
 
     await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
 

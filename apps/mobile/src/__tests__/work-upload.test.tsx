@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 const publish = async () => {
-  await renderRouter('./src/app', { initialUrl: '/' });
+  await renderRouter('./src/app', { initialUrl: '/me' });
   // /v1/me 載入後才知道是設計師。
   await screen.findByText('已登入：amber@example.com');
   await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
@@ -102,7 +102,7 @@ const spyAlert = () => jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 const alertButton = (alert: ReturnType<typeof spyAlert>, text: string) =>
   (alert.mock.calls.at(-1)![2] as AlertButton[]).find((button) => button.text === text)!;
 
-it('publishes a work from the home screen and shows it as processing', async () => {
+it('publishes a work from the Me tab and shows it as processing', async () => {
   await publish();
 
   expect(bodies).toEqual([{ sizeBytes: 500, coverTimeMs: 1000, tags: ['層次剪'], description: '夏天的顏色' }]);
@@ -120,7 +120,7 @@ it('publishes a work from the home screen and shows it as processing', async () 
 
 // iOS 26 的整頁滑動返回會搶走進度條往右的拖曳；左緣滑動返回保留。
 it('turns off the full screen swipe back on the upload screen only', async () => {
-  await renderRouter('./src/app', { initialUrl: '/' });
+  await renderRouter('./src/app', { initialUrl: '/me' });
   await screen.findByText('已登入：amber@example.com');
   // react-native-screens 傳給原生元件的是字串。
   const swipeOff = () => screen.container.queryAll((node) => node.props.fullScreenSwipeEnabled === 'false');
@@ -146,7 +146,7 @@ it('asks before leaving during an upload and cancels only when confirmed', async
 
   await act(() => alertButton(alert, '確定').onPress!());
 
-  await waitFor(() => expect(screen).toHavePathname('/'));
+  await waitFor(() => expect(screen).toHavePathname('/me'));
   expect(upload.abort).toHaveBeenCalled();
   await waitFor(() => expect(requests).toContain('DELETE /v1/me/works/w1'));
 });

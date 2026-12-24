@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { act } from 'react';
+import { AppState, Text } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
 
@@ -7,7 +8,7 @@ import { WorkPlayer } from './WorkPlayer';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
-const mockPlayer = { loop: false, playing: true, play: jest.fn(), pause: jest.fn() };
+const mockPlayer = { loop: false, play: jest.fn(), pause: jest.fn() };
 let mockSetup: ((player: typeof mockPlayer) => void) | undefined;
 let mockSource: unknown;
 let mockSetupDone = false;
@@ -43,40 +44,69 @@ const work: Work = {
   designer: { userId: 'u1', displayName: '小安' },
 };
 
-const renderPlayer = async (overrides: Partial<Work> = {}) => {
+const element = (active: boolean, overrides: Partial<Work> = {}, onOpenDesigner = jest.fn()) => (
+  <WorkPlayer work={{ ...work, ...overrides }} active={active} header={<Text>返回</Text>} onOpenDesigner={onOpenDesigner} />
+);
+
+const renderPlayer = async (overrides: Partial<Work> = {}, active = true) => {
   const onOpenDesigner = jest.fn();
-  await render(<WorkPlayer work={{ ...work, ...overrides }} header={<Text>返回</Text>} onOpenDesigner={onOpenDesigner} />);
-  return { onOpenDesigner };
+  const view = await render(element(active, overrides, onOpenDesigner));
+  return { onOpenDesigner, ...view };
 };
 
+let appStateListener: (state: string) => void;
+const originalState = Object.getOwnPropertyDescriptor(AppState, 'currentState');
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  if (originalState) Object.defineProperty(AppState, 'currentState', originalState);
+  else delete (AppState as { currentState?: unknown }).currentState;
+});
+
 beforeEach(() => {
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    appStateListener = listener as (state: string) => void;
+    return { remove: jest.fn() };
+  });
+  Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
   mockSetupDone = false;
   mockPlayer.play.mockClear();
   mockPlayer.pause.mockClear();
   mockPlayer.loop = false;
-  mockPlayer.playing = true;
 });
 
 describe('WorkPlayer', () => {
-  it('shows the header, the description, the tags and the service with its price', async () => {
+  it('shows the header, the description, the tags and the service with its price once expanded', async () => {
     await renderPlayer();
+    await fireEvent.press(screen.getByLabelText('展開作品資訊'));
 
-    for (const text of ['返回', '韓系染髮', '#韓系 #霧面棕', '染髮', 'NT$ 3,200 起']) {
+    for (const text of ['返回', '韓系染髮', '#韓系', '#霧面棕', '小安 的這項服務', '染髮 · NT$ 3,200 起']) {
       expect(screen.getByText(text)).toBeTruthy();
     }
   });
 
   it('hides the service without one, and the description when empty', async () => {
     await renderPlayer({ service: undefined, description: '' });
+    await fireEvent.press(screen.getByLabelText('展開作品資訊'));
 
     expect(screen.queryByText(/NT\$/)).toBeNull();
     expect(screen.queryByText('韓系染髮')).toBeNull();
+    expect(screen.queryByText('聯繫設計師')).toBeNull();
+  });
+
+  it('opens the designer from the contact button', async () => {
+    const { onOpenDesigner } = await renderPlayer();
+    await fireEvent.press(screen.getByLabelText('展開作品資訊'));
+
+    await fireEvent.press(screen.getByRole('button', { name: '聯繫設計師' }));
+
+    expect(onOpenDesigner).toHaveBeenCalledTimes(1);
   });
 
   it('opens the designer from the name', async () => {
     const { onOpenDesigner } = await renderPlayer();
 
-    fireEvent.press(screen.getByRole('button', { name: '小安' }));
+    await fireEvent.press(screen.getByRole('button', { name: '小安' }));
 
     expect(onOpenDesigner).toHaveBeenCalledTimes(1);
   });
@@ -96,11 +126,44 @@ describe('WorkPlayer', () => {
     mockPlayer.play.mockClear(); // 排除自動播放那一次
     const video = screen.getByLabelText('播放或暫停');
 
-    fireEvent.press(video);
+    await fireEvent.press(video);
     expect(mockPlayer.pause).toHaveBeenCalledTimes(1);
 
-    mockPlayer.playing = false;
-    fireEvent.press(video);
+    await fireEvent.press(video);
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses when its page is covered and plays again when it is back', async () => {
+    const { rerender } = await renderPlayer();
+    mockPlayer.play.mockClear();
+
+    await rerender(element(false));
+    expect(mockPlayer.pause).toHaveBeenCalled();
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+
+    await rerender(element(true));
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays paused after a blur and focus when the user paused with a tap', async () => {
+    const { rerender } = await renderPlayer();
+    await fireEvent.press(screen.getByLabelText('播放或暫停'));
+    mockPlayer.play.mockClear();
+
+    await rerender(element(false));
+    await rerender(element(true));
+
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+  });
+
+  it('pauses while the app is not active and plays when it returns', async () => {
+    await renderPlayer();
+    mockPlayer.play.mockClear();
+
+    await act(async () => appStateListener('background'));
+    expect(mockPlayer.pause).toHaveBeenCalled();
+
+    await act(async () => appStateListener('active'));
     expect(mockPlayer.play).toHaveBeenCalledTimes(1);
   });
 });

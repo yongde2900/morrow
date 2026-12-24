@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useWork } from '@/features/work/hooks/useWork';
 import { WorkPlayer } from '@/features/work/components/WorkPlayer';
@@ -7,6 +7,7 @@ import { ScreenMessage } from '@/ui/ScreenMessage';
 
 export default function WorkScreen() {
   const router = useRouter();
+  const active = useIsFocused();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { work, notFound, isLoading } = useWork(id);
 
@@ -18,5 +19,5 @@ export default function WorkScreen() {
     return <ScreenMessage header={header} message={message} />;
   }
 
-  return <WorkPlayer work={work} header={header} onOpenDesigner={() => router.push(`/designers/${work.designer.userId}`)} />;
+  return <WorkPlayer work={work} active={active} header={header} onOpenDesigner={() => router.push(`/designers/${work.designer.userId}`)} />;
 }

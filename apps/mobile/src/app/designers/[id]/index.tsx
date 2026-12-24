@@ -20,6 +20,12 @@ export default function DesignerScreen() {
   // 使用者還沒確定時 list 沒有在查，所以也算載入中；載入中不顯示空狀態。
   const worksLoading = userLoading || list.isLoading;
 
+  // 已發布的作品進這位設計師的影片流；其他狀態的作品不能放進影片流，維持開單支作品頁。
+  const openWork = (workId: string) =>
+    list.works.find((work) => work.id === workId)?.status === 'published'
+      ? router.push(`/designers/${id}/works?start=${workId}`)
+      : router.push(`/works/${workId}`);
+
   const header = <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />;
 
   // notFound 先判斷：重新取得回 404 時，快取裡可能還有舊資料。
@@ -40,7 +46,7 @@ export default function DesignerScreen() {
           <WorkGrid
             works={list.works}
             isOwner={isOwner}
-            onOpen={(workId) => router.push(`/works/${workId}`)}
+            onOpen={openWork}
             onUpload={() => router.push('/works/new')}
           />
         )

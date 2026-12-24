@@ -12,7 +12,7 @@ type Props = {
   onUpload: () => void;
 };
 
-// DesignerEntry 是首頁的設計師入口，依申請狀態顯示不同文字。
+// DesignerEntry 是「我的」頁的設計師入口，依申請狀態顯示不同文字。
 export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus, onOpenProfile, onUpload }: Props) {
   // approved 但 isDesigner 還是 false：/v1/me 尚未重新取得。
   if (isDesigner || application?.status === 'approved') {
