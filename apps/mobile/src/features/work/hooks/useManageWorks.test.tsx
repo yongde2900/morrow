@@ -1,0 +1,87 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+
+import { getListMyWorksQueryKey } from '@/api/gen/endpoints/work/work';
+import { ApiError } from '@/api/fetcher';
+
+import { useManagedWorks, useWorkActions, workActionError } from './useManageWorks';
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const setup = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return { client, wrapper };
+};
+
+const urls = () => (global.fetch as jest.Mock).mock.calls.map(([url]) => String(url));
+
+const originalFetch = global.fetch;
+afterEach(() => {
+  global.fetch = originalFetch;
+});
+
+describe('useManagedWorks', () => {
+  it('sends the filter in the query string', async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, { items: [] }));
+    const { wrapper } = setup();
+    const { result } = await renderHook(() => useManagedWorks('unlisted'), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(urls()).toEqual([expect.stringMatching(/\/v1\/me\/works\?filter=unlisted$/)]);
+  });
+
+  it("does not send a filter for 'all'", async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, { items: [] }));
+    const { wrapper } = setup();
+    const { result } = await renderHook(() => useManagedWorks('all'), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(urls()).toEqual([expect.stringMatching(/\/v1\/me\/works$/)]);
+  });
+});
+
+describe('useWorkActions', () => {
+  const seed = (client: QueryClient) => client.setQueryData([...getListMyWorksQueryKey({ filter: 'hidden' }), 'infinite'], { pages: [], pageParams: [] });
+  const isStale = (client: QueryClient) =>
+    client.getQueryState([...getListMyWorksQueryKey({ filter: 'hidden' }), 'infinite'])?.isInvalidated === true;
+
+  it('PATCHes the work and invalidates the my-works cache', async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, {}));
+    const { client, wrapper } = setup();
+    seed(client);
+    const { result } = await renderHook(() => useWorkActions('u1'), { wrapper });
+
+    await act(async () => {
+      await result.current.update.mutateAsync({ workId: 'w1', data: { pinned: true } });
+    });
+
+    expect((global.fetch as jest.Mock).mock.calls[0][0]).toMatch(/\/v1\/me\/works\/w1$/);
+    expect((global.fetch as jest.Mock).mock.calls[0][1].method).toBe('PATCH');
+    expect(isStale(client)).toBe(true);
+  });
+
+  it('DELETEs the work and invalidates the my-works cache', async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const { client, wrapper } = setup();
+    seed(client);
+    const { result } = await renderHook(() => useWorkActions('u1'), { wrapper });
+
+    await act(async () => {
+      await result.current.remove.mutateAsync({ workId: 'w1' });
+    });
+
+    expect((global.fetch as jest.Mock).mock.calls[0][1].method).toBe('DELETE');
+    expect(isStale(client)).toBe(true);
+  });
+});
+
+describe('workActionError', () => {
+  it('maps known codes and falls back otherwise', () => {
+    expect(workActionError(new ApiError(409, 'WORK_STATUS_CONFLICT', 'x'))).toBe('作品狀態已經改變，請重新整理');
+    expect(workActionError(new ApiError(404, 'WORK_NOT_FOUND', 'x'))).toBe('這支作品已經不存在');
+    expect(workActionError(new Error('boom'))).toBe('操作失敗，請稍後再試');
+  });
+});

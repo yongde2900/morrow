@@ -1,0 +1,53 @@
+import { useMemo } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+
+import { ApiError } from '@/api/fetcher';
+import {
+  getListDesignerWorksQueryKey,
+  getListMyWorksQueryKey,
+  listMyWorks,
+  useCancelMyWork,
+  useUpdateMyWork,
+} from '@/api/gen/endpoints/work/work';
+import type { MyWorkFilter, Work } from '@/api/gen/models';
+
+export type ManageFilter = MyWorkFilter | 'all';
+
+// useManagedWorks 取得自己的作品管理清單，'all' 不帶 filter。
+// query key 的形狀同 useWorkList（原本的 key 加 'infinite'），用 getListMyWorksQueryKey() 做 prefix 失效能涵蓋兩者。
+export const useManagedWorks = (filter: ManageFilter) => {
+  const params = filter === 'all' ? undefined : { filter };
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError } = useInfiniteQuery({
+    queryKey: [...getListMyWorksQueryKey(params), 'infinite'],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const response = await listMyWorks(pageParam ? { ...params, cursor: pageParam } : params, { signal });
+      return response.status === 200 ? response.data : { items: [] as Work[] };
+    },
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const works = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data?.pages]);
+  return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError };
+};
+
+// useWorkActions 提供下架、重新上架、置頂（update）和刪除（remove）；成功後讓自己的清單和設計師頁的作品失效。
+export const useWorkActions = (designerId: string) => {
+  const queryClient = useQueryClient();
+  const onSuccess = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: getListMyWorksQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getListDesignerWorksQueryKey(designerId) }),
+    ]);
+  };
+  const update = useUpdateMyWork<ApiError>({ mutation: { onSuccess } });
+  const remove = useCancelMyWork<ApiError>({ mutation: { onSuccess } });
+  return { update, remove };
+};
+
+export const workActionError = (error: unknown): string => {
+  if (error instanceof ApiError) {
+    if (error.code === 'WORK_STATUS_CONFLICT') return '作品狀態已經改變，請重新整理';
+    if (error.code === 'WORK_NOT_FOUND') return '這支作品已經不存在';
+  }
+  return '操作失敗，請稍後再試';
+};
