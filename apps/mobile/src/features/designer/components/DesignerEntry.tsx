@@ -30,7 +30,7 @@ export function DesignerEntry({ isDesigner, application, onApply, onOpenStatus, 
     return null;
   }
 
-  const label = application === null ? '申請成為設計師' : application.status === 'pending' ? '設計師申請審核中' : '申請未通過，查看原因';
+  const label = application === null ? '申請成為設計師' : '申請狀態';
 
   return (
     <View style={styles.card}>

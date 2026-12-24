@@ -26,8 +26,8 @@ describe('DesignerEntry', () => {
   });
 
   it.each([
-    ['pending' as const, '設計師申請審核中'],
-    ['rejected' as const, '申請未通過，查看原因'],
+    ['pending' as const, '申請狀態'],
+    ['rejected' as const, '申請狀態'],
   ])('opens the status page when %s', async (status, label) => {
     const { onApply, onOpenStatus, onOpenProfile, onUpload } = handlers();
     await render(<DesignerEntry isDesigner={false} application={application(status)} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} onUpload={onUpload} />);

@@ -209,8 +209,8 @@ describe('ApplicationScreen', () => {
 describe('MeScreen designer entry', () => {
   it.each([
     [null, '申請成為設計師', '/designer/apply'],
-    [application('pending'), '設計師申請審核中', '/designer/application'],
-    [application('rejected'), '申請未通過，查看原因', '/designer/application'],
+    [application('pending'), '申請狀態', '/designer/application'],
+    [application('rejected'), '申請狀態', '/designer/application'],
   ])('opens the right page (%#)', async (current, label, href) => {
     mockApplication = current;
     await renderPage(<MeScreen />);
