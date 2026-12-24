@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
 
@@ -54,13 +55,18 @@ describe('WorkGrid', () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('shows the hidden reason and does not open a hidden work', async () => {
-    const { onOpen } = await renderGrid([{ ...base, status: 'hidden', hiddenReason: '違反社群規範' }]);
+  it('shows a faded cover for a hidden work and opens it', async () => {
+    const { onOpen } = await renderGrid([
+      { ...base, status: 'hidden', hiddenReason: '違反社群規範', description: '層次剪', coverUrl: 'https://example.com/signed.jpg' },
+    ]);
 
     expect(screen.getByText('已下架')).toBeTruthy();
     expect(screen.getByText('違反社群規範')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('work-w1'));
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(StyleSheet.flatten(screen.getByTestId(`work-cover-${base.id}`).props.style).opacity).toBe(0.45);
+
+    await fireEvent.press(screen.getByRole('button', { name: '已下架：層次剪' }));
+
+    expect(onOpen).toHaveBeenCalledWith(base.id);
   });
 
   it('tells visitors there are no works yet', async () => {
