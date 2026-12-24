@@ -1,4 +1,4 @@
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
 import { PrimaryButton } from '@/ui/PrimaryButton';
@@ -34,7 +34,7 @@ export function ManageWorkList({ filter, onChangeFilter, works, isLoading, onEnd
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       ListHeaderComponent={
-        <View style={styles.filters}>
+        <ScrollView testID="manage-filters" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           {filters.map(({ value, label }) => {
             const selected = value === filter;
             return (
@@ -49,7 +49,7 @@ export function ManageWorkList({ filter, onChangeFilter, works, isLoading, onEnd
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       }
       ListEmptyComponent={
         isLoading ? (
@@ -108,7 +108,7 @@ function Row({ work, onOpenActions }: { work: Work; onOpenActions: (work: Work) 
 }
 
 const styles = StyleSheet.create({
-  filters: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filters: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   filter: {
     minHeight: 36,
     paddingHorizontal: 14,

@@ -12,11 +12,12 @@ type Props = {
   isOwner: boolean;
   onOpen: (id: string) => void;
   onUpload: () => void;
+  onManage: () => void;
 };
 
 // WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。已發布和兩種下架（只有本人看得到）的作品能點開；處理中、失敗的不能。
 // 沒有 onEndReached：它放在設計師頁的 ScrollView 裡，載入下一頁由頁面的捲動事件觸發。
-export function WorkGrid({ works, isOwner, onOpen, onUpload }: Props) {
+export function WorkGrid({ works, isOwner, onOpen, onUpload, onManage }: Props) {
   if (works.length === 0) {
     return isOwner ? (
       <View style={styles.empty}>
@@ -31,9 +32,14 @@ export function WorkGrid({ works, isOwner, onOpen, onUpload }: Props) {
   return (
     <View style={styles.wrap}>
       {isOwner ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="上傳作品" style={styles.upload} onPress={onUpload}>
-          <Text style={styles.uploadText}>上傳作品</Text>
-        </Pressable>
+        <View style={styles.actions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="上傳作品" style={styles.upload} onPress={onUpload}>
+            <Text style={styles.uploadText}>上傳作品</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="管理作品" style={styles.upload} onPress={onManage}>
+            <Text style={styles.uploadText}>管理作品</Text>
+          </Pressable>
+        </View>
       ) : null}
       <View style={styles.grid}>
         {works.map((work) => (
@@ -84,7 +90,8 @@ const styles = StyleSheet.create({
   wrap: { marginTop: 16, gap: 12 },
   empty: { marginTop: 32, gap: 16 },
   emptyText: { marginTop: 32, textAlign: 'center', fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.muted },
-  upload: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: 12 },
+  upload: { flex: 1, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   uploadText: { fontFamily: fonts.medium, fontSize: 14, color: colors.ink },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '33.3333%', aspectRatio: 9 / 16, padding: 1 },

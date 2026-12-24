@@ -29,6 +29,14 @@ const setup = async (props: Partial<React.ComponentProps<typeof ManageWorkList>>
 };
 
 describe('ManageWorkList', () => {
+  it('shows all four filter buttons in a horizontal scroller', async () => {
+    await setup();
+    for (const name of ['全部', '已發布', '已下架', '被管理員下架']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.getByTestId('manage-filters').props.horizontal).toBe(true);
+  });
+
   it('changes the filter and marks the selected one', async () => {
     const { onChangeFilter } = await setup({ filter: 'published' });
     expect(screen.getByRole('button', { name: '已發布' }).props.accessibilityState).toMatchObject({ selected: true });

@@ -50,6 +50,7 @@ export default function DesignerScreen() {
             isOwner={isOwner}
             onOpen={openWork}
             onUpload={() => router.push('/works/new')}
+            onManage={() => router.push('/designer/works')}
           />
         )
       }

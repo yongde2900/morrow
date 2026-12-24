@@ -18,12 +18,23 @@ const base: Work = {
 };
 
 const renderGrid = async (works: Work[], isOwner = true) => {
-  const handlers = { onOpen: jest.fn(), onUpload: jest.fn() };
+  const handlers = { onOpen: jest.fn(), onUpload: jest.fn(), onManage: jest.fn() };
   await render(<WorkGrid works={works} isOwner={isOwner} {...handlers} />);
   return handlers;
 };
 
 describe('WorkGrid', () => {
+  it('lets the owner open the manage screen, and hides the button from others', async () => {
+    const { onManage } = await renderGrid([base]);
+    await fireEvent.press(screen.getByRole('button', { name: '管理作品' }));
+    expect(onManage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show the manage button on someone else\'s page', async () => {
+    await renderGrid([base], false);
+    expect(screen.queryByRole('button', { name: '管理作品' })).toBeNull();
+  });
+
   it('shows a published work with a 9:16 cover, three to a row, and opens it', async () => {
     const { onOpen } = await renderGrid([base]);
 
