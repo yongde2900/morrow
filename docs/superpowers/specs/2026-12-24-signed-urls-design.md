@@ -65,7 +65,7 @@ SignedPlaybackURL(videoID string, exp time.Time) string
 SignedThumbnailURL(videoID string, at time.Duration, exp time.Time) string
 ```
 
-- `platform/cloudflare`：`Config` 加 `SigningKeyID string`、`SigningKey *rsa.PrivateKey`；用標準庫（`crypto/rsa`、`crypto/sha256`、`encoding/base64`、`encoding/json`）簽，不加 JWT 套件。簽章失敗（實際上只有 key 有問題才會）在啟動時就會發現，所以方法不回傳 error；啟動時用設定的 key 簽一次測試 token 確認可用。
+- `platform/cloudflare`：`Config` 加 `SigningKeyID string`、`SigningKey *rsa.PrivateKey`；用標準庫（`crypto/rsa`、`crypto/sha256`、`encoding/base64`、`encoding/json`）簽，不加 JWT 套件。簽章只有 key 有問題才會失敗，而 `ParseSigningKey` 在啟動時就檢查 key（`Validate()`、至少 2048 bits），所以方法不回傳 error。
 - `platform/localvideo`：本機不檢查簽章，直接回傳 `PlaybackURL`、`ThumbnailURL` 的結果。
 - 測試用的 fake（`handler` 的 `fakevideo_test.go` 等）一起實作這兩個方法。
 
@@ -97,7 +97,7 @@ func (s *Service) MediaURLs(w *Work, now time.Time) (cover, playback string)
 
 ### 文件
 
-- `docs/tech-stack.md` §10：#11 拆成 11a–11d 四列（照上面的表），依賴和原本 #11 一樣是 8；11d 另外依賴 11a。
+- `docs/tech-stack.md` §10：#11 拆成 11a–11d 四列（照上面的表）。11a、11c 依賴 8；11b（D4 要顯示已下架作品的封面）和 11d（草稿預覽）依賴 11a。
 - `docs/superpowers/specs/2026-12-14-work-upload-design.md` 不改（歷史紀錄），這份 spec 取代它「已下架作品沒有封面」的決定。
 
 ## App
