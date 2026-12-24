@@ -16,7 +16,7 @@ import * as zod from 'zod';
 export const RegisterBody = zod.object({
   "email": zod.string(),
   "password": zod.string().describe('8–128 個字元'),
-  "nickname": zod.string().optional().describe('1–30 個字；沒送時用 email 的 @ 前面那段（截到 30 個字）')
+  "nickname": zod.string().optional().describe('1–30 個字；沒送或送空字串時用 email 的 @ 前面那段（截到 30 個字）')
 })
 
 export const RegisterResponse = zod.object({

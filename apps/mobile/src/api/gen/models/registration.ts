@@ -12,6 +12,6 @@ export interface Registration {
   email: string;
   /** 8–128 個字元 */
   password: string;
-  /** 1–30 個字；沒送時用 email 的 @ 前面那段（截到 30 個字） */
+  /** 1–30 個字；沒送或送空字串時用 email 的 @ 前面那段（截到 30 個字） */
   nickname?: string;
 }
