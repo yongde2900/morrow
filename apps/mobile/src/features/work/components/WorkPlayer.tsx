@@ -1,10 +1,10 @@
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Work } from '@/api/gen/models';
-import { colors } from '@/ui/theme';
+import { colors, fonts } from '@/ui/theme';
 
 import { WorkInfo } from './WorkInfo';
 
@@ -49,6 +49,13 @@ export function WorkPlayer({ work, active, header, onOpenDesigner }: Props) {
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
         <View style={styles.back}>{header}</View>
       </View>
+      {work.status === 'hidden' ? (
+        // 返回鍵是 44 高、top 為 insets.top + 8，提示放在它正下方留 8 的間距。
+        <View pointerEvents="none" style={[styles.notice, { top: insets.top + 60 }]}>
+          <Text style={styles.noticeTitle}>已下架，顧客看不到這支作品</Text>
+          {work.hiddenReason ? <Text style={styles.noticeReason}>{work.hiddenReason}</Text> : null}
+        </View>
+      ) : null}
       <WorkInfo
         work={work}
         expanded={expanded}
@@ -65,4 +72,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ink },
   header: { position: 'absolute', left: 24 },
   back: { backgroundColor: colors.surface, borderRadius: 22, paddingLeft: 10 },
+  // 壓在影片上，用白字，和影片上其他文字一樣。
+  notice: { position: 'absolute', left: 24, right: 24, gap: 2 },
+  noticeTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22, color: colors.onAccent },
+  noticeReason: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.onDarkMuted },
 });
