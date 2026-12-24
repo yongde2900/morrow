@@ -34,8 +34,8 @@ export const GetFeedResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
-  "playbackUrl": zod.string().optional().describe('已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
   "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
@@ -44,7 +44,9 @@ export const GetFeedResponse = zod.object({
   "designer": zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
-})
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得')
 })),
   "nextCursor": zod.string().optional().describe('有下一頁時才有；當作下一次請求的 cursor')
 })
