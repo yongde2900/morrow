@@ -10,7 +10,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 )
 
@@ -54,13 +53,15 @@ func ParseSigningKey(encoded string) (*rsa.PrivateKey, error) {
 }
 
 // SignedPlaybackURL 回傳需要簽章的影片也能用的 HLS 網址，到 exp 失效；不呼叫 API。
+// 格式和 PlaybackURL 相同，Cloudflare 規定把網址中的影片 id 換成 token。
 func (s *Stream) SignedPlaybackURL(videoID string, exp time.Time) string {
-	return s.host() + s.token(videoID, exp) + "/manifest/video.m3u8"
+	return s.PlaybackURL(s.token(videoID, exp))
 }
 
 // SignedThumbnailURL 回傳需要簽章的影片也能用的縮圖網址，到 exp 失效；不呼叫 API。
+// 格式和 ThumbnailURL 相同，Cloudflare 規定把網址中的影片 id 換成 token。
 func (s *Stream) SignedThumbnailURL(videoID string, at time.Duration, exp time.Time) string {
-	return s.host() + s.token(videoID, exp) + "/thumbnails/thumbnail.jpg?time=" + strconv.FormatFloat(at.Seconds(), 'f', -1, 64) + "s"
+	return s.ThumbnailURL(s.token(videoID, exp), at)
 }
 
 // token 是 Cloudflare 的簽章 token：RS256 的 JWT，sub 是影片 id。
