@@ -5,6 +5,7 @@ import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
 
 import { failureReasonText } from '../format';
+import { visibility, visibilityLabel } from '../visibility';
 
 type Props = {
   works: Work[];
@@ -13,7 +14,7 @@ type Props = {
   onUpload: () => void;
 };
 
-// WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。已發布和已下架（只有本人看得到）的作品能點開；處理中、失敗的不能。
+// WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。已發布和兩種下架（只有本人看得到）的作品能點開；處理中、失敗的不能。
 // 沒有 onEndReached：它放在設計師頁的 ScrollView 裡，載入下一頁由頁面的捲動事件觸發。
 export function WorkGrid({ works, isOwner, onOpen, onUpload }: Props) {
   if (works.length === 0) {
@@ -44,16 +45,17 @@ export function WorkGrid({ works, isOwner, onOpen, onUpload }: Props) {
 }
 
 function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
-  const hidden = work.status === 'hidden';
-  // 已發布和已下架有影片可以播（已下架的是只有本人拿得到的簽章網址）；處理中、失敗沒有。
-  const openable = work.status === 'published' || hidden;
+  const v = visibility(work);
+  const faded = v === 'unlisted' || v === 'hidden';
+  // 已發布和兩種下架有影片可以播（下架的是只有本人拿得到的簽章網址）；處理中、失敗沒有。
+  const openable = v === 'public' || faded;
   const name = work.description || '作品';
   return (
     <Pressable
       testID={`work-${work.id}`}
       disabled={!openable}
       accessibilityRole={openable ? 'button' : undefined}
-      accessibilityLabel={openable ? (hidden ? `已下架：${name}` : name) : undefined}
+      accessibilityLabel={openable ? (v === 'public' ? name : `${visibilityLabel[v]}：${name}`) : undefined}
       style={styles.tile}
       onPress={() => onOpen(work.id)}>
       <View style={styles.cell}>
@@ -61,27 +63,18 @@ function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
           <Image
             testID={`work-cover-${work.id}`}
             source={{ uri: work.coverUrl }}
-            style={[StyleSheet.absoluteFill, hidden && styles.fadedCover]}
+            style={[StyleSheet.absoluteFill, faded && styles.fadedCover]}
           />
         ) : null}
-        {work.status === 'processing' ? (
-          <>
-            <ActivityIndicator testID={`work-spinner-${work.id}`} color={colors.muted} />
-            <Text style={styles.status}>處理中</Text>
-          </>
+        {work.pinned === true ? (
+          <View style={styles.pin}>
+            <Text style={styles.pinText}>置頂</Text>
+          </View>
         ) : null}
-        {work.status === 'failed' ? (
-          <>
-            <Text style={styles.status}>處理失敗</Text>
-            {work.failureReason ? <Text style={styles.reason}>{failureReasonText(work.failureReason)}</Text> : null}
-          </>
-        ) : null}
-        {hidden ? (
-          <>
-            <Text style={styles.status}>已下架</Text>
-            {work.hiddenReason ? <Text style={styles.reason}>{work.hiddenReason}</Text> : null}
-          </>
-        ) : null}
+        {v === 'processing' ? <ActivityIndicator testID={`work-spinner-${work.id}`} color={colors.muted} /> : null}
+        {v !== 'public' ? <Text style={styles.status}>{visibilityLabel[v]}</Text> : null}
+        {v === 'failed' && work.failureReason ? <Text style={styles.reason}>{failureReasonText(work.failureReason)}</Text> : null}
+        {v === 'hidden' && work.hiddenReason ? <Text style={styles.reason}>{work.hiddenReason}</Text> : null}
       </View>
     </Pressable>
   );
@@ -96,6 +89,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '33.3333%', aspectRatio: 9 / 16, padding: 1 },
   cell: { flex: 1, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6, overflow: 'hidden' },
+  pin: { position: 'absolute', top: 6, left: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: colors.accent },
+  pinText: { fontFamily: fonts.bold, fontSize: 10, color: colors.onAccent },
   fadedCover: { opacity: 0.45 }, // 畫布 D4：已下架的封面半透明
   status: { fontFamily: fonts.medium, fontSize: 12, color: colors.ink, textAlign: 'center' },
   reason: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: colors.muted, textAlign: 'center' },

@@ -65,8 +65,8 @@ it('opens a hidden work from the designer page and tells the designer customers 
 
   await screen.findByText('已登入：amber@example.com');
   await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
-  await fireEvent.press(await screen.findByRole('button', { name: '已下架：韓系染髮' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '被管理員下架：韓系染髮' }));
 
-  expect(await screen.findByText('已下架，顧客看不到這支作品')).toBeTruthy();
+  expect(await screen.findByText('被管理員下架，顧客看不到這支作品')).toBeTruthy();
   expect(screen.getByText('違反社群規範')).toBeTruthy();
 });

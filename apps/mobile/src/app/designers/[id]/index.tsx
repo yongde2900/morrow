@@ -5,6 +5,7 @@ import { useCurrentUser } from '@/features/auth/hooks/useAuthActions';
 import { DesignerProfile } from '@/features/designer/components/DesignerProfile';
 import { useDesignerProfile } from '@/features/designer/hooks/useDesignerProfile';
 import { WorkGrid } from '@/features/work/components/WorkGrid';
+import { visibility } from '@/features/work/visibility';
 import { useWorkList } from '@/features/work/hooks/useWorkList';
 import { BackButton } from '@/ui/BackButton';
 import { ScreenMessage } from '@/ui/ScreenMessage';
@@ -20,9 +21,9 @@ export default function DesignerScreen() {
   // 使用者還沒確定時 list 沒有在查，所以也算載入中；載入中不顯示空狀態。
   const worksLoading = userLoading || list.isLoading;
 
-  // 已發布的作品進這位設計師的影片流；其他狀態的作品不能放進影片流，維持開單支作品頁。
+  // 顧客看得到的作品進這位設計師的影片流；其他狀態的作品不能放進影片流，維持開單支作品頁。
   const openWork = (workId: string) =>
-    list.works.find((work) => work.id === workId)?.status === 'published'
+    visibility(list.works.find((work) => work.id === workId) ?? { status: 'processing' }) === 'public'
       ? router.push(`/designers/${id}/works?start=${workId}`)
       : router.push(`/works/${workId}`);
 
