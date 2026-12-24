@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FeedPager } from '@/features/feed/components/FeedPager';
+import { useFeed } from '@/features/feed/hooks/useFeed';
 import { WorkInfo } from '@/features/work/components/WorkInfo';
 import { colors, fonts } from '@/ui/theme';
 
@@ -12,10 +13,12 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const active = useIsFocused();
   const tabBarHeight = useBottomTabBarHeight();
+  const source = useFeed();
 
   return (
     <View style={styles.screen}>
       <FeedPager
+        source={source}
         active={active}
         header={
           <Text pointerEvents="none" style={[styles.brand, { top: insets.top + 8 }]}>
