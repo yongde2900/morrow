@@ -1,7 +1,13 @@
 package videohost_test
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/yongde2900/morrow/server/cmd/internal/videohost"
@@ -17,12 +23,24 @@ func setEnv(t *testing.T, m map[string]string) {
 	}
 }
 
+// testSigningKeyPEM 產生一次測試用的 signing key，格式同 POST /stream/keys 回應的 pem（base64 編碼的 PEM）。
+var testSigningKeyPEM = sync.OnceValue(func() string {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	block := &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}
+	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(block))
+})
+
 func cloudflareEnv() map[string]string {
 	return map[string]string{
-		"VIDEO_HOST":                      "cloudflare",
-		"CLOUDFLARE_ACCOUNT_ID":           "acct",
-		"CLOUDFLARE_STREAM_TOKEN":         "token",
-		"CLOUDFLARE_STREAM_CUSTOMER_CODE": "code",
+		"VIDEO_HOST":                        "cloudflare",
+		"CLOUDFLARE_ACCOUNT_ID":             "acct",
+		"CLOUDFLARE_STREAM_TOKEN":           "token",
+		"CLOUDFLARE_STREAM_CUSTOMER_CODE":   "code",
+		"CLOUDFLARE_STREAM_SIGNING_KEY_ID":  "kid",
+		"CLOUDFLARE_STREAM_SIGNING_KEY_PEM": testSigningKeyPEM(),
 	}
 }
 
@@ -53,7 +71,7 @@ func TestNewBuildsLocalHost(t *testing.T) {
 }
 
 func TestNewRejectsMissingCloudflareSettings(t *testing.T) {
-	for _, name := range []string{"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_TOKEN", "CLOUDFLARE_STREAM_CUSTOMER_CODE"} {
+	for _, name := range []string{"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_TOKEN", "CLOUDFLARE_STREAM_CUSTOMER_CODE", "CLOUDFLARE_STREAM_SIGNING_KEY_ID", "CLOUDFLARE_STREAM_SIGNING_KEY_PEM"} {
 		t.Run(name, func(t *testing.T) {
 			env := cloudflareEnv()
 			env[name] = ""
@@ -63,6 +81,15 @@ func TestNewRejectsMissingCloudflareSettings(t *testing.T) {
 				t.Fatalf("New() error = %v, want it to mention %s", err, name)
 			}
 		})
+	}
+}
+
+func TestNewRejectsBadSigningKey(t *testing.T) {
+	env := cloudflareEnv()
+	env["CLOUDFLARE_STREAM_SIGNING_KEY_PEM"] = "not-a-key"
+	setEnv(t, env)
+	if _, err := videohost.New(); err == nil || !strings.Contains(err.Error(), "CLOUDFLARE_STREAM_SIGNING_KEY_PEM") {
+		t.Fatalf("New() error = %v, want it to name CLOUDFLARE_STREAM_SIGNING_KEY_PEM", err)
 	}
 }
 

@@ -38,8 +38,10 @@ func (v *stubVideo) Status(context.Context, string) (cloudflare.Event, error) {
 	return cloudflare.Event{}, cloudflare.ErrVideoNotFound
 }
 
-func (v *stubVideo) PlaybackURL(string) string                 { return "" }
-func (v *stubVideo) ThumbnailURL(string, time.Duration) string { return "" }
+func (v *stubVideo) PlaybackURL(string) string                                  { return "" }
+func (v *stubVideo) ThumbnailURL(string, time.Duration) string                  { return "" }
+func (v *stubVideo) SignedPlaybackURL(string, time.Time) string                 { return "" }
+func (v *stubVideo) SignedThumbnailURL(string, time.Duration, time.Time) string { return "" }
 
 func newWorkService(t *testing.T) (*work.Service, *db.DB, *stubVideo) {
 	t.Helper()
