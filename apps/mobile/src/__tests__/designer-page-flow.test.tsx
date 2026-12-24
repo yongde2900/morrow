@@ -61,7 +61,7 @@ it('edits the contact details and adds a service from the designer page', async 
 
   // /v1/me 載入前按了不做事，等到顯示 email 再按。
   await screen.findByText('已登入：amber@example.com');
-  await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+  await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
   expect(await screen.findByText('還沒有聯繫方式')).toBeTruthy();
 
   await fireEvent.press(screen.getByRole('button', { name: '編輯' }));

@@ -225,7 +225,7 @@ describe('MeScreen designer entry', () => {
     mockIsDesigner = true;
     await renderPage(<MeScreen />);
 
-    await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+    await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
 
     expect(mockRouter.push).toHaveBeenCalledWith('/designers/u1');
   });
