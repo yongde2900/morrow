@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +66,7 @@ func TestListMinePaginatesNewestFirst(t *testing.T) {
 		all = append(all, insertWorkRow(t, d, me, "published", base.Add(time.Duration(i)*time.Second)))
 	}
 
-	first, err := s.ListMine(ctx, me, "")
+	first, err := s.ListMine(ctx, me, FilterAll, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,7 @@ func TestListMinePaginatesNewestFirst(t *testing.T) {
 		t.Errorf("Designer = %+v", first.Items[0].Designer)
 	}
 
-	second, err := s.ListMine(ctx, me, first.NextCursor)
+	second, err := s.ListMine(ctx, me, FilterAll, first.NextCursor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestListMineExactlyOnePageHasNoCursor(t *testing.T) {
 	for i := 0; i < pageSize; i++ {
 		insertWorkRow(t, d, me, "published", base.Add(time.Duration(i)*time.Second))
 	}
-	p, err := s.ListMine(context.Background(), me, "")
+	p, err := s.ListMine(context.Background(), me, FilterAll, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +118,11 @@ func TestListMineTiedCreatedAtOrdersByIDWithoutGaps(t *testing.T) {
 		want[insertWorkRow(t, d, me, "published", at)] = true
 	}
 
-	first, err := s.ListMine(ctx, me, "")
+	first, err := s.ListMine(ctx, me, FilterAll, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.ListMine(ctx, me, first.NextCursor)
+	second, err := s.ListMine(ctx, me, FilterAll, first.NextCursor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,7 @@ func TestListMineIncludesAllStatusesButNotOthers(t *testing.T) {
 	}
 	insertWorkRow(t, d, other, "published", now)
 
-	p, err := s.ListMine(ctx, me, "")
+	p, err := s.ListMine(ctx, me, FilterAll, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestListMineIncludesAllStatusesButNotOthers(t *testing.T) {
 
 func TestListMineNonDesignerIsEmpty(t *testing.T) {
 	s, d, _ := newTestService(t)
-	p, err := s.ListMine(context.Background(), createUser(t, d), "")
+	p, err := s.ListMine(context.Background(), createUser(t, d), FilterAll, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +180,7 @@ func TestListRejectsBadCursor(t *testing.T) {
 	s, d, _ := newTestService(t)
 	me := newDesigner(t, d)
 	for _, cursor := range []string{"???", "MTIz"} {
-		if _, err := s.ListMine(context.Background(), me, cursor); !errors.Is(err, ErrInvalidCursor) {
+		if _, err := s.ListMine(context.Background(), me, FilterAll, cursor); !errors.Is(err, ErrInvalidCursor) {
 			t.Errorf("ListMine(%q) error = %v", cursor, err)
 		}
 		if _, err := s.ListPublished(context.Background(), me, cursor); !errors.Is(err, ErrInvalidCursor) {
@@ -501,5 +502,86 @@ func TestUnlistedWorkIsOnlyVisibleToItsDesigner(t *testing.T) {
 	}
 	if last := fake.setPublic[len(fake.setPublic)-1]; last.Public {
 		t.Errorf("SyncVisibility set public = true for an unlisted work")
+	}
+}
+
+// setWork 直接改一支作品的欄位，測試用。
+func setWork(t *testing.T, d *db.DB, id uuid.UUID, set string) {
+	t.Helper()
+	if _, err := d.Bun().ExecContext(context.Background(), "UPDATE works SET "+set+" WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ids(page *Page) []uuid.UUID {
+	out := make([]uuid.UUID, len(page.Items))
+	for i, item := range page.Items {
+		out[i] = item.Work.ID
+	}
+	return out
+}
+
+func TestListsPutPinnedWorksFirstOnTheFirstPageOnly(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	base := time.Now().UTC().Add(-time.Hour)
+	// 33 支：最舊的兩支置頂，其餘 31 支沒置頂。第一頁 = 2 支置頂 + 最新的 30 支；第二頁 = 最舊的那支沒置頂的（works[2]）。
+	var works []uuid.UUID
+	for i := 0; i < pageSize+3; i++ {
+		works = append(works, insertWorkRow(t, d, me, "published", base.Add(time.Duration(i)*time.Second)))
+	}
+	setWork(t, d, works[0], "pinned_at = now() - interval '1 minute'")
+	setWork(t, d, works[1], "pinned_at = now()") // 後置頂的排前面
+
+	for name, list := range map[string]func(cursor string) (*Page, error){
+		"mine":      func(c string) (*Page, error) { return s.ListMine(ctx, me, FilterAll, c) },
+		"published": func(c string) (*Page, error) { return s.ListPublished(ctx, me, c) },
+	} {
+		first, err := list("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ids(first)
+		if len(got) != pageSize+2 || got[0] != works[1] || got[1] != works[0] || got[2] != works[len(works)-1] || first.NextCursor == "" {
+			t.Fatalf("%s first page = %v (next %q)", name, got, first.NextCursor)
+		}
+		second, err := list(first.NextCursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(second); len(got) != 1 || got[0] != works[2] || second.NextCursor != "" {
+			t.Fatalf("%s second page = %v (next %q), want only %v", name, got, second.NextCursor, works[2])
+		}
+	}
+}
+
+func TestListMineFilters(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	now := time.Now().UTC()
+	public := insertWorkRow(t, d, me, "published", now)
+	unlisted := insertWorkRow(t, d, me, "published", now.Add(time.Second))
+	setWork(t, d, unlisted, "unlisted_at = now()")
+	hidden := insertWorkRow(t, d, me, "hidden", now.Add(2*time.Second))
+	processing := insertWorkRow(t, d, me, "processing", now.Add(3*time.Second))
+
+	for filter, want := range map[MyWorkFilter][]uuid.UUID{
+		FilterAll:       {processing, hidden, unlisted, public},
+		FilterPublished: {public},
+		FilterUnlisted:  {unlisted},
+		FilterHidden:    {hidden},
+	} {
+		page, err := s.ListMine(ctx, me, filter, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(page); !slices.Equal(got, want) {
+			t.Errorf("filter %q = %v, want %v", filter, got, want)
+		}
+	}
+	if _, err := s.ListMine(ctx, me, "bogus", ""); !errors.Is(err, ErrInvalidFilter) {
+		t.Errorf("bogus filter error = %v, want ErrInvalidFilter", err)
 	}
 }

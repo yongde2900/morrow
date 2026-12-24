@@ -70,7 +70,7 @@ func (h *Handler) ListMyWorks(ctx context.Context, req gen.ListMyWorksRequestObj
 	if !ok {
 		return nil, auth.ErrUnauthenticated
 	}
-	page, err := h.work.ListMine(ctx, userID, stringValue(req.Params.Cursor))
+	page, err := h.work.ListMine(ctx, userID, work.FilterAll, stringValue(req.Params.Cursor))
 	if err != nil {
 		return nil, err
 	}

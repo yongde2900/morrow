@@ -182,18 +182,23 @@ func publicWorks(q *bun.SelectQuery) *bun.SelectQuery {
 	return q.Where("status = ?", StatusPublished).Where("unlisted_at IS NULL").Where("owner_hidden_at IS NULL")
 }
 
-// listWorks 回傳設計師的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
-// publishedOnly 時只回傳顧客看得到的（publicWorks）。
-func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOnly, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
+// listWorks 回傳設計師沒置頂的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
+// where 加上篩選條件。
+func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, where func(*bun.SelectQuery) *bun.SelectQuery, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
 	var works []Work
-	q := s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID)
-	if publishedOnly {
-		q = publicWorks(q)
-	}
+	q := where(s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID).Where("pinned_at IS NULL"))
 	if hasCursor {
 		q = q.Where("(created_at, id) < (?, ?)", before, beforeID)
 	}
 	err := q.OrderExpr("created_at DESC, id DESC").Limit(int64(limit)).Scan(ctx)
+	return works, err
+}
+
+// pinnedWorks 回傳設計師置頂的作品，後置頂的在前。
+func (s *store) pinnedWorks(ctx context.Context, designerID uuid.UUID, where func(*bun.SelectQuery) *bun.SelectQuery) ([]Work, error) {
+	var works []Work
+	err := where(s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID).Where("pinned_at IS NOT NULL")).
+		OrderExpr("pinned_at DESC, id DESC").Scan(ctx)
 	return works, err
 }
 

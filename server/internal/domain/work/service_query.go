@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/yongde2900/morrow/server/internal/apperr"
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
@@ -32,18 +33,50 @@ type TagSuggestion struct {
 	WorkCount int
 }
 
-// ListMine 回傳設計師自己的作品（四種狀態都有），新的在前。
-// 不檢查是不是設計師，不是設計師就是空清單。cursor 空字串表示第一頁，格式不對時回傳 ErrInvalidCursor。
-func (s *Service) ListMine(ctx context.Context, designerID uuid.UUID, cursor string) (*Page, error) {
-	return s.listPage(ctx, designerID, cursor, false)
+// MyWorkFilter 是作品管理頁的篩選。
+type MyWorkFilter string
+
+const (
+	FilterAll       MyWorkFilter = ""
+	FilterPublished MyWorkFilter = "published" // 顧客看得到的
+	FilterUnlisted  MyWorkFilter = "unlisted"  // 自己下架的
+	FilterHidden    MyWorkFilter = "hidden"    // 被管理員下架的
+)
+
+func filterWhere(f MyWorkFilter) (func(*bun.SelectQuery) *bun.SelectQuery, error) {
+	switch f {
+	case FilterAll:
+		return func(q *bun.SelectQuery) *bun.SelectQuery { return q }, nil
+	case FilterPublished:
+		return publicWorks, nil
+	case FilterUnlisted:
+		return func(q *bun.SelectQuery) *bun.SelectQuery {
+			return q.Where("status = ?", StatusPublished).Where("unlisted_at IS NOT NULL")
+		}, nil
+	case FilterHidden:
+		return func(q *bun.SelectQuery) *bun.SelectQuery { return q.Where("status = ?", StatusHidden) }, nil
+	default:
+		return nil, ErrInvalidFilter
+	}
 }
 
-// ListPublished 回傳設計師已發布、沒有被隱藏帳號遮住的作品，新的在前。
+// ListMine 回傳設計師自己的作品（filter 為空時四種狀態都有）；第一頁先放全部置頂的，再接沒置頂的，新的在前。
+// 不檢查是不是設計師，不是設計師就是空清單。cursor 空字串表示第一頁，格式不對時回傳 ErrInvalidCursor，
+// 不認識的 filter 回傳 ErrInvalidFilter。
+func (s *Service) ListMine(ctx context.Context, designerID uuid.UUID, filter MyWorkFilter, cursor string) (*Page, error) {
+	where, err := filterWhere(filter)
+	if err != nil {
+		return nil, err
+	}
+	return s.listPage(ctx, designerID, cursor, where)
+}
+
+// ListPublished 回傳設計師已發布、沒有被隱藏帳號遮住的作品；排序同 ListMine。
 func (s *Service) ListPublished(ctx context.Context, designerID uuid.UUID, cursor string) (*Page, error) {
-	return s.listPage(ctx, designerID, cursor, true)
+	return s.listPage(ctx, designerID, cursor, publicWorks)
 }
 
-func (s *Service) listPage(ctx context.Context, designerID uuid.UUID, cursor string, publishedOnly bool) (*Page, error) {
+func (s *Service) listPage(ctx context.Context, designerID uuid.UUID, cursor string, where func(*bun.SelectQuery) *bun.SelectQuery) (*Page, error) {
 	var (
 		before   time.Time
 		beforeID uuid.UUID
@@ -54,9 +87,15 @@ func (s *Service) listPage(ctx context.Context, designerID uuid.UUID, cursor str
 			return nil, ErrInvalidCursor
 		}
 	}
-	works, err := s.store.listWorks(ctx, designerID, publishedOnly, cursor != "", before, beforeID, pageSize+1)
+	works, err := s.store.listWorks(ctx, designerID, where, cursor != "", before, beforeID, pageSize+1)
 	if err != nil {
 		return nil, err
+	}
+	var pinned []Work
+	if cursor == "" {
+		if pinned, err = s.store.pinnedWorks(ctx, designerID, where); err != nil {
+			return nil, err
+		}
 	}
 	page := &Page{Items: []Detail{}}
 	if len(works) > pageSize {
@@ -64,6 +103,7 @@ func (s *Service) listPage(ctx context.Context, designerID uuid.UUID, cursor str
 		last := works[pageSize-1]
 		page.NextCursor = encodeCursor(last.CreatedAt, last.ID)
 	}
+	works = append(pinned, works...)
 	if len(works) == 0 {
 		return page, nil
 	}

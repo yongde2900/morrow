@@ -22,6 +22,7 @@ var (
 	ErrWorkNotCancellable = apperr.New("WORK_NOT_CANCELLABLE", http.StatusConflict, "只有處理中的作品可以取消上傳")
 	ErrWorkStatusConflict = apperr.New("WORK_STATUS_CONFLICT", http.StatusConflict, "作品目前的狀態不能做這個操作")
 
+	ErrInvalidFilter       = apperr.New("INVALID_FILTER", http.StatusUnprocessableEntity, "篩選條件不正確")
 	ErrInvalidHiddenReason = apperr.New("INVALID_HIDDEN_REASON", http.StatusUnprocessableEntity, "下架原因需要 1 到 200 個字")
 )
 
