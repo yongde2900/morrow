@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
-import { getListMyWorksQueryKey } from '@/api/gen/endpoints/work/work';
+import { getListDesignerWorksQueryKey, getListMyWorksQueryKey } from '@/api/gen/endpoints/work/work';
 import { ApiError } from '@/api/fetcher';
 
 import { useManagedWorks, useWorkActions, workActionError } from './useManageWorks';
@@ -44,9 +44,14 @@ describe('useManagedWorks', () => {
 });
 
 describe('useWorkActions', () => {
-  const seed = (client: QueryClient) => client.setQueryData([...getListMyWorksQueryKey({ filter: 'hidden' }), 'infinite'], { pages: [], pageParams: [] });
+  const myKey = [...getListMyWorksQueryKey({ filter: 'hidden' }), 'infinite'];
+  const designerKey = getListDesignerWorksQueryKey('u1');
+  const seed = (client: QueryClient) => {
+    client.setQueryData(myKey, { pages: [], pageParams: [] });
+    client.setQueryData(designerKey, { items: [] });
+  };
   const isStale = (client: QueryClient) =>
-    client.getQueryState([...getListMyWorksQueryKey({ filter: 'hidden' }), 'infinite'])?.isInvalidated === true;
+    client.getQueryState(myKey)?.isInvalidated === true && client.getQueryState(designerKey)?.isInvalidated === true;
 
   it('PATCHes the work and invalidates the my-works cache', async () => {
     global.fetch = jest.fn().mockResolvedValue(json(200, {}));
@@ -60,6 +65,7 @@ describe('useWorkActions', () => {
 
     expect((global.fetch as jest.Mock).mock.calls[0][0]).toMatch(/\/v1\/me\/works\/w1$/);
     expect((global.fetch as jest.Mock).mock.calls[0][1].method).toBe('PATCH');
+    expect(JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)).toEqual({ pinned: true });
     expect(isStale(client)).toBe(true);
   });
 

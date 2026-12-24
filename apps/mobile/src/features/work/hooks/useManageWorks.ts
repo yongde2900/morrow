@@ -14,6 +14,7 @@ import type { MyWorkFilter, Work } from '@/api/gen/models';
 export type ManageFilter = MyWorkFilter | 'all';
 
 // useManagedWorks 取得自己的作品管理清單，'all' 不帶 filter。
+// 'all' 的 query key 和 useWorkList 自己頁面的相同，所以兩邊刻意共用同一份快取（包含處理中作品的 5 秒輪詢）。
 // query key 的形狀同 useWorkList（原本的 key 加 'infinite'），用 getListMyWorksQueryKey() 做 prefix 失效能涵蓋兩者。
 export const useManagedWorks = (filter: ManageFilter) => {
   const params = filter === 'all' ? undefined : { filter };
