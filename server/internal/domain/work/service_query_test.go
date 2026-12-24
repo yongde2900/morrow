@@ -513,14 +513,6 @@ func setWork(t *testing.T, d *db.DB, id uuid.UUID, set string) {
 	}
 }
 
-func ids(page *Page) []uuid.UUID {
-	out := make([]uuid.UUID, len(page.Items))
-	for i, item := range page.Items {
-		out[i] = item.Work.ID
-	}
-	return out
-}
-
 func TestListsPutPinnedWorksFirstOnTheFirstPageOnly(t *testing.T) {
 	s, d, _ := newTestService(t)
 	ctx := context.Background()
@@ -542,7 +534,7 @@ func TestListsPutPinnedWorksFirstOnTheFirstPageOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := ids(first)
+		got := workIDs(first)
 		if len(got) != pageSize+2 || got[0] != works[1] || got[1] != works[0] || got[2] != works[len(works)-1] || first.NextCursor == "" {
 			t.Fatalf("%s first page = %v (next %q)", name, got, first.NextCursor)
 		}
@@ -550,7 +542,7 @@ func TestListsPutPinnedWorksFirstOnTheFirstPageOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := ids(second); len(got) != 1 || got[0] != works[2] || second.NextCursor != "" {
+		if got := workIDs(second); len(got) != 1 || got[0] != works[2] || second.NextCursor != "" {
 			t.Fatalf("%s second page = %v (next %q), want only %v", name, got, second.NextCursor, works[2])
 		}
 	}
@@ -566,10 +558,14 @@ func TestListMineFilters(t *testing.T) {
 	setWork(t, d, unlisted, "unlisted_at = now()")
 	hidden := insertWorkRow(t, d, me, "hidden", now.Add(2*time.Second))
 	processing := insertWorkRow(t, d, me, "processing", now.Add(3*time.Second))
+	pinned := insertWorkRow(t, d, me, "published", now.Add(-time.Second))
+	setWork(t, d, pinned, "pinned_at = now()")
+	ownerHidden := insertWorkRow(t, d, me, "published", now.Add(4*time.Second))
+	setWork(t, d, ownerHidden, "owner_hidden_at = now()")
 
 	for filter, want := range map[MyWorkFilter][]uuid.UUID{
-		FilterAll:       {processing, hidden, unlisted, public},
-		FilterPublished: {public},
+		FilterAll:       {pinned, ownerHidden, processing, hidden, unlisted, public},
+		FilterPublished: {pinned, public},
 		FilterUnlisted:  {unlisted},
 		FilterHidden:    {hidden},
 	} {
@@ -577,7 +573,7 @@ func TestListMineFilters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := ids(page); !slices.Equal(got, want) {
+		if got := workIDs(page); !slices.Equal(got, want) {
 			t.Errorf("filter %q = %v, want %v", filter, got, want)
 		}
 	}

@@ -43,6 +43,8 @@ const (
 	FilterHidden    MyWorkFilter = "hidden"    // 被管理員下架的
 )
 
+// filterWhere 回傳篩選條件：FilterAll 不篩；FilterPublished 是顧客看得到的（publicWorks）；
+// FilterUnlisted 是已發布但自己下架的；FilterHidden 是被管理員下架的。
 func filterWhere(f MyWorkFilter) (func(*bun.SelectQuery) *bun.SelectQuery, error) {
 	switch f {
 	case FilterAll:
