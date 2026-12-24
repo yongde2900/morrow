@@ -34,6 +34,7 @@ const makeWork = (id: string, description: string) => ({
 
 // 假後端：記住每支作品的狀態，依 pinned 排序、依 filter 篩選。
 let works: ReturnType<typeof makeWork>[] = [];
+let patchConflict = false;
 let requests: { route: string; search: string; body?: unknown }[] = [];
 
 const visible = (filter: string | null) => {
@@ -49,6 +50,7 @@ const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
   const body = init?.body ? JSON.parse(init.body as string) : undefined;
   requests.push({ route, search, body });
   const patch = route.match(/^PATCH \/v1\/me\/works\/(.+)$/);
+  if (patch && patchConflict) return json(409, { code: 'WORK_STATUS_CONFLICT', title: 'conflict' });
   if (patch) {
     works = works.map((w) => (w.id === patch[1] ? { ...w, ...body } : w));
     return json(200, works.find((w) => w.id === patch[1]));
@@ -82,6 +84,7 @@ beforeEach(() => {
   mockStorage.set('morrow.session-token', 'tok-1');
   works = [makeWork('w1', '韓系染髮'), makeWork('w2', '霧感短髮')];
   requests = [];
+  patchConflict = false;
   global.fetch = fetchMock as unknown as typeof fetch;
   useAuthStore.setState({ status: 'loading', token: null });
 });
@@ -134,4 +137,15 @@ it('pins, unlists and deletes works from the manage screen', async () => {
   alert.mockRestore();
   await waitFor(() => expect(screen.queryByLabelText('更多操作：霧感短髮')).toBeNull());
   expect(await screen.findByText('沒有符合的作品')).toBeTruthy();
+});
+
+it('keeps the sheet open and explains a status conflict', async () => {
+  patchConflict = true;
+  await renderRouter('./src/app', { initialUrl: '/designer/works' });
+
+  await fireEvent.press(await screen.findByLabelText('更多操作：韓系染髮'));
+  await fireEvent.press(await screen.findByRole('button', { name: '置頂到個人頁最前面' }));
+
+  expect(await screen.findByText('作品狀態已經改變，請重新整理')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '置頂到個人頁最前面' })).toBeTruthy();
 });

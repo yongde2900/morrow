@@ -43,6 +43,25 @@ describe('useManagedWorks', () => {
   });
 });
 
+describe('useManagedWorks errors', () => {
+  it('reports an error instead of an empty list when the request fails', async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(500, { code: 'INTERNAL', title: 'x' }));
+    const { wrapper } = setup();
+    const { result } = await renderHook(() => useManagedWorks('all'), { wrapper });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.works).toEqual([]);
+  });
+
+  it('reports an error for a 2xx that is not 200', async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const { wrapper } = setup();
+    const { result } = await renderHook(() => useManagedWorks('all'), { wrapper });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+});
+
 describe('useWorkActions', () => {
   const myKey = [...getListMyWorksQueryKey({ filter: 'hidden' }), 'infinite'];
   const designerKey = getListDesignerWorksQueryKey('u1');

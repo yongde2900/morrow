@@ -9,7 +9,7 @@ import {
   useCancelMyWork,
   useUpdateMyWork,
 } from '@/api/gen/endpoints/work/work';
-import type { MyWorkFilter, Work } from '@/api/gen/models';
+import type { MyWorkFilter } from '@/api/gen/models';
 
 export type ManageFilter = MyWorkFilter | 'all';
 
@@ -18,17 +18,19 @@ export type ManageFilter = MyWorkFilter | 'all';
 // query key 的形狀同 useWorkList（原本的 key 加 'infinite'），用 getListMyWorksQueryKey() 做 prefix 失效能涵蓋兩者。
 export const useManagedWorks = (filter: ManageFilter) => {
   const params = filter === 'all' ? undefined : { filter };
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError } = useInfiniteQuery({
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch } = useInfiniteQuery({
     queryKey: [...getListMyWorksQueryKey(params), 'infinite'],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       const response = await listMyWorks(pageParam ? { ...params, cursor: pageParam } : params, { signal });
-      return response.status === 200 ? response.data : { items: [] as Work[] };
+      // fetcher 已把非 2xx 轉成 ApiError；這裡擋掉其他 2xx，免得被當成空清單。
+      if (response.status !== 200) throw new ApiError(response.status, 'UNEXPECTED_RESPONSE', 'unexpected response');
+      return response.data;
     },
     getNextPageParam: (last) => last.nextCursor,
   });
   const works = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data?.pages]);
-  return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError };
+  return { works, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, refetch };
 };
 
 // useWorkActions 提供下架、重新上架、置頂（update）和刪除（remove）；成功後讓自己的清單和設計師頁的作品失效（designerId 還不知道時只失效自己的清單）。

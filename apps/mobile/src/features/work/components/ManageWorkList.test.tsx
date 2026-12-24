@@ -23,7 +23,7 @@ const work = (overrides: Partial<Work> = {}): Work =>
   }) as Work;
 
 const setup = async (props: Partial<React.ComponentProps<typeof ManageWorkList>> = {}) => {
-  const handlers = { onChangeFilter: jest.fn(), onEndReached: jest.fn(), onOpenActions: jest.fn(), onUpload: jest.fn() };
+  const handlers = { onChangeFilter: jest.fn(), onRetry: jest.fn(), onEndReached: jest.fn(), onOpenActions: jest.fn(), onUpload: jest.fn() };
   await render(<ManageWorkList filter="all" works={[work()]} isLoading={false} {...handlers} {...props} />);
   return handlers;
 };
@@ -71,6 +71,7 @@ describe('ManageWorkList', () => {
         work({ id: 'b', unlisted: true }),
         work({ id: 'c', status: 'hidden' }),
         work({ id: 'd', status: 'processing' }),
+        work({ id: 'e', status: 'failed' }),
       ],
     });
     const opacity = (id: string) => StyleSheet.flatten(screen.getByTestId(`manage-cover-${id}`).props.style).opacity;
@@ -78,6 +79,7 @@ describe('ManageWorkList', () => {
     expect(opacity('b')).toBe(0.45);
     expect(opacity('c')).toBe(0.45);
     expect(screen.queryByTestId('manage-cover-d')).toBeNull();
+    expect(screen.queryByTestId('manage-cover-e')).toBeNull();
     expect(screen.getByText('處理中')).toBeTruthy();
   });
 
@@ -85,6 +87,14 @@ describe('ManageWorkList', () => {
     await setup({ works: [], isLoading: true });
     expect(screen.getByTestId('manage-loading')).toBeTruthy();
     expect(screen.queryByText('這裡還沒有作品')).toBeNull();
+  });
+
+  it('shows the error with a retry instead of the empty state', async () => {
+    const { onRetry } = await setup({ works: [], error: '無法載入作品，請稍後再試' });
+    expect(screen.getByText('無法載入作品，請稍後再試')).toBeTruthy();
+    expect(screen.queryByText('這裡還沒有作品')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '重試' }));
+    expect(onRetry).toHaveBeenCalled();
   });
 
   it('opens the actions of a work', async () => {

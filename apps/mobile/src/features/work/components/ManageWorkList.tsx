@@ -12,6 +12,8 @@ type Props = {
   onChangeFilter: (filter: ManageFilter) => void;
   works: Work[];
   isLoading: boolean;
+  error?: string;
+  onRetry: () => void;
   onEndReached: () => void;
   onOpenActions: (work: Work) => void;
   onUpload: () => void;
@@ -25,7 +27,7 @@ const filters: { value: ManageFilter; label: string }[] = [
 ];
 
 // ManageWorkList 是作品管理頁（D4）的清單：篩選鈕、每一列、空狀態。不呼叫 API，資料和操作由頁面傳入。
-export function ManageWorkList({ filter, onChangeFilter, works, isLoading, onEndReached, onOpenActions, onUpload }: Props) {
+export function ManageWorkList({ filter, onChangeFilter, works, isLoading, error, onRetry, onEndReached, onOpenActions, onUpload }: Props) {
   return (
     <FlatList
       testID="manage-list"
@@ -54,6 +56,11 @@ export function ManageWorkList({ filter, onChangeFilter, works, isLoading, onEnd
       ListEmptyComponent={
         isLoading ? (
           <ActivityIndicator testID="manage-loading" color={colors.muted} style={styles.empty} />
+        ) : error ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>{error}</Text>
+            <PrimaryButton label="重試" disabled={false} onPress={onRetry} />
+          </View>
         ) : filter === 'all' ? (
           <View style={styles.empty}>
             <Text style={styles.emptyText}>這裡還沒有作品</Text>
@@ -77,7 +84,7 @@ function Row({ work, onOpenActions }: { work: Work; onOpenActions: (work: Work) 
   return (
     <View style={styles.row}>
       <View style={styles.thumb}>
-        {work.coverUrl && v !== 'processing' ? (
+        {work.coverUrl && v !== 'processing' && v !== 'failed' ? (
           <Image testID={`manage-cover-${work.id}`} source={{ uri: work.coverUrl }} style={[styles.cover, faded && styles.faded]} />
         ) : null}
       </View>

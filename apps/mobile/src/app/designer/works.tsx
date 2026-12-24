@@ -54,6 +54,8 @@ export default function ManageWorksScreen() {
         onChangeFilter={setFilter}
         works={list.works}
         isLoading={list.isLoading}
+        error={list.isError ? '無法載入作品，請稍後再試' : undefined}
+        onRetry={() => void list.refetch()}
         onEndReached={() => {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
         }}
