@@ -15,7 +15,16 @@ export function ListRow({ label, value, onPress, destructive }: Props) {
             {value}
           </Text>
         ) : null}
-        {onPress ? <Text style={styles.chevron}>›</Text> : null}
+        {onPress ? (
+          <Text
+            style={styles.chevron}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            ›
+          </Text>
+        ) : null}
       </View>
     </>
   );

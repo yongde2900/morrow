@@ -11,6 +11,9 @@ describe('ListRow', () => {
 
     expect(onPress).toHaveBeenCalled();
     expect(screen.getByText('小美')).toBeTruthy();
+    // RNTL 算按鈕名稱時不看隱藏屬性，所以改驗證 › 不在無障礙樹裡（預設查詢會略過隱藏元素）。
+    expect(screen.queryByText('›')).toBeNull();
+    expect(screen.getByText('›', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('is plain text without onPress', async () => {

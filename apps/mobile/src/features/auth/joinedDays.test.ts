@@ -11,6 +11,10 @@ describe('joinedDays', () => {
     expect(joinedDays(local(2026, 12, 24, 23, 50).toISOString(), local(2026, 12, 25, 0, 10))).toBe(2);
   });
 
+  it('never goes below day 1 when the phone clock is behind the server', () => {
+    expect(joinedDays(local(2026, 12, 25, 0, 5).toISOString(), local(2026, 12, 24, 23, 55))).toBe(1);
+  });
+
   it('counts across months and years', () => {
     expect(joinedDays(local(2026, 11, 30).toISOString(), local(2027, 1, 1))).toBe(33);
   });
