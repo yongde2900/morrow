@@ -11,14 +11,13 @@ jest.mock('react-native-safe-area-context', () => ({
 // 攔下 Keyboard.addListener，讓測試自己發送鍵盤事件。
 function mockKeyboard() {
   const listeners = new Map<KeyboardEventName, () => void>();
-  const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, listener) => {
+  jest.spyOn(Keyboard, 'addListener').mockImplementation((name, listener) => {
     listeners.set(name, listener as () => void);
     return { remove: () => listeners.delete(name) } as unknown as EmitterSubscription;
   });
   return {
     listeners,
     emit: (name: KeyboardEventName) => act(() => listeners.get(name)?.()),
-    restore: () => spy.mockRestore(),
   };
 }
 
@@ -27,6 +26,8 @@ const chip = (name: string) => screen.getByRole('button', { name });
 const submit = () => fireEvent.press(screen.getByRole('button', { name: '送出申請' }));
 
 describe('ApplicationForm', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('shows the title and the copy', async () => {
     await render(<ApplicationForm pending={false} onSubmit={jest.fn()} />);
 
@@ -134,29 +135,23 @@ describe('ApplicationForm', () => {
     dismiss.mockRestore();
   });
 
-  it('scrolls to the end while the keyboard is shown and drops the bottom inset', async () => {
+  it('lets the system lift the focused field above the keyboard', async () => {
+    await render(<ApplicationForm pending={false} onSubmit={jest.fn()} />);
+
+    const scroll = screen.getByTestId('application-form-scroll');
+    expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+    expect(scroll.props.keyboardDismissMode).toBe('interactive');
+    expect(StyleSheet.flatten(screen.getByTestId('application-form-bottom').props.style).paddingBottom).toBe(66);
+  });
+
+  it('does not scroll to the end when the keyboard shows', async () => {
     const keyboard = mockKeyboard();
     const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
-    const paddingBottom = () => StyleSheet.flatten(screen.getByTestId('application-form-bottom').props.style).paddingBottom;
-    const { unmount } = await render(<ApplicationForm pending={false} onSubmit={jest.fn()} />);
-    expect(paddingBottom()).toBe(66);
+    await render(<ApplicationForm pending={false} onSubmit={jest.fn()} />);
 
     await keyboard.emit('keyboardWillShow');
-    expect(paddingBottom()).toBe(32);
     await keyboard.emit('keyboardDidShow');
-    expect(scrollToEnd).toHaveBeenLastCalledWith({ animated: true });
-    await fireEvent(screen.getByTestId('application-form-scroll'), 'contentSizeChange', 390, 500);
-    expect(scrollToEnd).toHaveBeenLastCalledWith({ animated: false });
 
-    await keyboard.emit('keyboardWillHide');
-    scrollToEnd.mockClear();
-    await fireEvent(screen.getByTestId('application-form-scroll'), 'contentSizeChange', 390, 520);
     expect(scrollToEnd).not.toHaveBeenCalled();
-    expect(paddingBottom()).toBe(66);
-
-    await unmount();
-    expect(keyboard.listeners.size).toBe(0);
-    scrollToEnd.mockRestore();
-    keyboard.restore();
   });
 });

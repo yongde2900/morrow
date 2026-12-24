@@ -91,7 +91,7 @@ const publish = async () => {
   await screen.findByText('已登入：amber@example.com');
   await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
 
-  await fireEvent.press(await screen.findByRole('button', { name: '選擇影片' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '新增影片' }));
   await fireEvent.changeText(await screen.findByLabelText('作品描述'), '夏天的顏色');
   await fireEvent.press(await screen.findByRole('button', { name: /層次剪/ }));
   await fireEvent.press(screen.getByRole('button', { name: '發布作品' }));
@@ -127,7 +127,7 @@ it('turns off the full screen swipe back on the upload screen only', async () =>
   expect(swipeOff()).toHaveLength(0);
 
   await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
-  await screen.findByRole('button', { name: '選擇影片' });
+  await screen.findByRole('button', { name: '新增影片' });
 
   expect(swipeOff().length).toBeGreaterThan(0);
   expect(swipeOff().every((node) => node.props.gestureEnabled !== false)).toBe(true);

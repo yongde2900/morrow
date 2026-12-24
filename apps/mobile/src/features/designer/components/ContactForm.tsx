@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/fetcher';
@@ -7,7 +7,6 @@ import type { DesignerContact } from '@/api/gen/models';
 import { ErrorText, FormField } from '@/ui/FormField';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import { colors, fonts } from '@/ui/theme';
-import { useKeyboardAwareScroll } from '@/ui/useKeyboardAwareScroll';
 
 import { designerErrorMessage } from '../errors';
 import { useUpdateContact } from '../hooks/useUpdateContact';
@@ -39,7 +38,6 @@ export function ContactForm({ header, initial, onSaved }: Props) {
   const instagramRef = useRef<TextInputInstance>(null);
   const phoneRef = useRef<TextInputInstance>(null);
   const insets = useSafeAreaInsets();
-  const { scrollRef, bottomPadding, onContentSizeChange } = useKeyboardAwareScroll();
   const save = useUpdateContact();
 
   const serverField = save.error instanceof ApiError ? errorFields[save.error.code] : undefined;
@@ -66,16 +64,17 @@ export function ContactForm({ header, initial, onSaved }: Props) {
   });
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.screen}>
       {/* accessible={false}：不要把整個畫面合併成一個無障礙元素。 */}
       <Pressable accessible={false} style={[styles.fill, { paddingTop: insets.top }]} onPress={() => Keyboard.dismiss()}>
         <ScrollView
-          ref={scrollRef}
           style={styles.fill}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           alwaysBounceVertical={false}
-          onContentSizeChange={onContentSizeChange}>
+          // 系統只把輸入中的欄位捲到鍵盤上方，不會捲到最下面。
+          automaticallyAdjustKeyboardInsets>
           {header ? <View style={styles.header}>{header}</View> : null}
           <Text style={styles.title}>聯繫方式</Text>
           <Text style={styles.description}>顧客會在你的設計師頁看到這些聯繫方式，沒填的不會顯示。</Text>
@@ -116,12 +115,12 @@ export function ContactForm({ header, initial, onSaved }: Props) {
             />
           </View>
         </ScrollView>
-        <View style={[styles.bottom, { paddingBottom: bottomPadding }]}>
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
           <ErrorText alert>{save.error && !serverField ? designerErrorMessage(save.error) : null}</ErrorText>
           <PrimaryButton label="儲存" disabled={save.isPending} onPress={submit} />
         </View>
       </Pressable>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

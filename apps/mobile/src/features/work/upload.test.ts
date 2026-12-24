@@ -63,4 +63,138 @@ describe('startUpload', () => {
     expect(() => options().onBeforeRequest?.({} as never)).toThrow();
     expect(mockAbort).toHaveBeenCalled();
   });
+
+  describe('fileReader', () => {
+    // 假的 XHR：把 uri 讀成 blob。
+    const blob = { size: 10, slice: jest.fn((start: number, end: number) => `chunk ${start}-${end}`), close: jest.fn() };
+    const xhrs: { responseType?: string; opened?: [string, string] }[] = [];
+    const originalXHR = global.XMLHttpRequest;
+    beforeEach(() => {
+      xhrs.length = 0;
+      blob.close.mockClear();
+      global.XMLHttpRequest = class {
+        responseType?: string;
+        opened?: [string, string];
+        response = blob;
+        onload?: () => void;
+        onerror?: (e: unknown) => void;
+        constructor() {
+          xhrs.push(this);
+        }
+        open(method: string, url: string) {
+          this.opened = [method, url];
+        }
+        send() {
+          this.onload?.();
+        }
+      } as unknown as typeof XMLHttpRequest;
+    });
+    afterEach(() => {
+      global.XMLHttpRequest = originalXHR;
+    });
+
+    const fileReader = () => {
+      startUpload(file, 'https://upload.test/1', handlers());
+      return options().fileReader!;
+    };
+
+    it('reads the uri as a blob', async () => {
+      const source = await fileReader().openFile({ uri: 'file:///v.mp4' } as never, 0);
+
+      expect(xhrs[0]).toMatchObject({ responseType: 'blob', opened: ['GET', 'file:///v.mp4'] });
+      expect(source.size).toBe(10);
+    });
+
+    it('slices like the built-in file source', async () => {
+      const source = await fileReader().openFile({ uri: 'file:///v.mp4' } as never, 0);
+
+      await expect(source.slice(0, 4)).resolves.toEqual({ value: 'chunk 0-4', done: false });
+      await expect(source.slice(4, 10)).resolves.toEqual({ value: 'chunk 4-10', done: true });
+    });
+
+    it('closes the blob when the source is closed', async () => {
+      const source = await fileReader().openFile({ uri: 'file:///v.mp4' } as never, 0);
+      expect(blob.close).not.toHaveBeenCalled();
+
+      source.close();
+
+      expect(blob.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes without error when the blob has no close', async () => {
+      const source = await fileReader().openFile({ uri: 'file:///v.mp4' } as never, 0);
+      const { close } = blob;
+      (blob as { close?: unknown }).close = undefined;
+
+      expect(() => source.close()).not.toThrow();
+      blob.close = close;
+    });
+
+    it('closes the blob only once however often the source is closed', async () => {
+      const source = await fileReader().openFile({ uri: 'file:///v.mp4' } as never, 0);
+
+      source.close();
+      source.close();
+
+      expect(blob.close).toHaveBeenCalledTimes(1);
+    });
+
+    describe('closing the blob outside of tus success', () => {
+      const openAt = (call: number) => {
+        const opts = jest.mocked(Upload).mock.calls[call][1] as UploadOptions;
+        return opts.fileReader!.openFile({ uri: 'file:///v.mp4' } as never, 0);
+      };
+
+      it('closes it on abort', async () => {
+        const upload = startUpload(file, 'https://upload.test/1', handlers());
+        await openAt(0);
+
+        await upload.abort();
+
+        expect(blob.close).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes the old source and opens a new one on resume', async () => {
+        const upload = startUpload(file, 'https://upload.test/1', handlers());
+        await openAt(0);
+        upload.resume();
+        expect(blob.close).toHaveBeenCalledTimes(1);
+
+        await openAt(1);
+
+        expect(xhrs).toHaveLength(2);
+      });
+
+      it('closes it when the upload finally fails', async () => {
+        startUpload(file, 'https://upload.test/1', handlers());
+        await openAt(0);
+
+        options().onError?.(new Error('offline'));
+
+        expect(blob.close).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes a source that finishes opening after the abort', async () => {
+        const upload = startUpload(file, 'https://upload.test/1', handlers());
+        await upload.abort();
+
+        await openAt(0);
+
+        expect(blob.close).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('rejects when the uri cannot be read', async () => {
+      const reader = fileReader();
+      global.XMLHttpRequest = class {
+        open() {}
+        send() {
+          this.onerror?.(new Error('nope'));
+        }
+        onerror?: (e: unknown) => void;
+      } as unknown as typeof XMLHttpRequest;
+
+      await expect(reader.openFile({ uri: 'file:///missing.mp4' } as never, 0)).rejects.toThrow(/cannot fetch/);
+    });
+  });
 });
