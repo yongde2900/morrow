@@ -111,6 +111,32 @@ describe('WorkPlayer', () => {
     expect(onOpenDesigner).toHaveBeenCalledTimes(1);
   });
 
+  it('tells the designer an unlisted work is not visible to customers', async () => {
+    await renderPlayer({ unlisted: true });
+
+    expect(screen.getByText('已下架，顧客看不到這支作品')).toBeTruthy();
+  });
+
+  it('does not show a hidden reason for an unlisted work', async () => {
+    await renderPlayer({ unlisted: true, hiddenReason: '違反社群規範' });
+
+    expect(screen.queryByText('違反社群規範')).toBeNull();
+  });
+
+  it('tells the designer a hidden work is not visible to customers', async () => {
+    await renderPlayer({ status: 'hidden', hiddenReason: '違反社群規範' });
+
+    expect(screen.getByText('被管理員下架，顧客看不到這支作品')).toBeTruthy();
+    expect(screen.getByText('違反社群規範')).toBeTruthy();
+  });
+
+  it('shows no notice for a published work', async () => {
+    await renderPlayer();
+
+    expect(screen.queryByText('已下架，顧客看不到這支作品')).toBeNull();
+    expect(screen.queryByText('被管理員下架，顧客看不到這支作品')).toBeNull();
+  });
+
   it('plays the published stream, looping, and autoplays', async () => {
     await renderPlayer();
 
