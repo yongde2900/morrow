@@ -19,9 +19,9 @@ var (
 	ErrVideoTooLarge      = apperr.New("VIDEO_TOO_LARGE", http.StatusRequestEntityTooLarge, "影片檔案需要在 1 GiB 以內")
 
 	ErrWorkNotFound       = apperr.New("WORK_NOT_FOUND", http.StatusNotFound, "找不到這個作品")
-	ErrWorkNotCancellable = apperr.New("WORK_NOT_CANCELLABLE", http.StatusConflict, "只有處理中的作品可以取消上傳")
 	ErrWorkStatusConflict = apperr.New("WORK_STATUS_CONFLICT", http.StatusConflict, "作品目前的狀態不能做這個操作")
 
+	ErrInvalidFilter       = apperr.New("INVALID_FILTER", http.StatusUnprocessableEntity, "篩選條件不正確")
 	ErrInvalidHiddenReason = apperr.New("INVALID_HIDDEN_REASON", http.StatusUnprocessableEntity, "下架原因需要 1 到 200 個字")
 )
 
@@ -71,8 +71,17 @@ type Work struct {
 	HiddenReason *string `bun:"hidden_reason"`
 	// OwnerHiddenAt 有值表示帳號刪除中，作品不顯示。
 	OwnerHiddenAt *time.Time `bun:"owner_hidden_at"`
-	CreatedAt     time.Time  `bun:"created_at,notnull"`
-	PublishedAt   *time.Time `bun:"published_at"`
+	// UnlistedAt 有值表示設計師自己下架（只有 published 會有），顧客看不到。
+	UnlistedAt *time.Time `bun:"unlisted_at"`
+	// PinnedAt 有值表示置頂（只有 published 會有），設計師頁排最前面。
+	PinnedAt    *time.Time `bun:"pinned_at"`
+	CreatedAt   time.Time  `bun:"created_at,notnull"`
+	PublishedAt *time.Time `bun:"published_at"`
+}
+
+// Public 表示顧客看得到這支作品：已發布、設計師沒有下架、帳號不是刪除中。
+func (w *Work) Public() bool {
+	return w.Status == StatusPublished && w.UnlistedAt == nil && w.OwnerHiddenAt == nil
 }
 
 // StyleTag 是作品的風格標籤。

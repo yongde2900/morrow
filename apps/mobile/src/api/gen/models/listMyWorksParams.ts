@@ -8,8 +8,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CursorParameter } from './cursorParameter';
+import type { MyWorkFilter } from './myWorkFilter';
 
 export type ListMyWorksParams = {
   /** 上一頁回傳的 nextCursor；沒填表示第一頁 */
   cursor?: CursorParameter;
+  /** 不帶時是全部 */
+  filter?: MyWorkFilter;
 };

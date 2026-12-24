@@ -40,6 +40,14 @@ type DeleteVideoArgs struct {
 // Kind 實作 river.JobArgs。
 func (DeleteVideoArgs) Kind() string { return "work_delete_video" }
 
+// SyncVisibilityArgs 是對齊影片公開狀態的 River 工作參數；在改變作品公開狀態的交易裡排，commit 之後由 worker 對齊影片服務。
+type SyncVisibilityArgs struct {
+	WorkID uuid.UUID `json:"work_id"`
+}
+
+// Kind 實作 river.JobArgs。
+func (SyncVisibilityArgs) Kind() string { return "work_sync_visibility" }
+
 // ReconcileArgs 是向影片服務對帳的 River 工作參數。
 type ReconcileArgs struct{}
 

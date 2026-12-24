@@ -3,7 +3,6 @@ package work
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,30 +125,4 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 		return nil, "", err
 	}
 	return detail, uploadURL, nil
-}
-
-// CancelUpload 取消自己還在處理中的作品：刪除作品，再請影片服務刪除影片。
-// 不存在或不是自己的作品回傳 ErrWorkNotFound，不是處理中的回傳 ErrWorkNotCancellable。
-// 影片服務刪除失敗只記 log；沒有作品指向的影片，之後也不會有人使用。
-func (s *Service) CancelUpload(ctx context.Context, designerID, workID uuid.UUID) error {
-	var videoID string
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		st := s.store.withTx(tx)
-		w, err := st.lockOwnWork(ctx, designerID, workID)
-		if err != nil {
-			return err
-		}
-		if w.Status != StatusProcessing {
-			return ErrWorkNotCancellable
-		}
-		videoID = w.VideoID
-		return st.deleteWork(ctx, workID)
-	})
-	if err != nil {
-		return err
-	}
-	if err := s.video.Delete(ctx, videoID); err != nil {
-		slog.WarnContext(ctx, "delete video of cancelled upload", "work_id", workID, "video_id", videoID, "error", err)
-	}
-	return nil
 }

@@ -21,9 +21,9 @@ export interface Work {
   /** 依設計師填寫的順序 */
   tags: WorkTag[];
   service?: WorkService;
-  /** 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有 */
+  /** 顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有 */
   coverUrl?: string;
-  /** 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有 */
+  /** 顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有 */
   playbackUrl?: string;
   /** 轉檔完成後才有 */
   durationMs?: number;
@@ -33,4 +33,8 @@ export interface Work {
   createdAt: string;
   publishedAt?: string;
   designer: WorkDesigner;
+  /** 設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得 */
+  unlisted?: boolean;
+  /** 置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得 */
+  pinned?: boolean;
 }
