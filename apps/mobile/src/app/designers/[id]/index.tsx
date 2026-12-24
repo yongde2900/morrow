@@ -5,8 +5,8 @@ import { useCurrentUser } from '@/features/auth/hooks/useAuthActions';
 import { DesignerProfile } from '@/features/designer/components/DesignerProfile';
 import { useDesignerProfile } from '@/features/designer/hooks/useDesignerProfile';
 import { WorkGrid } from '@/features/work/components/WorkGrid';
-import { visibility } from '@/features/work/visibility';
 import { useWorkList } from '@/features/work/hooks/useWorkList';
+import { visibility } from '@/features/work/visibility';
 import { BackButton } from '@/ui/BackButton';
 import { ScreenMessage } from '@/ui/ScreenMessage';
 import { colors } from '@/ui/theme';
@@ -22,10 +22,11 @@ export default function DesignerScreen() {
   const worksLoading = userLoading || list.isLoading;
 
   // 顧客看得到的作品進這位設計師的影片流；其他狀態的作品不能放進影片流，維持開單支作品頁。
-  const openWork = (workId: string) =>
-    visibility(list.works.find((work) => work.id === workId) ?? { status: 'processing' }) === 'public'
-      ? router.push(`/designers/${id}/works?start=${workId}`)
-      : router.push(`/works/${workId}`);
+  const openWork = (workId: string) => {
+    const work = list.works.find((w) => w.id === workId);
+    if (work && visibility(work) === 'public') router.push(`/designers/${id}/works?start=${workId}`);
+    else router.push(`/works/${workId}`);
+  };
 
   const header = <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />;
 

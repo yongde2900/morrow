@@ -63,6 +63,12 @@ describe('WorkGrid', () => {
     expect(screen.getByText('置頂')).toBeTruthy();
   });
 
+  it('marks pinned works on the owner page', async () => {
+    await renderGrid([{ ...base, pinned: true }], true);
+
+    expect(screen.getByText('置頂')).toBeTruthy();
+  });
+
   it('shows a faded cover for an unlisted work and opens it', async () => {
     const { onOpen } = await renderGrid([{ ...base, unlisted: true, description: '層次剪' }]);
 

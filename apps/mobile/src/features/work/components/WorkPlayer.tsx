@@ -55,7 +55,7 @@ export function WorkPlayer({ work, active, header, onOpenDesigner }: Props) {
         // 返回鍵是 44 高、top 為 insets.top + 8，提示放在它正下方留 8 的間距。
         <View pointerEvents="none" style={[styles.notice, { top: insets.top + 60 }]}>
           <Text style={styles.noticeTitle}>{v === 'hidden' ? '被管理員下架' : '已下架'}，顧客看不到這支作品</Text>
-          {work.hiddenReason ? <Text style={styles.noticeReason}>{work.hiddenReason}</Text> : null}
+          {v === 'hidden' && work.hiddenReason ? <Text style={styles.noticeReason}>{work.hiddenReason}</Text> : null}
         </View>
       ) : null}
       <WorkInfo

@@ -117,6 +117,12 @@ describe('WorkPlayer', () => {
     expect(screen.getByText('已下架，顧客看不到這支作品')).toBeTruthy();
   });
 
+  it('does not show a hidden reason for an unlisted work', async () => {
+    await renderPlayer({ unlisted: true, hiddenReason: '違反社群規範' });
+
+    expect(screen.queryByText('違反社群規範')).toBeNull();
+  });
+
   it('tells the designer a hidden work is not visible to customers', async () => {
     await renderPlayer({ status: 'hidden', hiddenReason: '違反社群規範' });
 
@@ -128,6 +134,7 @@ describe('WorkPlayer', () => {
     await renderPlayer();
 
     expect(screen.queryByText('已下架，顧客看不到這支作品')).toBeNull();
+    expect(screen.queryByText('被管理員下架，顧客看不到這支作品')).toBeNull();
   });
 
   it('plays the published stream, looping, and autoplays', async () => {

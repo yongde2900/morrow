@@ -8,8 +8,8 @@ import { FeedEnd } from '@/features/feed/components/FeedEnd';
 import { FeedPager } from '@/features/feed/components/FeedPager';
 import type { FeedSource } from '@/features/feed/types';
 import { WorkInfo } from '@/features/work/components/WorkInfo';
-import { visibility } from '@/features/work/visibility';
 import { useWorkList } from '@/features/work/hooks/useWorkList';
+import { visibility } from '@/features/work/visibility';
 import { BackButton } from '@/ui/BackButton';
 import { colors } from '@/ui/theme';
 
