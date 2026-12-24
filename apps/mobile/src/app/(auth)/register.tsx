@@ -27,7 +27,8 @@ export default function RegisterScreen() {
       submitLabel="註冊"
       pending={signUp.isPending}
       error={signUp.error ? authErrorMessage(signUp.error) : undefined}
-      onSubmit={(email, password) => signUp.mutate({ data: { email, password } })}
+      withNickname
+      onSubmit={(email, password, nickname) => signUp.mutate({ data: { email, password, nickname } })}
       footer={
         // 回到 stack 裡原本的登入頁，不要再疊一個。
         <Pressable accessibilityRole="link" style={styles.link} onPress={() => router.dismissTo('/login')}>

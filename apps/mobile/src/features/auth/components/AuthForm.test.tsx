@@ -106,6 +106,29 @@ describe('AuthForm', () => {
     focus.mockRestore();
   });
 
+  it('asks for a nickname when registering', async () => {
+    const onSubmit = jest.fn();
+    await render(<AuthForm withNickname title="建立帳號" subtitle="副標" submitLabel="註冊" pending={false} onSubmit={onSubmit} />);
+
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'amy@example.com');
+    await fireEvent.changeText(screen.getByLabelText('密碼'), 'correct-horse');
+    await fireEvent.press(screen.getByRole('button', { name: '註冊' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('暱稱需要 1 到 30 個字')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('暱稱'), ' 小美 ');
+    await fireEvent.press(screen.getByRole('button', { name: '註冊' }));
+
+    expect(onSubmit).toHaveBeenCalledWith('amy@example.com', 'correct-horse', '小美');
+  });
+
+  it('has no nickname field when signing in', async () => {
+    await render(form);
+
+    expect(screen.queryByLabelText('暱稱')).toBeNull();
+  });
+
   it('dismisses the keyboard when tapping outside the fields', async () => {
     const dismiss = jest.spyOn(Keyboard, 'dismiss');
     await render(<AuthForm title="登入" subtitle="副標" submitLabel="登入" pending={false} onSubmit={jest.fn()} />);
