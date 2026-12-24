@@ -14,7 +14,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = { id: 'u1', email: 'amber@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
+const user = { id: 'u1', email: 'amber@example.com', nickname: 'Amber', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
 
 // 假後端：記住存進去的聯繫方式和服務。
 let contact: Record<string, string> = {};
@@ -59,8 +59,8 @@ beforeEach(() => {
 it('edits the contact details and adds a service from the designer page', async () => {
   await renderRouter('./src/app', { initialUrl: '/me' });
 
-  // /v1/me 載入前按了不做事，等到顯示 email 再按。
-  await screen.findByText('已登入：amber@example.com');
+  // /v1/me 載入前按了不做事，等到顯示暱稱再按。
+  await screen.findByText('Amber');
   await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
   expect(await screen.findByText('還沒有聯繫方式')).toBeTruthy();
 

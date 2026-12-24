@@ -16,7 +16,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = { id: '1', email: 'amy@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: false };
+const user = { id: '1', email: 'amy@example.com', nickname: 'Amy', createdAt: '2026-12-09T00:00:00Z', isDesigner: false };
 // 假後端的狀態：unreachable 是連不上，gateway 是 proxy 回 503，broken 是 /v1/me 回 500。
 let backend: 'up' | 'unreachable' | 'gateway' | 'broken' = 'up';
 
@@ -75,7 +75,7 @@ describe('service unavailable screen', () => {
     await advance(1_000);
 
     expect(screen.queryByText(title)).toBeNull();
-    expect(await screen.findByText('已登入：amy@example.com')).toBeTruthy();
+    expect(await screen.findByText('Amy')).toBeTruthy();
   });
 
   it('keeps the login form input across the outage', async () => {

@@ -38,7 +38,7 @@ jest.mock('@/api/gen/endpoints/designer/designer', () => {
 jest.mock('@/api/gen/endpoints/auth/auth', () => ({
   getGetMeQueryKey: () => ['/v1/me'],
   useGetMe: () => ({
-    data: { status: 200, data: { id: 'u1', email: 'amy@example.com', isDesigner: mockIsDesigner } },
+    data: { status: 200, data: { id: 'u1', email: 'amy@example.com', nickname: 'Amy', createdAt: '2026-12-09T00:00:00Z', isDesigner: mockIsDesigner } },
     isLoading: false,
     refetch: mockRefetchMe,
   }),

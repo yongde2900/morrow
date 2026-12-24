@@ -31,7 +31,7 @@ jest.mock('@/features/work/upload', () => ({ startUpload: jest.fn() }));
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = { id: 'u1', email: 'amber@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
+const user = { id: 'u1', email: 'amber@example.com', nickname: 'Amber', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
 
 // 假後端：記住建立的作品。
 let works: object[] = [];
@@ -88,7 +88,7 @@ beforeEach(() => {
 const publish = async () => {
   await renderRouter('./src/app', { initialUrl: '/me' });
   // /v1/me 載入後才知道是設計師。
-  await screen.findByText('已登入：amber@example.com');
+  await screen.findByText('Amber');
   await fireEvent.press(screen.getByRole('button', { name: /上傳作品/ }));
 
   await fireEvent.press(await screen.findByRole('button', { name: '新增影片' }));
@@ -121,7 +121,7 @@ it('publishes a work from the Me tab and shows it as processing', async () => {
 // iOS 26 的整頁滑動返回會搶走進度條往右的拖曳；左緣滑動返回保留。
 it('turns off the full screen swipe back on the upload screen only', async () => {
   await renderRouter('./src/app', { initialUrl: '/me' });
-  await screen.findByText('已登入：amber@example.com');
+  await screen.findByText('Amber');
   // react-native-screens 傳給原生元件的是字串。
   const swipeOff = () => screen.container.queryAll((node) => node.props.fullScreenSwipeEnabled === 'false');
   expect(swipeOff()).toHaveLength(0);
