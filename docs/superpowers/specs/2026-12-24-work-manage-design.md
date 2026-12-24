@@ -77,7 +77,7 @@ func (s *Service) Delete(ctx context.Context, designerID, workID uuid.UUID) erro
 - 清單：
   - `ListMine(designerID, filter, cursor)`：`filter` 是 `""`（全部）、`published`（公開的）、`unlisted`（已發布、已下架）、`hidden`（被管理員下架）。
   - `ListPublished(designerID, cursor)`：公開的作品。
-  - 排序：第一頁（cursor 空字串）先放符合條件的全部置頂作品（`pinned_at DESC`），再接最多 30 支沒置頂的（`ListMine` 依 `created_at DESC, id DESC`、`ListPublished` 依 `published_at DESC, id DESC`，和現在一樣）；之後的頁只有沒置頂的，游標和現在一樣。`hidden`、處理中、失敗的作品不會有 `pinned_at`。
+  - 排序：第一頁（cursor 空字串）先放符合條件的全部置頂作品（`pinned_at DESC`），再接最多 30 支沒置頂的（兩者都依 `created_at DESC, id DESC`，和現在一樣）；之後的頁只有沒置頂的，游標和現在一樣。`hidden`、處理中、失敗的作品不會有 `pinned_at`。
 
 ### API
 
