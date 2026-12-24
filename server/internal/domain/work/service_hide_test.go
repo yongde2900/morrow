@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
@@ -158,4 +159,24 @@ func TestSyncVisibility(t *testing.T) {
 			t.Fatalf("SyncVisibility() error = %v, want %v", err, fake.setPublicErr)
 		}
 	})
+}
+
+func TestHideClearsPinKeepsUnlisted(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	id := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET pinned_at = now(), unlisted_at = now() WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.Hide(ctx, tx, id, "違規內容") }); err != nil {
+		t.Fatal(err)
+	}
+	var pinned, unlisted bool
+	if err := d.Bun().QueryRowContext(ctx, "SELECT pinned_at IS NOT NULL, unlisted_at IS NOT NULL FROM works WHERE id = ?", id).Scan(&pinned, &unlisted); err != nil {
+		t.Fatal(err)
+	}
+	if pinned || !unlisted {
+		t.Errorf("after Hide: pinned = %v, unlisted = %v; want false, true", pinned, unlisted)
+	}
 }

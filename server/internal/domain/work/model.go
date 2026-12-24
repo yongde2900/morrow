@@ -71,8 +71,17 @@ type Work struct {
 	HiddenReason *string `bun:"hidden_reason"`
 	// OwnerHiddenAt 有值表示帳號刪除中，作品不顯示。
 	OwnerHiddenAt *time.Time `bun:"owner_hidden_at"`
-	CreatedAt     time.Time  `bun:"created_at,notnull"`
-	PublishedAt   *time.Time `bun:"published_at"`
+	// UnlistedAt 有值表示設計師自己下架（只有 published 會有），顧客看不到。
+	UnlistedAt *time.Time `bun:"unlisted_at"`
+	// PinnedAt 有值表示置頂（只有 published 會有），設計師頁排最前面。
+	PinnedAt    *time.Time `bun:"pinned_at"`
+	CreatedAt   time.Time  `bun:"created_at,notnull"`
+	PublishedAt *time.Time `bun:"published_at"`
+}
+
+// Public 表示顧客看得到這支作品：已發布、設計師沒有下架、帳號不是刪除中。
+func (w *Work) Public() bool {
+	return w.Status == StatusPublished && w.UnlistedAt == nil && w.OwnerHiddenAt == nil
 }
 
 // StyleTag 是作品的風格標籤。

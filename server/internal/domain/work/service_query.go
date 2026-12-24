@@ -103,7 +103,10 @@ func visibleTo(w *Work, viewerID uuid.UUID) bool {
 	if w.OwnerHiddenAt != nil {
 		return false
 	}
-	return w.Status == StatusPublished || (w.Status == StatusHidden && w.DesignerID == viewerID)
+	if w.DesignerID == viewerID {
+		return w.Status == StatusPublished || w.Status == StatusHidden
+	}
+	return w.Public()
 }
 
 // SearchTags 回傳 category 類別裡名稱含 q 的標籤，最多 20 個。
@@ -148,14 +151,14 @@ func (s *Service) details(ctx context.Context, works []Work, designers map[uuid.
 	return out, nil
 }
 
-// MediaURLs 回傳作品的封面和播放網址：已發布用公開網址；已下架用 signedURLTTL 後失效的簽章網址
-// （只能給設計師本人，由呼叫者負責）；其他狀態沒有可播的影片，回傳空字串。
+// MediaURLs 回傳作品的封面和播放網址：公開的作品用公開網址；已下架或被管理員下架用 signedURLTTL 後失效的
+// 簽章網址（只能給設計師本人，由呼叫者負責）；其他狀態沒有可播的影片，回傳空字串。
 func (s *Service) MediaURLs(w *Work, now time.Time) (cover, playback string) {
 	at := time.Duration(w.CoverTimeMS) * time.Millisecond
-	switch w.Status {
-	case StatusPublished:
+	switch {
+	case w.Public():
 		return s.video.ThumbnailURL(w.VideoID, at), s.video.PlaybackURL(w.VideoID)
-	case StatusHidden:
+	case w.Status == StatusPublished || w.Status == StatusHidden:
 		exp := now.Add(signedURLTTL)
 		return s.video.SignedThumbnailURL(w.VideoID, at, exp), s.video.SignedPlaybackURL(w.VideoID, exp)
 	default:

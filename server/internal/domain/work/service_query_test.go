@@ -384,6 +384,13 @@ func TestSearchTagsEmptyQueryOrdersByWorkCountThenName(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// 不算：設計師自己下架。
+	unlisted := insertWorkRow(t, d, me, "published", now)
+	tagWork(t, d, unlisted, "ddd", "zzz")
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET unlisted_at = now() WHERE id = ?", unlisted); err != nil {
+		t.Fatal(err)
+	}
+
 	got, err := s.SearchTags(ctx, CategoryHair, "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -460,5 +467,39 @@ func TestSearchTagsReturnsAtMost20(t *testing.T) {
 	}
 	if len(got) != 20 {
 		t.Errorf("len = %d, want 20", len(got))
+	}
+}
+
+func TestUnlistedWorkIsOnlyVisibleToItsDesigner(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	me, other := newDesigner(t, d), newDesigner(t, d)
+	now := time.Now().UTC()
+	id := insertWorkRow(t, d, me, "published", now)
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET unlisted_at = now() WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.Get(ctx, id, other); !errors.Is(err, ErrWorkNotFound) {
+		t.Errorf("Get(other) error = %v, want ErrWorkNotFound", err)
+	}
+	got, err := s.Get(ctx, id, me)
+	if err != nil {
+		t.Fatalf("Get(designer) error = %v", err)
+	}
+	if cover, playback := s.MediaURLs(&got.Work, now); !strings.Contains(cover, "/signed/") || !strings.Contains(playback, "/signed/") {
+		t.Errorf("MediaURLs(unlisted) = %q, %q; want signed URLs", cover, playback)
+	}
+	if page, err := s.ListPublished(ctx, me, ""); err != nil || len(page.Items) != 0 {
+		t.Errorf("ListPublished() = %v, %v; want no items", page, err)
+	}
+	if page, err := s.Feed(ctx, ""); err != nil || len(page.Items) != 0 {
+		t.Errorf("Feed() = %v, %v; want no items", page, err)
+	}
+	if err := s.SyncVisibility(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if last := fake.setPublic[len(fake.setPublic)-1]; last.Public {
+		t.Errorf("SyncVisibility set public = true for an unlisted work")
 	}
 }
