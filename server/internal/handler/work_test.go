@@ -344,3 +344,41 @@ func TestHiddenWorkIsVisibleToItsDesignerOnly(t *testing.T) {
 	}
 	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/works/"+id, other, ""), http.StatusNotFound, "WORK_NOT_FOUND")
 }
+
+func TestManageMyWork(t *testing.T) {
+	env := newEnv(t)
+	authorization, userID := registerDesigner(t, env.srv, env.designers)
+	other, _ := registerUserWith(t, env.srv, "other@example.com")
+	created := createWork(t, env.srv, authorization, validWork)
+	publishWork(t, env, created)
+	id := workID(created)
+	path := "/v1/me/works/" + id
+
+	pinned := call(t, env.srv, http.MethodPatch, path, authorization, `{"pinned":true}`)
+	if pinned.status != http.StatusOK || pinned.body["pinned"] != true || pinned.body["unlisted"] != false {
+		t.Fatalf("pin: %d %v", pinned.status, pinned.body)
+	}
+	unlisted := call(t, env.srv, http.MethodPatch, path, authorization, `{"unlisted":true}`)
+	if unlisted.status != http.StatusOK || unlisted.body["unlisted"] != true || unlisted.body["pinned"] != false ||
+		unlisted.body["playbackUrl"] != "https://video.example.com/signed/video-1/manifest.m3u8" {
+		t.Fatalf("unlist: %d %v", unlisted.status, unlisted.body)
+	}
+	if list := call(t, env.srv, http.MethodGet, "/v1/designers/"+userID+"/works", other, ""); len(list.body["items"].([]any)) != 0 {
+		t.Fatalf("public list after unlist = %v", list.body)
+	}
+	wantProblem(t, call(t, env.srv, http.MethodGet, "/v1/works/"+id, other, ""), http.StatusNotFound, "WORK_NOT_FOUND")
+	if mine := call(t, env.srv, http.MethodGet, "/v1/me/works?filter=unlisted", authorization, ""); len(mine.body["items"].([]any)) != 1 {
+		t.Fatalf("filter=unlisted = %v", mine.body)
+	}
+	if mine := call(t, env.srv, http.MethodGet, "/v1/me/works?filter=published", authorization, ""); len(mine.body["items"].([]any)) != 0 {
+		t.Fatalf("filter=published = %v", mine.body)
+	}
+	wantProblem(t, call(t, env.srv, http.MethodPatch, path, other, `{"pinned":true}`), http.StatusNotFound, "WORK_NOT_FOUND")
+	wantProblem(t, call(t, env.srv, http.MethodPatch, path, authorization, `{"unlisted":true,"pinned":true}`), http.StatusConflict, "WORK_STATUS_CONFLICT")
+
+	deleted := call(t, env.srv, http.MethodDelete, path, authorization, "")
+	if deleted.status != http.StatusNoContent {
+		t.Fatalf("delete: %d %v", deleted.status, deleted.body)
+	}
+	wantProblem(t, call(t, env.srv, http.MethodDelete, path, authorization, ""), http.StatusNotFound, "WORK_NOT_FOUND")
+}
