@@ -126,7 +126,8 @@ func (h *Handler) toWorkPage(p *work.Page) gen.WorkPage {
 	return page
 }
 
-// toWork 轉成 API 的作品。影片網址只在已發布時給：還沒審核通過的影片不能公開播放；下架原因只在 hidden 時給。
+// toWork 轉成 API 的作品。影片網址由 work.Service.MediaURLs 依狀態決定：已發布是公開網址，已下架是只給設計師本人的簽章網址，其他狀態沒有；
+// 已下架的作品只會出現在設計師本人的清單和 GET /v1/works/{id}。下架原因只在 hidden 時給。
 func (h *Handler) toWork(d work.Detail) gen.Work {
 	w := d.Work
 	out := gen.Work{
