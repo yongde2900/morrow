@@ -115,7 +115,7 @@ describe('AuthForm', () => {
     await fireEvent.press(screen.getByRole('button', { name: '註冊' }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByText('暱稱需要 1 到 30 個字')).toBeTruthy();
+    expect(screen.getByRole('alert')).toHaveTextContent('暱稱需要 1 到 30 個字');
 
     await fireEvent.changeText(screen.getByLabelText('暱稱'), ' 小美 ');
     await fireEvent.press(screen.getByRole('button', { name: '註冊' }));

@@ -55,9 +55,9 @@ export function AuthForm({
       onSubmit(email.trim(), password);
       return;
     }
-    const error = validateNickname(nickname);
-    setNicknameError(error);
-    if (!error) {
+    const nicknameProblem = validateNickname(nickname);
+    setNicknameError(nicknameProblem);
+    if (!nicknameProblem) {
       onSubmit(email.trim(), password, nickname.trim());
     }
   };
@@ -94,7 +94,13 @@ export function AuthForm({
                   onChangeText={setNickname}
                   onSubmitEditing={() => emailRef.current?.focus()}
                 />
-                <Text style={nicknameError ? styles.error : styles.hint}>{nicknameError ?? '1 到 30 個字'}</Text>
+                {nicknameError ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {nicknameError}
+                  </Text>
+                ) : (
+                  <Text style={styles.hint}>1 到 30 個字</Text>
+                )}
               </View>
             ) : null}
             <View style={styles.field}>
