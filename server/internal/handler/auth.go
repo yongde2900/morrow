@@ -8,7 +8,11 @@ import (
 )
 
 func (h *Handler) Register(ctx context.Context, req gen.RegisterRequestObject) (gen.RegisterResponseObject, error) {
-	res, err := h.auth.Register(ctx, req.Body.Email, req.Body.Password, "")
+	var nickname string
+	if req.Body.Nickname != nil {
+		nickname = *req.Body.Nickname
+	}
+	res, err := h.auth.Register(ctx, req.Body.Email, req.Body.Password, nickname)
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +51,18 @@ func (h *Handler) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 	return gen.GetMe200JSONResponse(toUser(u, isDesigner)), nil
 }
 
+func (h *Handler) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
+	u, err := h.auth.UpdateProfile(ctx, req.Body.Nickname)
+	if err != nil {
+		return nil, err
+	}
+	isDesigner, err := h.designer.IsDesigner(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateMe200JSONResponse(toUser(u, isDesigner)), nil
+}
+
 func (h *Handler) RequestAccountDeletion(ctx context.Context, req gen.RequestAccountDeletionRequestObject) (gen.RequestAccountDeletionResponseObject, error) {
 	scheduled, err := h.account.RequestDeletion(ctx, req.Body.Password)
 	if err != nil {
@@ -68,7 +84,7 @@ func (h *Handler) CancelAccountDeletion(ctx context.Context, req gen.CancelAccou
 }
 
 func toUser(u *auth.User, isDesigner bool) gen.User {
-	return gen.User{Id: u.ID.String(), Email: u.Email, CreatedAt: u.CreatedAt.UTC(), IsDesigner: isDesigner}
+	return gen.User{Id: u.ID.String(), Email: u.Email, Nickname: u.Nickname, CreatedAt: u.CreatedAt.UTC(), IsDesigner: isDesigner}
 }
 
 func toAuthResult(res *auth.AuthResult, isDesigner bool) gen.AuthResult {

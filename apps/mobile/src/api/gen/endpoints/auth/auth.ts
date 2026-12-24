@@ -33,7 +33,9 @@ import type {
   DeletionCancel,
   DeletionRequest,
   ProblemResponse,
-  User
+  Registration,
+  User,
+  UserUpdate
 } from '../../models';
 
 import { fetcher } from '../../../fetcher';
@@ -115,14 +117,14 @@ export const getRegisterUrl = () => {
 /**
  * @summary 用 email 和密碼註冊，成功後直接登入
  */
-export const register = async (credentials: Credentials, options?: Parameters<typeof fetcher>[1]): Promise<registerResponse> => {
+export const register = async (registration: Registration, options?: Parameters<typeof fetcher>[1]): Promise<registerResponse> => {
 
   return fetcher<registerResponse>(getRegisterUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(credentials)
+    body: JSON.stringify(registration)
   }
 );}
 
@@ -160,9 +162,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RegisterMutationResult = NonNullable<Awaited<ReturnType<typeof register>>>
-    export type RegisterMutationBody = Credentials
+    export type RegisterMutationBody = Registration
     export type RegisterMutationError = ProblemResponse
-    export type RegisterMutationVariables = {data: Credentials}
+    export type RegisterMutationVariables = {data: Registration}
 
     /** @summary 用 email 和密碼註冊，成功後直接登入 */
 export const useRegister = <TError = ProblemResponse,
@@ -474,7 +476,101 @@ export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = Pro
 
 
 
-export type requestAccountDeletionResponse200 = {
+export type updateMeResponse200 = {
+  data: User
+  status: 200
+}
+
+export type updateMeResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateMeResponseSuccess = (updateMeResponse200) & {
+  headers: Headers;
+};
+export type updateMeResponseError = (updateMeResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateMeResponse = (updateMeResponseSuccess | updateMeResponseError)
+
+export const getUpdateMeUrl = () => {
+
+
+
+
+  return `/v1/me`
+}
+
+/**
+ * 只更新有送的欄位。
+ * @summary 更新自己的個人資料
+ */
+export const updateMe = async (userUpdate: UserUpdate, options?: Parameters<typeof fetcher>[1]): Promise<updateMeResponse> => {
+
+  return fetcher<updateMeResponse>(getUpdateMeUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(userUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateMeMutationKey = () => ['updateMe'] as const;
+
+export const getUpdateMeMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMe>>, TError,UpdateMeMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMe>>, TError,UpdateMeMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMe>>, UpdateMeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateMe(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMeMutationResult = NonNullable<Awaited<ReturnType<typeof updateMe>>>
+    export type UpdateMeMutationBody = UserUpdate
+    export type UpdateMeMutationError = ProblemResponse
+    export type UpdateMeMutationVariables = {data: UserUpdate}
+
+    /**
+ * 只更新有送的欄位。
+ * @summary 更新自己的個人資料
+ */
+export const useUpdateMe = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMe>>, TError,UpdateMeMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMe>>,
+        TError,
+        UpdateMeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMeMutationOptions(options), queryClient);
+    }
+    export type requestAccountDeletionResponse200 = {
   data: AccountDeletion
   status: 200
 }
