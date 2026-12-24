@@ -30,7 +30,7 @@ describe('WorkGrid', () => {
     expect(screen.getByTestId('work-w1').props.style).toEqual(
       expect.objectContaining({ width: '33.3333%', aspectRatio: 9 / 16 }),
     );
-    fireEvent.press(screen.getByTestId('work-w1'));
+    await fireEvent.press(screen.getByTestId('work-w1'));
     expect(onOpen).toHaveBeenCalledWith('w1');
   });
 
@@ -40,7 +40,7 @@ describe('WorkGrid', () => {
     expect(screen.getByText('處理中')).toBeTruthy();
     expect(screen.getByTestId('work-spinner-w1')).toBeTruthy();
     expect(screen.queryByTestId('work-cover-w1')).toBeNull();
-    fireEvent.press(screen.getByTestId('work-w1'));
+    await fireEvent.press(screen.getByTestId('work-w1'));
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -51,7 +51,7 @@ describe('WorkGrid', () => {
 
     expect(screen.getByText('處理失敗')).toBeTruthy();
     expect(screen.getByText('影片超過 120 秒')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('work-w1'));
+    await fireEvent.press(screen.getByTestId('work-w1'));
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -80,14 +80,14 @@ describe('WorkGrid', () => {
     const { onUpload } = await renderGrid([]);
 
     expect(screen.getByText('這裡還沒有作品')).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: '上傳第一支作品' }));
+    await fireEvent.press(screen.getByRole('button', { name: '上傳第一支作品' }));
     expect(onUpload).toHaveBeenCalledTimes(1);
   });
 
   it('shows the owner an upload button above their works, but not visitors', async () => {
     const { onUpload } = await renderGrid([base]);
 
-    fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
+    await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
     expect(onUpload).toHaveBeenCalledTimes(1);
   });
 

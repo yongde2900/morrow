@@ -76,7 +76,7 @@ function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
             {work.failureReason ? <Text style={styles.reason}>{failureReasonText(work.failureReason)}</Text> : null}
           </>
         ) : null}
-        {work.status === 'hidden' ? (
+        {hidden ? (
           <>
             <Text style={styles.status}>已下架</Text>
             {work.hiddenReason ? <Text style={styles.reason}>{work.hiddenReason}</Text> : null}
