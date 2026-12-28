@@ -77,3 +77,11 @@ func (f *fakeVideo) PlaybackURL(videoID string) string {
 func (f *fakeVideo) ThumbnailURL(videoID string, at time.Duration) string {
 	return fmt.Sprintf("https://video.example.com/%s/thumbnails/thumbnail.jpg?time=%ds", videoID, int(at.Seconds()))
 }
+
+func (f *fakeVideo) SignedPlaybackURL(videoID string, exp time.Time) string {
+	return fmt.Sprintf("https://video.example.com/signed/%s/manifest.m3u8?exp=%d", videoID, exp.Unix())
+}
+
+func (f *fakeVideo) SignedThumbnailURL(videoID string, at time.Duration, exp time.Time) string {
+	return fmt.Sprintf("https://video.example.com/signed/%s/thumbnails/thumbnail.jpg?time=%dms&exp=%d", videoID, at.Milliseconds(), exp.Unix())
+}

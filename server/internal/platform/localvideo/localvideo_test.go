@@ -429,3 +429,15 @@ func TestThumbnailRejectsAnInvalidTime(t *testing.T) {
 		}
 	}
 }
+
+// 本機不檢查簽章，簽章網址就是一般網址。
+func TestSignedURLsAreThePlainURLs(t *testing.T) {
+	h, _, _ := newHost(t)
+	exp := time.Now().Add(time.Hour)
+	if got, want := h.SignedPlaybackURL("abc", exp), h.PlaybackURL("abc"); got != want {
+		t.Errorf("SignedPlaybackURL() = %q, want %q", got, want)
+	}
+	if got, want := h.SignedThumbnailURL("abc", 2*time.Second, exp), h.ThumbnailURL("abc", 2*time.Second); got != want {
+		t.Errorf("SignedThumbnailURL() = %q, want %q", got, want)
+	}
+}

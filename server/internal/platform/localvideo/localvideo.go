@@ -257,6 +257,16 @@ func (h *Host) ThumbnailURL(videoID string, at time.Duration) string {
 	return h.cfg.BaseURL + videoPath + videoID + "/thumbnail.jpg?time=" + strconv.FormatFloat(at.Seconds(), 'f', -1, 64) + "s"
 }
 
+// SignedPlaybackURL 回傳 PlaybackURL：本機不檢查簽章。
+func (h *Host) SignedPlaybackURL(videoID string, _ time.Time) string {
+	return h.PlaybackURL(videoID)
+}
+
+// SignedThumbnailURL 回傳 ThumbnailURL：本機不檢查簽章。
+func (h *Host) SignedThumbnailURL(videoID string, at time.Duration, _ time.Time) string {
+	return h.ThumbnailURL(videoID, at)
+}
+
 // serveVideo 處理 /dev/video/<id>.mp4 和 /dev/video/<id>/thumbnail.jpg。
 func (h *Host) serveVideo(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, videoPath)

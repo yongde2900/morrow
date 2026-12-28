@@ -46,8 +46,10 @@ func (f *fakeVideo) Delete(context.Context, string) error { return errors.New("u
 func (f *fakeVideo) Status(context.Context, string) (cloudflare.Event, error) {
 	return cloudflare.Event{}, errors.New("unexpected Status")
 }
-func (f *fakeVideo) PlaybackURL(string) string                 { return "" }
-func (f *fakeVideo) ThumbnailURL(string, time.Duration) string { return "" }
+func (f *fakeVideo) PlaybackURL(string) string                                  { return "" }
+func (f *fakeVideo) ThumbnailURL(string, time.Duration) string                  { return "" }
+func (f *fakeVideo) SignedPlaybackURL(string, time.Time) string                 { return "" }
+func (f *fakeVideo) SignedThumbnailURL(string, time.Duration, time.Time) string { return "" }
 
 type fixture struct {
 	db         *db.DB
@@ -274,5 +276,34 @@ func TestUnhideWorkVideoFailureThenRetry(t *testing.T) {
 	}
 	if n := len(f.actions(t, id)); n != 1 {
 		t.Fatalf("actions = %d, want 1", n)
+	}
+}
+
+// 設計師刪除被管理員下架的作品後，moderation 的紀錄還在。
+func TestDeleteHiddenWorkKeepsModerationActions(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	id, _ := f.newWork(t, "published")
+	if err := f.svc.HideWork(ctx, id, "內容不當"); err != nil {
+		t.Fatalf("HideWork() error = %v", err)
+	}
+	var designerID uuid.UUID
+	if err := f.db.Bun().QueryRowContext(ctx, "SELECT designer_id FROM works WHERE id = ?", id).Scan(&designerID); err != nil {
+		t.Fatal(err)
+	}
+	inserter, err := river.NewInserter(f.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workSvc := work.NewService(f.db, designer.NewService(f.db, auth.NewService(f.db, nil)), f.fake, inserter)
+
+	if err := workSvc.Delete(ctx, designerID, id); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM works WHERE id = ?", id); n != 0 {
+		t.Errorf("work still exists")
+	}
+	if acts := f.actions(t, id); len(acts) != 1 || acts[0].Action != "hide" {
+		t.Fatalf("actions = %+v, want the hide record kept", acts)
 	}
 }

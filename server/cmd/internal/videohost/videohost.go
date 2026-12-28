@@ -54,9 +54,16 @@ func newCloudflare() (work.VideoHost, error) {
 		AccountID:    get("CLOUDFLARE_ACCOUNT_ID"),
 		Token:        get("CLOUDFLARE_STREAM_TOKEN"),
 		CustomerCode: get("CLOUDFLARE_STREAM_CUSTOMER_CODE"),
+		SigningKeyID: get("CLOUDFLARE_STREAM_SIGNING_KEY_ID"),
 	}
+	keyPEM := get("CLOUDFLARE_STREAM_SIGNING_KEY_PEM")
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("VIDEO_HOST=cloudflare 需要設定 %s", strings.Join(missing, "、"))
 	}
+	key, err := cloudflare.ParseSigningKey(keyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("CLOUDFLARE_STREAM_SIGNING_KEY_PEM 無法使用：%w", err)
+	}
+	cfg.SigningKey = key
 	return cloudflare.NewStream(cfg, &http.Client{Timeout: requestTimeout}), nil
 }

@@ -31,14 +31,14 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 	if p, err := s.ListPublished(ctx, me, ""); err != nil || len(p.Items) != 0 {
 		t.Errorf("ListPublished() = %v, %v; want no works", p, err)
 	}
-	if _, err := s.Get(ctx, mine); !errors.Is(err, ErrWorkNotFound) {
+	if _, err := s.Get(ctx, mine, uuid.Nil); !errors.Is(err, ErrWorkNotFound) {
 		t.Errorf("Get() error = %v, want ErrWorkNotFound", err)
 	}
 	tags, err := s.SearchTags(ctx, CategoryHair, "bob")
 	if err != nil || len(tags) != 1 || tags[0].WorkCount != 1 {
 		t.Errorf("SearchTags() = %v, %v; want workCount 1 (only the other designer's work)", tags, err)
 	}
-	if p, err := s.ListMine(ctx, me, ""); err != nil || len(p.Items) != 2 {
+	if p, err := s.ListMine(ctx, me, FilterAll, ""); err != nil || len(p.Items) != 2 {
 		t.Errorf("ListMine() = %v, %v; want both works", p, err)
 	}
 	if got := countRows(t, d, "SELECT count(*) FROM works WHERE owner_hidden_at IS NOT NULL AND id IN (?, ?)", mine, processing); got != 2 {
@@ -51,7 +51,7 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, me) }); err != nil {
 		t.Fatalf("UnhideUser() error = %v", err)
 	}
-	if _, err := s.Get(ctx, mine); err != nil {
+	if _, err := s.Get(ctx, mine, uuid.Nil); err != nil {
 		t.Errorf("Get() after UnhideUser error = %v", err)
 	}
 	tags, err = s.SearchTags(ctx, CategoryHair, "bob")

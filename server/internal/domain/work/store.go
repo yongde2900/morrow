@@ -88,6 +88,18 @@ func (s *txStore) lockOwnWork(ctx context.Context, designerID, workID uuid.UUID)
 	return w, nil
 }
 
+// updateManaged 寫入 w 的 unlisted_at 和 pinned_at。
+func (s *store) updateManaged(ctx context.Context, w *Work) error {
+	_, err := s.db.NewUpdate().Model(w).Column("unlisted_at", "pinned_at").WherePK().Exec(ctx)
+	return err
+}
+
+// updateContent 寫入 w 的描述、標籤、關聯服務和封面時間。
+func (s *store) updateContent(ctx context.Context, w *Work) error {
+	_, err := s.db.NewUpdate().Model(w).Column("description", "tag_ids", "service_id", "cover_time_ms").WherePK().Exec(ctx)
+	return err
+}
+
 // deleteWork 刪除作品。
 func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	_, err := s.db.NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
@@ -177,14 +189,16 @@ func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, li
 	return works, err
 }
 
-// listWorks 回傳設計師的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
-// publishedOnly 時只回傳已發布且 owner_hidden_at 為空的。
-func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOnly, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
+// publicWorks 只留下顧客看得到的作品（Work.Public 的 SQL 版本）。
+func publicWorks(q *bun.SelectQuery) *bun.SelectQuery {
+	return q.Where("status = ?", StatusPublished).Where("unlisted_at IS NULL").Where("owner_hidden_at IS NULL")
+}
+
+// listWorks 回傳設計師沒置頂的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
+// where 加上篩選條件。
+func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, where func(*bun.SelectQuery) *bun.SelectQuery, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
 	var works []Work
-	q := s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID)
-	if publishedOnly {
-		q = q.Where("status = ?", StatusPublished).Where("owner_hidden_at IS NULL")
-	}
+	q := where(s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID).Where("pinned_at IS NULL"))
 	if hasCursor {
 		q = q.Where("(created_at, id) < (?, ?)", before, beforeID)
 	}
@@ -192,34 +206,23 @@ func (s *store) listWorks(ctx context.Context, designerID uuid.UUID, publishedOn
 	return works, err
 }
 
-// feedWorks 回傳所有設計師已發布、沒有被隱藏帳號遮住的作品，依 published_at 由新到舊。
+// pinnedWorks 回傳設計師置頂的作品，後置頂的在前。
+func (s *store) pinnedWorks(ctx context.Context, designerID uuid.UUID, where func(*bun.SelectQuery) *bun.SelectQuery) ([]Work, error) {
+	var works []Work
+	err := where(s.db.NewSelect().Model(&works).Where("designer_id = ?", designerID).Where("pinned_at IS NOT NULL")).
+		OrderExpr("pinned_at DESC, id DESC").Scan(ctx)
+	return works, err
+}
+
+// feedWorks 回傳所有設計師顧客看得到的作品，依 published_at 由新到舊。
 func (s *store) feedWorks(ctx context.Context, hasCursor bool, before time.Time, beforeID uuid.UUID, limit int) ([]Work, error) {
 	var works []Work
-	q := s.db.NewSelect().Model(&works).
-		Where("status = ?", StatusPublished).
-		Where("owner_hidden_at IS NULL")
+	q := publicWorks(s.db.NewSelect().Model(&works))
 	if hasCursor {
 		q = q.Where("(published_at, id) < (?, ?)", before, beforeID)
 	}
 	err := q.OrderExpr("published_at DESC, id DESC").Limit(int64(limit)).Scan(ctx)
 	return works, err
-}
-
-// publishedWork 回傳已發布且 owner_hidden_at 為空的作品；沒有時回傳 ErrWorkNotFound。
-func (s *store) publishedWork(ctx context.Context, id uuid.UUID) (*Work, error) {
-	w := new(Work)
-	err := s.db.NewSelect().Model(w).
-		Where("id = ?", id).
-		Where("status = ?", StatusPublished).
-		Where("owner_hidden_at IS NULL").
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrWorkNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return w, nil
 }
 
 // tagsByID 一次取出 ids 的標籤；沒有 ids 時不查詢。
@@ -249,7 +252,7 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 		TableExpr("style_tags AS t").
 		ColumnExpr("t.id, t.category_id, t.name, t.created_at").
 		ColumnExpr("count(w.id) AS work_count").
-		Join("LEFT JOIN works AS w ON w.tag_ids @> ARRAY[t.id] AND w.status = ? AND w.owner_hidden_at IS NULL", StatusPublished).
+		Join("LEFT JOIN works AS w ON w.tag_ids @> ARRAY[t.id] AND w.status = ? AND w.unlisted_at IS NULL AND w.owner_hidden_at IS NULL", StatusPublished).
 		Where("t.category_id = ?", category).
 		GroupExpr("t.id").
 		Limit(int64(limit))
@@ -289,6 +292,14 @@ func (s *store) setStatus(ctx context.Context, id uuid.UUID, status Status, reas
 		Set("hidden_reason = ?", reason).
 		Where("id = ?", id).
 		Exec(ctx)
+	return err
+}
+
+// hideWork 把作品改成 hidden、記下原因，並取消置頂；unlisted_at 不動。
+func (s *store) hideWork(ctx context.Context, id uuid.UUID, reason string) error {
+	_, err := s.db.NewUpdate().Model((*Work)(nil)).
+		Set("status = ?", StatusHidden).Set("hidden_reason = ?", reason).Set("pinned_at = NULL").
+		Where("id = ?", id).Exec(ctx)
 	return err
 }
 

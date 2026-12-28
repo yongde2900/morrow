@@ -58,17 +58,20 @@ export const CreateMyWorkResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
-})
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得'),
+  "coverTimeMs": zod.int().optional().describe('封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得')
 }),
   "uploadUrl": zod.string().describe('一次性的 tus 上傳網址，大小是 sizeBytes，6 小時後失效')
 })
@@ -78,7 +81,8 @@ export const CreateMyWorkResponse = zod.object({
  * @summary 自己的作品
  */
 export const ListMyWorksQueryParams = zod.object({
-  "cursor": zod.string().optional().describe('上一頁回傳的 nextCursor；沒填表示第一頁')
+  "cursor": zod.string().optional().describe('上一頁回傳的 nextCursor；沒填表示第一頁'),
+  "filter": zod.enum(['published', 'unlisted', 'hidden']).optional().describe('不帶時是全部')
 })
 
 export const ListMyWorksResponse = zod.object({
@@ -97,30 +101,123 @@ export const ListMyWorksResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
-})
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得'),
+  "coverTimeMs": zod.int().optional().describe('封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得')
 })),
   "nextCursor": zod.string().optional().describe('有下一頁時才有；當作下一次請求的 cursor')
 })
 
 /**
- * 只有處理中的作品可以取消（`WORK_NOT_CANCELLABLE`）。
- * @summary 取消上傳
+ * 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+ * @summary 下架、重新上架、置頂自己的作品
+ */
+export const UpdateMyWorkParams = zod.object({
+  "workId": zod.string()
+})
+
+export const UpdateMyWorkBody = zod.object({
+  "unlisted": zod.boolean().optional(),
+  "pinned": zod.boolean().optional()
+})
+
+export const UpdateMyWorkResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "description": zod.string().describe('沒填時是空字串'),
+  "tags": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+})).describe('依設計師填寫的順序'),
+  "service": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
+}).optional(),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "durationMs": zod.int().optional().describe('轉檔完成後才有'),
+  "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "publishedAt": zod.iso.datetime({"offset":true}).optional(),
+  "designer": zod.object({
+  "userId": zod.string(),
+  "displayName": zod.string()
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得'),
+  "coverTimeMs": zod.int().optional().describe('封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得')
+})
+
+/**
+ * 任何狀態都能刪；影片會在背景刪除。
+ * @summary 刪除自己的作品
  */
 export const CancelMyWorkParams = zod.object({
   "workId": zod.string()
 })
 
 export const CancelMyWorkResponse = zod.void()
+
+/**
+ * 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+ * @summary 編輯自己作品的描述、標籤、關聯服務和封面
+ */
+export const UpdateMyWorkContentParams = zod.object({
+  "workId": zod.string()
+})
+
+export const UpdateMyWorkContentBody = zod.object({
+  "description": zod.string(),
+  "tags": zod.array(zod.string()).describe('1 到 5 個；依設計師填寫的順序'),
+  "serviceId": zod.string().optional().describe('沒送就是不關聯服務'),
+  "coverTimeMs": zod.int().describe('封面取影片的第幾毫秒，要小於影片長度')
+})
+
+export const UpdateMyWorkContentResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "description": zod.string().describe('沒填時是空字串'),
+  "tags": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+})).describe('依設計師填寫的順序'),
+  "service": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "price": zod.int().describe('新台幣整數'),
+  "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
+  "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
+}).optional(),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "durationMs": zod.int().optional().describe('轉檔完成後才有'),
+  "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "publishedAt": zod.iso.datetime({"offset":true}).optional(),
+  "designer": zod.object({
+  "userId": zod.string(),
+  "displayName": zod.string()
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得'),
+  "coverTimeMs": zod.int().optional().describe('封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得')
+})
 
 /**
  * @summary 設計師已發布的作品
@@ -149,23 +246,26 @@ export const ListDesignerWorksResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
-})
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得'),
+  "coverTimeMs": zod.int().optional().describe('封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得')
 })),
   "nextCursor": zod.string().optional().describe('有下一頁時才有；當作下一次請求的 cursor')
 })
 
 /**
- * @summary 取得已發布的作品
+ * @summary 取得已發布的作品；設計師本人也能取得自己已下架的作品
  */
 export const GetWorkParams = zod.object({
   "workId": zod.string()
@@ -186,16 +286,19 @@ export const GetWorkResponse = zod.object({
   "priceIsStarting": zod.boolean().describe('true 時價格顯示「起」'),
   "durationMinutes": zod.int().optional().describe('服務時間（分鐘）；沒填時不出現')
 }).optional(),
-  "coverUrl": zod.string().optional().describe('已發布時才有'),
-  "playbackUrl": zod.string().optional().describe('已發布時才有'),
+  "coverUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
+  "playbackUrl": zod.string().optional().describe('顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有'),
   "durationMs": zod.int().optional().describe('轉檔完成後才有'),
   "failureReason": zod.enum(['transcode_failed', 'upload_expired', 'not_vertical', 'too_long']).optional(),
-  "hiddenReason": zod.string().optional().describe('下架原因，只在自己的作品清單裡 hidden 時有值'),
+  "hiddenReason": zod.string().optional().describe('下架原因，只在設計師本人看自己已下架的作品時有值'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "publishedAt": zod.iso.datetime({"offset":true}).optional(),
   "designer": zod.object({
   "userId": zod.string(),
   "displayName": zod.string()
-})
+}),
+  "unlisted": zod.boolean().optional().describe('設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得'),
+  "pinned": zod.boolean().optional().describe('置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得'),
+  "coverTimeMs": zod.int().optional().describe('封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得')
 })
 
