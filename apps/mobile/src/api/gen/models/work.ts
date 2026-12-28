@@ -37,4 +37,6 @@ export interface Work {
   unlisted?: boolean;
   /** 置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得 */
   pinned?: boolean;
+  /** 封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得 */
+  coverTimeMs?: number;
 }

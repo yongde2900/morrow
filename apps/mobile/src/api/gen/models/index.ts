@@ -39,6 +39,7 @@ export * from './styleTag';
 export * from './styleTagList';
 export * from './user';
 export * from './work';
+export * from './workContentInput';
 export * from './workDesigner';
 export * from './workFailureReason';
 export * from './workInput';

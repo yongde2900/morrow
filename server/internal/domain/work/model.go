@@ -16,7 +16,9 @@ var (
 	ErrInvalidTags        = apperr.New("INVALID_TAGS", http.StatusUnprocessableEntity, "請選擇 1 到 5 個標籤")
 	ErrInvalidTag         = apperr.New("INVALID_TAG", http.StatusUnprocessableEntity, "標籤需要 1 到 20 個字，不能包含空白或 #")
 	ErrInvalidCoverTime   = apperr.New("INVALID_COVER_TIME", http.StatusUnprocessableEntity, "封面時間需要 0 到 120000 毫秒")
-	ErrVideoTooLarge      = apperr.New("VIDEO_TOO_LARGE", http.StatusRequestEntityTooLarge, "影片檔案需要在 1 GiB 以內")
+	// ErrCoverAfterEnd 和 ErrInvalidCoverTime 同一個 code：App 不必分辨，只是 title 不同。
+	ErrCoverAfterEnd = apperr.New("INVALID_COVER_TIME", http.StatusUnprocessableEntity, "封面時間需要在影片長度以內")
+	ErrVideoTooLarge = apperr.New("VIDEO_TOO_LARGE", http.StatusRequestEntityTooLarge, "影片檔案需要在 1 GiB 以內")
 
 	ErrWorkNotFound       = apperr.New("WORK_NOT_FOUND", http.StatusNotFound, "找不到這個作品")
 	ErrWorkStatusConflict = apperr.New("WORK_STATUS_CONFLICT", http.StatusConflict, "作品目前的狀態不能做這個操作")
