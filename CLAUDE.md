@@ -6,7 +6,11 @@
 
 每一輪只處理一個子功能，依序使用 superpowers skills：using-git-worktrees → brainstorming → writing-plans → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。先開 worktree，spec 和 plan 都 commit 在這輪的分支上，跟著 PR 合併；main 只透過 PR 改變。
 
-開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
+開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/dev-workflow.md`（每一步的產出、Herdr agent 的分工和審查方式、定期審查）。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
+
+`docs/superpowers/` 底下的 spec 和 plan 只是各輪的歷程紀錄，不放現行規則，也不從其他文件指向它們當作規則。規則寫在本文件；太長的細節放在 `docs/` 底下，再從這裡指過去。
+
+開始一輪之前，查最新的 `audit/*` tag 之後 main 合併了幾個 commit（指令見 `docs/dev-workflow.md` 的「定期審查」），6 個以上或還沒有任何 `audit/*` tag 時，先提醒使用者做定期審查，由使用者決定先審查還是先做這一輪。
 
 ### 一個 PR 只改一端
 
