@@ -8,6 +8,8 @@
 
 開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
 
+開始一輪之前，查最新的 `audit/*` tag 之後 main 合併了幾個 commit（指令見 A.6），6 個以上或還沒有任何 `audit/*` tag 時，先提醒使用者做定期審查，由使用者決定先審查還是先做這一輪。
+
 ### 一個 PR 只改一端
 
 一個 PR 只能改 server 端或 App 端其中一邊。
