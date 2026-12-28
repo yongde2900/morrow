@@ -10,6 +10,64 @@ import (
 	"github.com/yongde2900/morrow/server/internal/domain/designer"
 )
 
+// ContentInput 是作品的內容；ServiceID 是 nil 時不關聯服務。
+type ContentInput struct {
+	Description string
+	Tags        []string
+	ServiceID   *uuid.UUID
+	CoverTimeMS int
+}
+
+// UpdateContent 更新自己作品的描述、標籤、關聯服務和封面時間。
+// 只有 published（含自己下架）和 hidden 可以編輯，其他狀態回傳 ErrWorkStatusConflict；不是自己的作品回傳 ErrWorkNotFound。
+// 服務不是自己的或不存在時回傳 designer.ErrServiceNotFound；封面時間不小於影片長度時回傳 ErrCoverAfterEnd。
+// 不改狀態、下架、置頂、published_at，也不呼叫影片服務（封面網址只是 time 參數）。
+func (s *Service) UpdateContent(ctx context.Context, designerID, workID uuid.UUID, in ContentInput) (*Detail, error) {
+	description, err := normalizeDescription(in.Description)
+	if err != nil {
+		return nil, err
+	}
+	tagNames, err := normalizeTags(in.Tags)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCoverTime(in.CoverTimeMS); err != nil {
+		return nil, err
+	}
+	if _, err := s.ownServiceItem(ctx, designerID, in.ServiceID); err != nil {
+		return nil, err
+	}
+	var w *Work
+	err = s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		var err error
+		if w, err = st.lockOwnWork(ctx, designerID, workID); err != nil {
+			return err
+		}
+		if w.Status != StatusPublished && w.Status != StatusHidden {
+			return ErrWorkStatusConflict
+		}
+		// published、hidden 都轉檔完成過，一定有長度。
+		if w.DurationMS != nil && in.CoverTimeMS >= *w.DurationMS {
+			return ErrCoverAfterEnd
+		}
+		tags, err := st.ensureTags(ctx, tagNames)
+		if err != nil {
+			return err
+		}
+		w.TagIDs = make([]uuid.UUID, len(tags))
+		for i, tag := range tags {
+			w.TagIDs[i] = tag.ID
+		}
+		w.Description, w.ServiceID, w.CoverTimeMS = description, in.ServiceID, in.CoverTimeMS
+		return st.updateContent(ctx, w)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.ownDetail(ctx, designerID, w)
+}
+
 // UpdateInput 是設計師對自己作品的操作；欄位是 nil 時不改。
 type UpdateInput struct {
 	Unlisted *bool
@@ -63,15 +121,7 @@ func (s *Service) Update(ctx context.Context, designerID, workID uuid.UUID, in U
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.designer.Designer(ctx, designerID)
-	if err != nil {
-		return nil, err
-	}
-	details, err := s.details(ctx, []Work{*w}, map[uuid.UUID]designer.Designer{designerID: *d})
-	if err != nil {
-		return nil, err
-	}
-	return &details[0], nil
+	return s.ownDetail(ctx, designerID, w)
 }
 
 // Delete 刪除自己的作品（任何狀態），在同一個交易裡排 DeleteVideoArgs 刪影片。
@@ -88,4 +138,33 @@ func (s *Service) Delete(ctx context.Context, designerID, workID uuid.UUID) erro
 		}
 		return s.inserter.InsertTx(ctx, tx, DeleteVideoArgs{VideoID: w.VideoID}, nil)
 	})
+}
+
+// ownServiceItem 回傳設計師自己的服務；id 是 nil 時回傳 nil。不是自己的或不存在時回傳 designer.ErrServiceNotFound。
+func (s *Service) ownServiceItem(ctx context.Context, designerID uuid.UUID, id *uuid.UUID) (*designer.ServiceItem, error) {
+	if id == nil {
+		return nil, nil
+	}
+	items, err := s.designer.ServiceItemsByID(ctx, []uuid.UUID{*id})
+	if err != nil {
+		return nil, err
+	}
+	found, ok := items[*id]
+	if !ok || found.DesignerID != designerID {
+		return nil, designer.ErrServiceNotFound
+	}
+	return &found, nil
+}
+
+// ownDetail 組出設計師自己作品的 Detail。
+func (s *Service) ownDetail(ctx context.Context, designerID uuid.UUID, w *Work) (*Detail, error) {
+	d, err := s.designer.Designer(ctx, designerID)
+	if err != nil {
+		return nil, err
+	}
+	details, err := s.details(ctx, []Work{*w}, map[uuid.UUID]designer.Designer{designerID: *d})
+	if err != nil {
+		return nil, err
+	}
+	return &details[0], nil
 }

@@ -94,6 +94,12 @@ func (s *store) updateManaged(ctx context.Context, w *Work) error {
 	return err
 }
 
+// updateContent 寫入 w 的描述、標籤、關聯服務和封面時間。
+func (s *store) updateContent(ctx context.Context, w *Work) error {
+	_, err := s.db.NewUpdate().Model(w).Column("description", "tag_ids", "service_id", "cover_time_ms").WherePK().Exec(ctx)
+	return err
+}
+
 // deleteWork 刪除作品。
 func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	_, err := s.db.NewDelete().Model((*Work)(nil)).Where("id = ?", id).Exec(ctx)
