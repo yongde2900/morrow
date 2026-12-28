@@ -84,6 +84,8 @@
 
   `flow` 之間不互相 import（流程之間需要共用時，把共用的部分放回領域）。
 
+  `make test` 會跑 `server/internal/importrules` 的測試，依上面兩張表檢查每個 package（含測試檔）的 import，違反或新增了表上沒有的 package 都會失敗。改表時一起改那個測試。
+
   `worker` 和 `handler` 一樣是外部事件的入口（River 的工作），只負責收到工作後呼叫 `Service`，不放商業邏輯。只跟一個領域有關的工作直接呼叫該領域；跨領域的工作呼叫 `flow`。River 的分工：
 
   - 工作的參數型別（`JobArgs`）放在發起工作的領域或流程 package，讓它能在自己的交易裡排工作，不必 import `worker`。
