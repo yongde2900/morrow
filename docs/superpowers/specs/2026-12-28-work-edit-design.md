@@ -47,7 +47,7 @@ func (s *Service) UpdateContent(ctx context.Context, designerID, workID uuid.UUI
 ```
 
 - 驗證沿用上傳（`Create`）：`normalizeDescription`、`normalizeTags`、`validateCoverTime`，服務用 `designer.ServiceItemsByID` 檢查是自己的。這些在交易外先做。
-- 交易裡：`lockWork` 鎖作品 → 檢查擁有者和狀態 → `cover_time_ms < duration_ms`（published、hidden 的作品一定有 `duration_ms`）→ `ensureTags` → 更新 `description`、`tag_ids`、`service_id`、`cover_time_ms`。
+- 交易裡：`lockOwnWork` 鎖自己的作品 → 檢查狀態 → `cover_time_ms < duration_ms`（published、hidden 的作品一定有 `duration_ms`）→ `ensureTags` → 更新 `description`、`tag_ids`、`service_id`、`cover_time_ms`。
 - 新錯誤 `ErrCoverAfterEnd = apperr.New("INVALID_COVER_TIME", 422, "封面時間需要在影片長度以內")`：和 `ErrInvalidCoverTime` 同一個 code，App 不用分辨。
 - 不再被任何作品使用的標籤留著（和上傳一致）；標籤作品數是查詢時算的，自動正確。
 
@@ -103,7 +103,7 @@ components:
 ```
 
 - 回應的 `Work` 照 `MediaURLs` 的規則給網址（公開的用公開網址，已下架、被管理員下架的用簽章網址）。
-- 錯誤：`INVALID_DESCRIPTION`、`INVALID_TAGS`、`INVALID_TAG`、`INVALID_COVER_TIME`、`SERVICE_NOT_FOUND`（422）、`WORK_NOT_FOUND`（404）、`WORK_STATUS_CONFLICT`（409）。
+- 錯誤：`INVALID_DESCRIPTION`、`INVALID_TAGS`、`INVALID_TAG`、`INVALID_COVER_TIME`（422）、`SERVICE_NOT_FOUND`、`WORK_NOT_FOUND`（404）、`WORK_STATUS_CONFLICT`（409）。
 - `make breaking` 要確認沒有 breaking change（新增端點和回應欄位）。
 
 ## App
@@ -114,7 +114,7 @@ components:
 
 ### 編輯頁（`app/works/edit/[id].tsx`，和上傳頁 `app/works/new.tsx` 放在一起）
 
-- 只負責組合：`useWork(id)` 取作品（本人看得到自己下架的作品，含簽章播放網址）、`useDesignerProfile(自己的 id)` 取服務清單（和上傳頁一樣）、`UploadForm`、儲存的 hook。
+- 只負責組合：`useEditWork(id)` 取作品（本人看得到自己下架的作品，含簽章播放網址）並儲存、`useDesignerProfile(自己的 id)` 取服務清單（和上傳頁一樣）、`UploadForm`。
 - 載入中、載入失敗、作品不是可編輯的狀態時用 `ScreenMessage`（「無法載入作品，請返回後再試一次」）。
 - 儲存成功回到上一頁（作品管理頁）。
 
@@ -124,11 +124,11 @@ components:
 - 有 `initial` 時：標題「編輯作品」、不顯示「更換影片」、影片固定是 `initial.video`（播放網址），各欄位帶入原本的值；沒有 `initial` 時和現在完全一樣。
 - `CoverPicker` 新增 `initialMs?`：進度條一開始停在原本的封面（現在固定是 `defaultCoverTimeMs`）。
 
-### 儲存（`features/work/hooks/useUpdateWorkContent.ts`）
+### 取得和儲存（`features/work/hooks/useEditWork.ts`）
 
-- `PUT /v1/me/works/{id}/content`。
+- `useEditWork(id, designerId)`：用 `useWork(id)` 取作品、`editInitial(work)` 轉成表單初始值（不能編輯時是 `undefined`），儲存呼叫 `PUT /v1/me/works/{id}/content`。
 - 成功：讓 `GET /v1/me/works`（所有篩選）、自己的 `GET /v1/designers/{id}/works`、這支作品的 `GET /v1/works/{id}` 失效。
-- 失敗：描述、標籤、封面、服務的錯誤沿用上傳時的訊息；`WORK_STATUS_CONFLICT` →「作品狀態已經改變，請重新整理」；`WORK_NOT_FOUND` →「這支作品已經不存在」；其他 →「儲存失敗，請稍後再試」。
+- 失敗：描述、標籤、封面、服務的錯誤沿用上傳時的訊息；`WORK_STATUS_CONFLICT` →「作品狀態已經改變，請重新整理」；`WORK_NOT_FOUND` →「這支作品已經不存在」；其他沿用上傳的 `workErrorMessage`。
 
 ### 分支
 
