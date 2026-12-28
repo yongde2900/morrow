@@ -270,7 +270,20 @@ func TestWorksFeedIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(def, "(published_at DESC, id DESC)") || !strings.Contains(def, "WHERE") {
+	if !strings.Contains(def, "(published_at DESC, id DESC)") || !strings.Contains(def, "WHERE") || !strings.Contains(def, "unlisted_at IS NULL") {
+		t.Errorf("indexdef = %s", def)
+	}
+}
+
+func TestWorksPinnedIndex(t *testing.T) {
+	d := dbtest.New(t)
+	var def string
+	err := d.Bun().QueryRowContext(context.Background(),
+		`SELECT indexdef FROM pg_indexes WHERE tablename = 'works' AND indexname = 'works_pinned'`).Scan(&def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(def, "(designer_id, pinned_at DESC)") || !strings.Contains(def, "pinned_at IS NOT NULL") {
 		t.Errorf("indexdef = %s", def)
 	}
 }

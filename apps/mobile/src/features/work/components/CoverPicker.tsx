@@ -12,8 +12,11 @@ export type CoverPickerHandle = {
   stopPlayback: () => number | undefined;
 };
 
+export type CoverVideo = Pick<PickedVideo, 'uri' | 'durationMs'>;
+
 type Props = {
-  video: PickedVideo;
+  video: CoverVideo;
+  initialMs?: number; // 編輯時停在原本的封面；沒給時用 defaultCoverTimeMs
   disabled?: boolean;
   onChange: (coverTimeMs: number) => void;
   ref?: Ref<CoverPickerHandle>;
@@ -30,11 +33,12 @@ const seekTo = (player: VideoPlayer, ms: number) => {
 };
 
 // CoverPicker 是影片預覽和進度條：封面就是影片目前停的位置。
-export function CoverPicker({ video, disabled, onChange, ref }: Props) {
+export function CoverPicker({ video, initialMs, disabled, onChange, ref }: Props) {
   const { durationMs } = video;
   // 封面要比影片長度小：server 遇到等於長度的值會改截倒數 1 秒。
   const lastMs = Math.max(Math.floor(durationMs) - 1, 0);
-  const [timeMs, setTimeMs] = useState(defaultCoverTimeMs(durationMs));
+  const startMs = Math.min(initialMs ?? defaultCoverTimeMs(durationMs), lastMs);
+  const [timeMs, setTimeMs] = useState(startMs);
   const [barWidth, setBarWidth] = useState(0);
   // 播放中（還沒被暫停、拖曳或停用）：只有這時 player 回報的時間才算數，避免拖曳後晚到的事件蓋掉選的位置。
   const following = useRef(false);
@@ -42,7 +46,7 @@ export function CoverPicker({ video, disabled, onChange, ref }: Props) {
     p.muted = true;
     p.loop = false;
     p.timeUpdateEventInterval = 0.1;
-    p.currentTime = defaultCoverTimeMs(durationMs) / 1000;
+    p.currentTime = startMs / 1000;
   });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
 

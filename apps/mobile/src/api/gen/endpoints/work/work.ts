@@ -34,8 +34,10 @@ import type {
   ProblemResponse,
   StyleTagList,
   Work,
+  WorkContentInput,
   WorkInput,
-  WorkPage
+  WorkPage,
+  WorkUpdate
 } from '../../models';
 
 import { fetcher } from '../../../fetcher';
@@ -468,7 +470,102 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
 
 
 
-export type cancelMyWorkResponse204 = {
+export type updateMyWorkResponse200 = {
+  data: Work
+  status: 200
+}
+
+export type updateMyWorkResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateMyWorkResponseSuccess = (updateMyWorkResponse200) & {
+  headers: Headers;
+};
+export type updateMyWorkResponseError = (updateMyWorkResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateMyWorkResponse = (updateMyWorkResponseSuccess | updateMyWorkResponseError)
+
+export const getUpdateMyWorkUrl = (workId: string,) => {
+
+
+
+
+  return `/v1/me/works/${workId}`
+}
+
+/**
+ * 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+ * @summary 下架、重新上架、置頂自己的作品
+ */
+export const updateMyWork = async (workId: string,
+    workUpdate: WorkUpdate, options?: Parameters<typeof fetcher>[1]): Promise<updateMyWorkResponse> => {
+
+  return fetcher<updateMyWorkResponse>(getUpdateMyWorkUrl(workId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateMyWorkMutationKey = () => ['updateMyWork'] as const;
+
+export const getUpdateMyWorkMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyWork>>, TError,UpdateMyWorkMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMyWork>>, TError,UpdateMyWorkMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMyWorkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMyWork>>, UpdateMyWorkMutationVariables> = (props) => {
+          const {workId,data} = props ?? {};
+
+          return  updateMyWork(workId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMyWorkMutationResult = NonNullable<Awaited<ReturnType<typeof updateMyWork>>>
+    export type UpdateMyWorkMutationBody = WorkUpdate
+    export type UpdateMyWorkMutationError = ProblemResponse
+    export type UpdateMyWorkMutationVariables = {workId: string;data: WorkUpdate}
+
+    /**
+ * 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+ * @summary 下架、重新上架、置頂自己的作品
+ */
+export const useUpdateMyWork = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyWork>>, TError,UpdateMyWorkMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMyWork>>,
+        TError,
+        UpdateMyWorkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMyWorkMutationOptions(options), queryClient);
+    }
+    export type cancelMyWorkResponse204 = {
   data: void
   status: 204
 }
@@ -496,8 +593,8 @@ export const getCancelMyWorkUrl = (workId: string,) => {
 }
 
 /**
- * 只有處理中的作品可以取消（`WORK_NOT_CANCELLABLE`）。
- * @summary 取消上傳
+ * 任何狀態都能刪；影片會在背景刪除。
+ * @summary 刪除自己的作品
  */
 export const cancelMyWork = async (workId: string, options?: Parameters<typeof fetcher>[1]): Promise<cancelMyWorkResponse> => {
 
@@ -549,8 +646,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CancelMyWorkMutationVariables = {workId: string}
 
     /**
- * 只有處理中的作品可以取消（`WORK_NOT_CANCELLABLE`）。
- * @summary 取消上傳
+ * 任何狀態都能刪；影片會在背景刪除。
+ * @summary 刪除自己的作品
  */
 export const useCancelMyWork = <TError = ProblemResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelMyWork>>, TError,CancelMyWorkMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
@@ -561,6 +658,101 @@ export const useCancelMyWork = <TError = ProblemResponse,
         TContext
       > => {
       return useMutation(getCancelMyWorkMutationOptions(options), queryClient);
+    }
+    export type updateMyWorkContentResponse200 = {
+  data: Work
+  status: 200
+}
+
+export type updateMyWorkContentResponseDefault = {
+  data: ProblemResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateMyWorkContentResponseSuccess = (updateMyWorkContentResponse200) & {
+  headers: Headers;
+};
+export type updateMyWorkContentResponseError = (updateMyWorkContentResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateMyWorkContentResponse = (updateMyWorkContentResponseSuccess | updateMyWorkContentResponseError)
+
+export const getUpdateMyWorkContentUrl = (workId: string,) => {
+
+
+
+
+  return `/v1/me/works/${workId}/content`
+}
+
+/**
+ * 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+ * @summary 編輯自己作品的描述、標籤、關聯服務和封面
+ */
+export const updateMyWorkContent = async (workId: string,
+    workContentInput: WorkContentInput, options?: Parameters<typeof fetcher>[1]): Promise<updateMyWorkContentResponse> => {
+
+  return fetcher<updateMyWorkContentResponse>(getUpdateMyWorkContentUrl(workId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workContentInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateMyWorkContentMutationKey = () => ['updateMyWorkContent'] as const;
+
+export const getUpdateMyWorkContentMutationOptions = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyWorkContent>>, TError,UpdateMyWorkContentMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMyWorkContent>>, TError,UpdateMyWorkContentMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMyWorkContentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMyWorkContent>>, UpdateMyWorkContentMutationVariables> = (props) => {
+          const {workId,data} = props ?? {};
+
+          return  updateMyWorkContent(workId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMyWorkContentMutationResult = NonNullable<Awaited<ReturnType<typeof updateMyWorkContent>>>
+    export type UpdateMyWorkContentMutationBody = WorkContentInput
+    export type UpdateMyWorkContentMutationError = ProblemResponse
+    export type UpdateMyWorkContentMutationVariables = {workId: string;data: WorkContentInput}
+
+    /**
+ * 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+ * @summary 編輯自己作品的描述、標籤、關聯服務和封面
+ */
+export const useUpdateMyWorkContent = <TError = ProblemResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyWorkContent>>, TError,UpdateMyWorkContentMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMyWorkContent>>,
+        TError,
+        UpdateMyWorkContentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMyWorkContentMutationOptions(options), queryClient);
     }
     export type listDesignerWorksResponse200 = {
   data: WorkPage

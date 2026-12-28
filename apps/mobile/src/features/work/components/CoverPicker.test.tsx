@@ -253,4 +253,10 @@ describe('CoverPicker', () => {
     expect(mockPlayer.currentTime).toBe(1);
     expect(onChange).toHaveBeenLastCalledWith(1000);
   });
+
+  it('starts at initialMs when given', async () => {
+    await renderPicker({ initialMs: 4_200 });
+    expect(mockPlayer.currentTime).toBe(4.2);
+    expect(screen.getByText('0:04')).toBeOnTheScreen();
+  });
 });
