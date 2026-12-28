@@ -40,13 +40,13 @@ afterAll(() => {
   global.fetch = originalFetch;
 });
 
-type Props = Partial<Parameters<typeof UploadForm>[0]>;
+type Props = Partial<React.ComponentProps<typeof UploadForm>> & Record<string, unknown>;
 const renderForm = async (props: Props = {}) => {
   const onSubmit = jest.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await render(
     <QueryClientProvider client={client}>
-      <UploadForm services={[]} submitting={false} onSubmit={onSubmit} {...props} />
+      <UploadForm services={[]} submitting={false} onSubmit={onSubmit} {...(props as object)} />
     </QueryClientProvider>,
   );
   return { onSubmit };
@@ -397,5 +397,32 @@ describe('UploadForm', () => {
     await renderForm({ error: '只有設計師可以上傳作品' });
     await choose();
     expect(screen.getByRole('alert')).toHaveTextContent('只有設計師可以上傳作品');
+  });
+});
+
+describe('edit mode', () => {
+  const initial = {
+    video: { uri: 'https://video.example/signed/manifest.m3u8', durationMs: 20_000 },
+    coverTimeMs: 4_000,
+    description: '原本的描述',
+    tags: ['層次剪'],
+    serviceId: 's1',
+  };
+
+  it('fills in the work and has no video picker', async () => {
+    await renderForm({ initial, services });
+    expect(screen.getByRole('header', { name: '編輯作品' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('作品描述')).toHaveDisplayValue('原本的描述');
+    expect(screen.getByRole('button', { name: /關聯服務（選填）染髮/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '更換影片' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '新增影片' })).toBeNull();
+    expect(mockSources).toEqual(['https://video.example/signed/manifest.m3u8']);
+  });
+
+  it('submits the edited fields without a video', async () => {
+    const { onSubmit } = await renderForm({ initial, services });
+    await fireEvent.changeText(screen.getByLabelText('作品描述'), '新的描述');
+    await press('儲存變更');
+    expect(onSubmit).toHaveBeenCalledWith({ coverTimeMs: 4_000, description: '新的描述', tags: ['層次剪'], serviceId: 's1' });
   });
 });

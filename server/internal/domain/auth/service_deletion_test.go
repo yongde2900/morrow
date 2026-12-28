@@ -27,7 +27,7 @@ const testEmail, testPassword = "amy@example.com", "correct-horse"
 
 func registerUser(t *testing.T, s *Service, email string) *AuthResult {
 	t.Helper()
-	res, err := s.Register(context.Background(), email, testPassword)
+	res, err := s.Register(context.Background(), email, testPassword, "")
 	if err != nil {
 		t.Fatal(err)
 	}

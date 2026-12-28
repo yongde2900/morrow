@@ -38,7 +38,7 @@ jest.mock('@/api/gen/endpoints/designer/designer', () => {
 jest.mock('@/api/gen/endpoints/auth/auth', () => ({
   getGetMeQueryKey: () => ['/v1/me'],
   useGetMe: () => ({
-    data: { status: 200, data: { id: 'u1', email: 'amy@example.com', isDesigner: mockIsDesigner } },
+    data: { status: 200, data: { id: 'u1', email: 'amy@example.com', nickname: 'Amy', createdAt: '2026-12-09T00:00:00Z', isDesigner: mockIsDesigner } },
     isLoading: false,
     refetch: mockRefetchMe,
   }),
@@ -209,8 +209,8 @@ describe('ApplicationScreen', () => {
 describe('MeScreen designer entry', () => {
   it.each([
     [null, '申請成為設計師', '/designer/apply'],
-    [application('pending'), '設計師申請審核中', '/designer/application'],
-    [application('rejected'), '申請未通過，查看原因', '/designer/application'],
+    [application('pending'), '申請狀態', '/designer/application'],
+    [application('rejected'), '申請狀態', '/designer/application'],
   ])('opens the right page (%#)', async (current, label, href) => {
     mockApplication = current;
     await renderPage(<MeScreen />);
@@ -225,7 +225,7 @@ describe('MeScreen designer entry', () => {
     mockIsDesigner = true;
     await renderPage(<MeScreen />);
 
-    await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+    await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
 
     expect(mockRouter.push).toHaveBeenCalledWith('/designers/u1');
   });

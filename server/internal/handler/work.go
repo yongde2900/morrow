@@ -24,6 +24,18 @@ func (h *Handler) ListStyleTags(ctx context.Context, req gen.ListStyleTagsReques
 	return gen.ListStyleTags200JSONResponse{Items: items}, nil
 }
 
+// parseServiceID 把 API 的服務 id 轉成 UUID；不是 UUID 的 id 不會對應到任何服務。
+func parseServiceID(s *string) (*uuid.UUID, error) {
+	if s == nil {
+		return nil, nil
+	}
+	id, err := uuid.Parse(*s)
+	if err != nil {
+		return nil, designer.ErrServiceNotFound
+	}
+	return &id, nil
+}
+
 func (h *Handler) CreateMyWork(ctx context.Context, req gen.CreateMyWorkRequestObject) (gen.CreateMyWorkResponseObject, error) {
 	userID, ok := auth.UserIDFrom(ctx)
 	if !ok {
@@ -35,14 +47,11 @@ func (h *Handler) CreateMyWork(ctx context.Context, req gen.CreateMyWorkRequestO
 		CoverTimeMS: req.Body.CoverTimeMs,
 		SizeBytes:   req.Body.SizeBytes,
 	}
-	if req.Body.ServiceId != nil {
-		id, err := uuid.Parse(*req.Body.ServiceId)
-		if err != nil {
-			// 不是 UUID 的 id 不會對應到任何服務。
-			return nil, designer.ErrServiceNotFound
-		}
-		in.ServiceID = &id
+	serviceID, err := parseServiceID(req.Body.ServiceId)
+	if err != nil {
+		return nil, err
 	}
+	in.ServiceID = serviceID
 	detail, uploadURL, err := h.work.Create(ctx, userID, in)
 	if err != nil {
 		return nil, err
@@ -59,10 +68,51 @@ func (h *Handler) CancelMyWork(ctx context.Context, req gen.CancelMyWorkRequestO
 	if err != nil {
 		return nil, work.ErrWorkNotFound
 	}
-	if err := h.work.CancelUpload(ctx, userID, workID); err != nil {
+	if err := h.work.Delete(ctx, userID, workID); err != nil {
 		return nil, err
 	}
 	return gen.CancelMyWork204Response{}, nil
+}
+
+func (h *Handler) UpdateMyWork(ctx context.Context, req gen.UpdateMyWorkRequestObject) (gen.UpdateMyWorkResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	workID, err := uuid.Parse(req.WorkId)
+	if err != nil {
+		return nil, work.ErrWorkNotFound
+	}
+	detail, err := h.work.Update(ctx, userID, workID, work.UpdateInput{Unlisted: req.Body.Unlisted, Pinned: req.Body.Pinned})
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateMyWork200JSONResponse(h.toWork(*detail)), nil
+}
+
+func (h *Handler) UpdateMyWorkContent(ctx context.Context, req gen.UpdateMyWorkContentRequestObject) (gen.UpdateMyWorkContentResponseObject, error) {
+	userID, ok := auth.UserIDFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	workID, err := uuid.Parse(req.WorkId)
+	if err != nil {
+		return nil, work.ErrWorkNotFound
+	}
+	serviceID, err := parseServiceID(req.Body.ServiceId)
+	if err != nil {
+		return nil, err
+	}
+	detail, err := h.work.UpdateContent(ctx, userID, workID, work.ContentInput{
+		Description: req.Body.Description,
+		Tags:        req.Body.Tags,
+		ServiceID:   serviceID,
+		CoverTimeMS: req.Body.CoverTimeMs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateMyWorkContent200JSONResponse(h.toWork(*detail)), nil
 }
 
 func (h *Handler) ListMyWorks(ctx context.Context, req gen.ListMyWorksRequestObject) (gen.ListMyWorksResponseObject, error) {
@@ -70,7 +120,11 @@ func (h *Handler) ListMyWorks(ctx context.Context, req gen.ListMyWorksRequestObj
 	if !ok {
 		return nil, auth.ErrUnauthenticated
 	}
-	page, err := h.work.ListMine(ctx, userID, stringValue(req.Params.Cursor))
+	filter := work.FilterAll
+	if req.Params.Filter != nil {
+		filter = work.MyWorkFilter(*req.Params.Filter)
+	}
+	page, err := h.work.ListMine(ctx, userID, filter, stringValue(req.Params.Cursor))
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +180,8 @@ func (h *Handler) toWorkPage(p *work.Page) gen.WorkPage {
 	return page
 }
 
-// toWork 轉成 API 的作品。影片網址由 work.Service.MediaURLs 依狀態決定：已發布是公開網址，已下架是只給設計師本人的簽章網址，其他狀態沒有；
-// 已下架的作品只會出現在設計師本人的清單和 GET /v1/works/{id}。下架原因只在 hidden 時給。
+// toWork 轉成 API 的作品。網址由 work.Service.MediaURLs 依可見性決定：公開的用公開網址；已下架或被管理員下架的用只給本人的簽章網址；
+// unlisted、pinned 依 UnlistedAt、PinnedAt 是否有值。下架原因只在 hidden 時給。
 func (h *Handler) toWork(d work.Detail) gen.Work {
 	w := d.Work
 	out := gen.Work{
@@ -140,6 +194,9 @@ func (h *Handler) toWork(d work.Detail) gen.Work {
 		PublishedAt:   utcPtr(w.PublishedAt),
 		Designer:      gen.WorkDesigner{UserId: d.Designer.UserID.String(), DisplayName: d.Designer.DisplayName},
 		FailureReason: failureReason(w.FailureReason),
+		Unlisted:      boolPtr(w.UnlistedAt != nil),
+		Pinned:        boolPtr(w.PinnedAt != nil),
+		CoverTimeMs:   &w.CoverTimeMS,
 	}
 	for i, t := range d.Tags {
 		out.Tags[i] = gen.WorkTag{Id: t.ID.String(), Name: t.Name}
@@ -177,3 +234,6 @@ func utcPtr(t *time.Time) *time.Time {
 	u := t.UTC()
 	return &u
 }
+
+// boolPtr 給 API 不設必填、但 server 一律回傳的布林欄位；false 也要輸出。
+func boolPtr(b bool) *bool { return &b }

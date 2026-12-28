@@ -19,20 +19,20 @@ describe('DesignerEntry', () => {
     const { onApply, onOpenStatus, onOpenProfile, onUpload } = handlers();
     await render(<DesignerEntry isDesigner={false} application={null} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} onUpload={onUpload} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: '申請成為設計師' }));
+    await fireEvent.press(screen.getByRole('button', { name: /申請成為設計師/ }));
 
     expect(onApply).toHaveBeenCalled();
     expect(onOpenStatus).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['pending' as const, '設計師申請審核中'],
-    ['rejected' as const, '申請未通過，查看原因'],
+    ['pending' as const, '申請狀態'],
+    ['rejected' as const, '申請狀態'],
   ])('opens the status page when %s', async (status, label) => {
     const { onApply, onOpenStatus, onOpenProfile, onUpload } = handlers();
     await render(<DesignerEntry isDesigner={false} application={application(status)} onApply={onApply} onOpenStatus={onOpenStatus} onOpenProfile={onOpenProfile} onUpload={onUpload} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: label }));
+    await fireEvent.press(screen.getByRole('button', { name: new RegExp(label) }));
 
     expect(onOpenStatus).toHaveBeenCalled();
     expect(onApply).not.toHaveBeenCalled();
@@ -42,7 +42,7 @@ describe('DesignerEntry', () => {
     const all = handlers();
     await render(<DesignerEntry isDesigner application={value} {...all} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+    await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
 
     expect(all.onOpenProfile).toHaveBeenCalled();
     expect(all.onApply).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe('DesignerEntry', () => {
     const all = handlers();
     await render(<DesignerEntry isDesigner application={null} {...all} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: '上傳作品' }));
+    await fireEvent.press(screen.getByRole('button', { name: /上傳作品/ }));
 
     expect(all.onUpload).toHaveBeenCalled();
     expect(all.onOpenProfile).not.toHaveBeenCalled();
@@ -61,7 +61,7 @@ describe('DesignerEntry', () => {
 
   it('does not offer uploading to a non-designer', async () => {
     await render(<DesignerEntry isDesigner={false} application={null} {...handlers()} />);
-    expect(screen.queryByRole('button', { name: '上傳作品' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /上傳作品/ })).toBeNull();
   });
 
   // 申請還沒載入（或載入失敗）時不知道狀態，不顯示入口，避免讓審核中的人看到「申請成為設計師」。
@@ -74,6 +74,6 @@ describe('DesignerEntry', () => {
   it('offers the designer page for an approved application', async () => {
     await render(<DesignerEntry isDesigner={false} application={application('approved')} {...handlers()} />);
 
-    expect(screen.getByRole('button', { name: '我的設計師頁' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /我的設計師頁/ })).toBeTruthy();
   });
 });

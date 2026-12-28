@@ -11,17 +11,30 @@ const base: Work = {
   description: '',
   tags: [],
   coverUrl: 'https://cdn.test/w1.jpg',
+  unlisted: false,
+  pinned: false,
   createdAt: '2026-12-14T00:00:00Z',
   designer: { userId: 'u1', displayName: '小安' },
 };
 
 const renderGrid = async (works: Work[], isOwner = true) => {
-  const handlers = { onOpen: jest.fn(), onUpload: jest.fn() };
+  const handlers = { onOpen: jest.fn(), onUpload: jest.fn(), onManage: jest.fn() };
   await render(<WorkGrid works={works} isOwner={isOwner} {...handlers} />);
   return handlers;
 };
 
 describe('WorkGrid', () => {
+  it('shows the owner a manage button that opens the manage screen', async () => {
+    const { onManage } = await renderGrid([base]);
+    await fireEvent.press(screen.getByRole('button', { name: '管理作品' }));
+    expect(onManage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show the manage button on someone else\'s page', async () => {
+    await renderGrid([base], false);
+    expect(screen.queryByRole('button', { name: '管理作品' })).toBeNull();
+  });
+
   it('shows a published work with a 9:16 cover, three to a row, and opens it', async () => {
     const { onOpen } = await renderGrid([base]);
 
@@ -55,16 +68,39 @@ describe('WorkGrid', () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it('marks pinned works', async () => {
+    await renderGrid([{ ...base, pinned: true }], false);
+
+    expect(screen.getByText('置頂')).toBeTruthy();
+  });
+
+  it('marks pinned works on the owner page', async () => {
+    await renderGrid([{ ...base, pinned: true }], true);
+
+    expect(screen.getByText('置頂')).toBeTruthy();
+  });
+
+  it('shows a faded cover for an unlisted work and opens it', async () => {
+    const { onOpen } = await renderGrid([{ ...base, unlisted: true, description: '層次剪' }]);
+
+    expect(screen.getByText('已下架')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId(`work-cover-${base.id}`).props.style).opacity).toBe(0.45);
+
+    await fireEvent.press(screen.getByRole('button', { name: '已下架：層次剪' }));
+
+    expect(onOpen).toHaveBeenCalledWith(base.id);
+  });
+
   it('shows a faded cover for a hidden work and opens it', async () => {
     const { onOpen } = await renderGrid([
       { ...base, status: 'hidden', hiddenReason: '違反社群規範', description: '層次剪', coverUrl: 'https://example.com/signed.jpg' },
     ]);
 
-    expect(screen.getByText('已下架')).toBeTruthy();
+    expect(screen.getByText('被管理員下架')).toBeTruthy();
     expect(screen.getByText('違反社群規範')).toBeTruthy();
     expect(StyleSheet.flatten(screen.getByTestId(`work-cover-${base.id}`).props.style).opacity).toBe(0.45);
 
-    await fireEvent.press(screen.getByRole('button', { name: '已下架：層次剪' }));
+    await fireEvent.press(screen.getByRole('button', { name: '被管理員下架：層次剪' }));
 
     expect(onOpen).toHaveBeenCalledWith(base.id);
   });

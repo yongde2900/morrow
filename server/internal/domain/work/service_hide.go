@@ -23,7 +23,7 @@ func (s *Service) Hide(ctx context.Context, tx bun.Tx, workID uuid.UUID, reason 
 	if err := s.lockForTransition(ctx, st, workID, StatusPublished); err != nil {
 		return err
 	}
-	return st.setStatus(ctx, workID, StatusHidden, &reason)
+	return st.hideWork(ctx, workID, reason)
 }
 
 // Unhide 在 tx 裡恢復被下架的作品並清掉原因。
@@ -48,7 +48,7 @@ func (s *Service) lockForTransition(ctx context.Context, st *txStore, workID uui
 	return nil
 }
 
-// SyncVisibility 讓影片服務的公開狀態符合作品目前的狀態：published 公開，其他都不公開。
+// SyncVisibility 讓影片服務的公開狀態符合作品目前的狀態：已發布而且設計師沒有下架時公開，其他都不公開。
 // 重複執行安全，Hide、Unhide 之後呼叫失敗時可以重新執行。作品不存在時回傳 ErrWorkNotFound。
 func (s *Service) SyncVisibility(ctx context.Context, workID uuid.UUID) error {
 	w, err := s.store.workByID(ctx, workID)
@@ -58,5 +58,6 @@ func (s *Service) SyncVisibility(ctx context.Context, workID uuid.UUID) error {
 	if w == nil {
 		return ErrWorkNotFound
 	}
-	return s.video.SetPublic(ctx, w.VideoID, w.Status == StatusPublished)
+	// 不用 Public()：帳號刪除中（owner_hidden_at）的影片公開狀態由刪帳號流程處理，這裡不管。
+	return s.video.SetPublic(ctx, w.VideoID, w.Status == StatusPublished && w.UnlistedAt == nil)
 }

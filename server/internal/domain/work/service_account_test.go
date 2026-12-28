@@ -38,7 +38,7 @@ func TestHideUserAndUnhideUser(t *testing.T) {
 	if err != nil || len(tags) != 1 || tags[0].WorkCount != 1 {
 		t.Errorf("SearchTags() = %v, %v; want workCount 1 (only the other designer's work)", tags, err)
 	}
-	if p, err := s.ListMine(ctx, me, ""); err != nil || len(p.Items) != 2 {
+	if p, err := s.ListMine(ctx, me, FilterAll, ""); err != nil || len(p.Items) != 2 {
 		t.Errorf("ListMine() = %v, %v; want both works", p, err)
 	}
 	if got := countRows(t, d, "SELECT count(*) FROM works WHERE owner_hidden_at IS NOT NULL AND id IN (?, ?)", mine, processing); got != 2 {

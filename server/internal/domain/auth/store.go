@@ -72,6 +72,12 @@ func (s *txStore) lockUserByID(ctx context.Context, id uuid.UUID) (*User, error)
 	return u, nil
 }
 
+// updateNickname 寫入 u 的 nickname 和 updated_at。
+func (s *store) updateNickname(ctx context.Context, u *User) error {
+	_, err := s.db.NewUpdate().Model(u).Column("nickname", "updated_at").WherePK().Exec(ctx)
+	return err
+}
+
 // updateDeletion 寫入 u 的兩個刪除欄位和 updated_at。
 func (s *store) updateDeletion(ctx context.Context, u *User) error {
 	_, err := s.db.NewUpdate().Model(u).

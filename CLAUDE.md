@@ -6,7 +6,11 @@
 
 每一輪只處理一個子功能，依序使用 superpowers skills：using-git-worktrees → brainstorming → writing-plans → subagent-driven-development（由 Herdr agent 執行）→ verification-before-completion → finishing-a-development-branch。先開 worktree，spec 和 plan 都 commit 在這輪的分支上，跟著 PR 合併；main 只透過 PR 改變。
 
-開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/superpowers/specs/2026-12-09-dev-workflow-and-backend-layering-design.md` 的 A 節。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
+開始一輪、派任務給 Herdr agent、或準備合併之前，讀 `docs/dev-workflow.md`（每一步的產出、Herdr agent 的分工和審查方式、定期審查）。收尾時推上 GitHub 開 PR，CI 通過後等使用者 approve，才合併並刪除 worktree。
+
+`docs/superpowers/` 底下的 spec 和 plan 只是各輪的歷程紀錄，不放現行規則，也不從其他文件指向它們當作規則。規則寫在本文件；太長的細節放在 `docs/` 底下，再從這裡指過去。
+
+開始一輪之前，查最新的 `audit/*` tag 之後 main 合併了幾個 commit（指令見 `docs/dev-workflow.md` 的「定期審查」），6 個以上或還沒有任何 `audit/*` tag 時，先提醒使用者做定期審查，由使用者決定先審查還是先做這一輪。
 
 ### 一個 PR 只改一端
 
@@ -80,6 +84,8 @@
 
   `flow` 之間不互相 import（流程之間需要共用時，把共用的部分放回領域）。
 
+  `make test` 會跑 `server/internal/importrules` 的測試，依上面兩張表檢查每個 package（含測試檔）的 import，違反或新增了表上沒有的 package 都會失敗。改表時一起改那個測試。
+
   `worker` 和 `handler` 一樣是外部事件的入口（River 的工作），只負責收到工作後呼叫 `Service`，不放商業邏輯。只跟一個領域有關的工作直接呼叫該領域；跨領域的工作呼叫 `flow`。River 的分工：
 
   - 工作的參數型別（`JobArgs`）放在發起工作的領域或流程 package，讓它能在自己的交易裡排工作，不必 import `worker`。
@@ -104,7 +110,7 @@
 - **`ui/`**：共用 UI 元件和設計 token。
 - **`api/`**：`gen/`（orval 產生）和 `fetcher.ts`。
 - **`lib/`**：和功能無關的工具。
-- **依賴方向**：`app/` → `features/` → `ui/`、`api/`、`lib/`。feature 之間不互相 import，需要組合時在 `app/` 的頁面組合，或由 feature 接受頁面傳入的元件。`ui/` 不 import 任何 feature，也不呼叫 API。只有 `features/` 使用 `api/gen/`。
+- **依賴方向**：`app/` → `features/` → `ui/`、`api/`、`lib/`。feature 之間不互相 import，需要組合時在 `app/` 的頁面組合，或由 feature 接受頁面傳入的元件。`ui/` 不 import 任何 feature，也不呼叫 API。只有 `features/` 使用 `api/gen/`。這些規則由 `apps/mobile/eslint.config.js` 的 `no-restricted-imports` 檢查（只看 `@/` 開頭的 import），改規則時一起改。
 - **資料層**：orval 產生的 TanStack Query hooks 就是資料層，App 不另外建立 service 或 repository 層。
 - feature 和其中的資料夾在開發該功能時才建立。
 - **Android**：iOS 先上架。Android 需要另外處理、這次先不做的地方，記在 `docs/android.md`；開始做 Android 版時照它逐項處理。

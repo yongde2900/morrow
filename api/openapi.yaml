@@ -48,7 +48,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Credentials"
+              $ref: "#/components/schemas/Registration"
       responses:
         "201":
           description: 註冊成功
@@ -103,6 +103,28 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateMe
+      tags: [auth]
+      summary: 更新自己的個人資料
+      description: 只更新有送的欄位。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: 更新後的使用者
           content:
             application/json:
               schema:
@@ -417,6 +439,12 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/Cursor"
+        - name: filter
+          in: query
+          required: false
+          description: 不帶時是全部
+          schema:
+            $ref: "#/components/schemas/MyWorkFilter"
       responses:
         "200":
           description: OK
@@ -428,18 +456,68 @@ paths:
           $ref: "#/components/responses/Problem"
 
   /v1/me/works/{workId}:
+    patch:
+      operationId: updateMyWork
+      tags: [work]
+      summary: 下架、重新上架、置頂自己的作品
+      description: 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
+        default:
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: cancelMyWork
       tags: [work]
-      summary: 取消上傳
-      description: 只有處理中的作品可以取消（`WORK_NOT_CANCELLABLE`）。
+      summary: 刪除自己的作品
+      description: 任何狀態都能刪；影片會在背景刪除。
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkId"
       responses:
         "204":
-          description: 已取消
+          description: 已刪除
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/me/works/{workId}/content:
+    put:
+      operationId: updateMyWorkContent
+      tags: [work]
+      summary: 編輯自己作品的描述、標籤、關聯服務和封面
+      description: 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkContentInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -550,9 +628,33 @@ components:
           description: 8–128 個字元
           example: correct-horse-battery
 
+    Registration:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          example: amy@example.com
+        password:
+          type: string
+          description: 8–128 個字元
+          example: correct-horse-battery
+        nickname:
+          type: string
+          description: 1–30 個字；沒送或送空字串時用 email 的 @ 前面那段（截到 30 個字）
+          example: 小美
+
+    UserUpdate:
+      type: object
+      properties:
+        nickname:
+          type: string
+          description: 1–30 個字
+          example: 小美
+
     User:
       type: object
-      required: [id, email, createdAt, isDesigner]
+      required: [id, email, nickname, createdAt, isDesigner]
       properties:
         id:
           type: string
@@ -560,6 +662,9 @@ components:
         email:
           type: string
           example: amy@example.com
+        nickname:
+          type: string
+          example: 小美
         createdAt:
           type: string
           format: date-time
@@ -922,10 +1027,10 @@ components:
           $ref: "#/components/schemas/WorkService"
         coverUrl:
           type: string
-          description: 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有
+          description: 顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有
         playbackUrl:
           type: string
-          description: 已發布時是公開網址；已下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有
+          description: 顧客看得到時是公開網址；已下架或被管理員下架時只有設計師本人拿得到，是 6 小時後失效的簽章網址；其他狀態沒有
         durationMs:
           type: integer
           description: 轉檔完成後才有
@@ -942,6 +1047,46 @@ components:
           format: date-time
         designer:
           $ref: "#/components/schemas/WorkDesigner"
+        unlisted:
+          type: boolean
+          description: 設計師自己下架；只有已發布的作品可能是 true，顧客看不到。server 一律回傳；舊版 App 可能不認得
+        pinned:
+          type: boolean
+          description: 置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得
+        coverTimeMs:
+          type: integer
+          description: 封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得
+
+    MyWorkFilter:
+      type: string
+      enum: [published, unlisted, hidden]
+      description: published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的
+
+    WorkUpdate:
+      type: object
+      properties:
+        unlisted:
+          type: boolean
+        pinned:
+          type: boolean
+
+    WorkContentInput:
+      type: object
+      required: [description, tags, coverTimeMs]
+      properties:
+        description:
+          type: string
+        tags:
+          type: array
+          description: 1 到 5 個；依設計師填寫的順序
+          items:
+            type: string
+        serviceId:
+          type: string
+          description: 沒送就是不關聯服務
+        coverTimeMs:
+          type: integer
+          description: 封面取影片的第幾毫秒，要小於影片長度
 
     WorkPage:
       type: object

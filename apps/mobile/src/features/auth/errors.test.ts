@@ -15,6 +15,10 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage(new ApiError(400, code, 'backend title'))).toBe(message);
   });
 
+  it('maps INVALID_NICKNAME', () => {
+    expect(authErrorMessage(new ApiError(422, 'INVALID_NICKNAME', 'backend title'))).toBe('暱稱需要 1 到 30 個字');
+  });
+
   it('never shows the backend title for unknown codes', () => {
     expect(authErrorMessage(new ApiError(500, 'INTERNAL', 'stack trace here'))).toBe('發生錯誤，請稍後再試');
   });

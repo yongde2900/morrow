@@ -83,7 +83,7 @@ func (f fixture) newWork(t *testing.T, status string) (uuid.UUID, string) {
 	t.Helper()
 	userID, appID, workID := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	videoID := "video-" + workID.String()
-	f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'x')", userID, userID.String()+"@example.com")
+	f.exec(t, "INSERT INTO users (id, email, password_hash, nickname) VALUES (?, ?, 'x', 'x')", userID, userID.String()+"@example.com")
 	f.exec(t, `INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
 		VALUES (?, ?, 'approved', 'Amy', 'Mori', 'amy', '{hair}', now())`, appID, userID)
 	f.exec(t, "INSERT INTO designers (user_id, application_id, display_name, skills) VALUES (?, ?, 'Amy', '{hair}')", userID, appID)
@@ -276,5 +276,34 @@ func TestUnhideWorkVideoFailureThenRetry(t *testing.T) {
 	}
 	if n := len(f.actions(t, id)); n != 1 {
 		t.Fatalf("actions = %d, want 1", n)
+	}
+}
+
+// 設計師刪除被管理員下架的作品後，moderation 的紀錄還在。
+func TestDeleteHiddenWorkKeepsModerationActions(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	id, _ := f.newWork(t, "published")
+	if err := f.svc.HideWork(ctx, id, "內容不當"); err != nil {
+		t.Fatalf("HideWork() error = %v", err)
+	}
+	var designerID uuid.UUID
+	if err := f.db.Bun().QueryRowContext(ctx, "SELECT designer_id FROM works WHERE id = ?", id).Scan(&designerID); err != nil {
+		t.Fatal(err)
+	}
+	inserter, err := river.NewInserter(f.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workSvc := work.NewService(f.db, designer.NewService(f.db, auth.NewService(f.db, nil)), f.fake, inserter)
+
+	if err := workSvc.Delete(ctx, designerID, id); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM works WHERE id = ?", id); n != 0 {
+		t.Errorf("work still exists")
+	}
+	if acts := f.actions(t, id); len(acts) != 1 || acts[0].Action != "hide" {
+		t.Fatalf("actions = %+v, want the hide record kept", acts)
 	}
 }

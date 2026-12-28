@@ -36,7 +36,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = { id: '1', email: 'amy@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: false };
+const user = { id: '1', email: 'amy@example.com', nickname: 'Amy', createdAt: '2026-12-09T00:00:00Z', isDesigner: false };
 const scheduledAt = '2026-12-25T03:00:00Z';
 let deletionRequested = false;
 
@@ -77,8 +77,15 @@ const logIn = async () => {
   await fireEvent.press(screen.getByRole('button', { name: '登入' }));
 };
 
+const openDeletePage = async () => {
+  if (!screen.queryByRole('button', { name: /刪除帳號/ })) {
+    await fireEvent.press(await screen.findByRole('button', { name: '設定' }));
+  }
+  await fireEvent.press(await screen.findByRole('button', { name: /刪除帳號/ }));
+};
+
 const deleteAccount = async () => {
-  await fireEvent.press(await screen.findByRole('button', { name: '刪除帳號' }));
+  await openDeletePage();
   await fireEvent.changeText(await screen.findByLabelText('輸入密碼確認'), 'correct-horse');
   await fireEvent.press(screen.getByRole('button', { name: '刪除帳號' }));
 };
@@ -121,20 +128,20 @@ describe('account deletion pages', () => {
     // 登入後回到首頁（影片流）；切到「我的」才看得到登入狀態。
     await waitFor(() => expect(screen).toHavePathname('/'));
     await act(async () => router.navigate('/me'));
-    expect(await screen.findByText('已登入：amy@example.com')).toBeTruthy();
+    expect(await screen.findByText('Amy')).toBeTruthy();
     expect(useAuthStore.getState().token).toBe('tok-2');
   });
 
-  it('returns home from the delete page with 取消 and with the back button', async () => {
+  it('returns to settings from the delete page with 取消 and with the back button', async () => {
     await renderApp();
 
     for (const name of ['取消', '返回']) {
-      await fireEvent.press(await screen.findByRole('button', { name: '刪除帳號' }));
+      await openDeletePage();
       await screen.findByLabelText('輸入密碼確認');
       expect(screen).toHavePathname('/account/delete');
 
       await fireEvent.press(screen.getByRole('button', { name }));
-      await waitFor(() => expect(screen).toHavePathname('/me'));
+      await waitFor(() => expect(screen).toHavePathname('/settings'));
     }
   });
 
@@ -166,12 +173,15 @@ describe('account deletion pages', () => {
 
   it('switches to the login page only once after deleting', async () => {
     await renderApp();
-    await screen.findByText('已登入：amy@example.com');
+    await screen.findByText('Amy');
     await deleteAccount();
     await screen.findByText('歡迎回來');
 
     // 清掉 token 後保護路由會自己切到登入頁，頁面不能再跳一次。
-    expect(mockNavigate.mock.calls).toEqual([['push', '/account/delete']]);
+    expect(mockNavigate.mock.calls).toEqual([
+      ['push', '/settings'],
+      ['push', '/account/delete'],
+    ]);
   });
 
   it('goes straight back to login when opened without a cancel token', async () => {
