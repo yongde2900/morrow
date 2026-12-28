@@ -9,6 +9,7 @@ import { FeedPager } from '@/features/feed/components/FeedPager';
 import type { FeedSource } from '@/features/feed/types';
 import { WorkInfo } from '@/features/work/components/WorkInfo';
 import { useWorkList } from '@/features/work/hooks/useWorkList';
+import { visibility } from '@/features/work/visibility';
 import { BackButton } from '@/ui/BackButton';
 import { colors } from '@/ui/theme';
 
@@ -21,8 +22,8 @@ export default function DesignerWorksFeedScreen() {
   const { id, start } = useLocalSearchParams<{ id: string; start?: string }>();
   const { user, isLoading: userLoading } = useCurrentUser();
   const list = useWorkList(id, user?.id === id, !userLoading);
-  // 處理中、失敗、已下架的作品不能播；index 以已發布的清單計算。
-  const works = useMemo(() => list.works.filter((work) => work.status === 'published'), [list.works]);
+  // 處理中、失敗、兩種下架的作品不能播；index 以公開的清單計算。
+  const works = useMemo(() => list.works.filter((work) => visibility(work) === 'public'), [list.works]);
   const loading = userLoading || list.isLoading;
   const found = works.findIndex((work) => work.id === start);
 
