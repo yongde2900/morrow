@@ -76,17 +76,9 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 	if err != nil {
 		return nil, "", err
 	}
-	var item *designer.ServiceItem
-	if in.ServiceID != nil {
-		items, err := s.designer.ServiceItemsByID(ctx, []uuid.UUID{*in.ServiceID})
-		if err != nil {
-			return nil, "", err
-		}
-		found, ok := items[*in.ServiceID]
-		if !ok || found.DesignerID != designerID {
-			return nil, "", designer.ErrServiceNotFound
-		}
-		item = &found
+	item, err := s.ownServiceItem(ctx, designerID, in.ServiceID)
+	if err != nil {
+		return nil, "", err
 	}
 
 	videoID, uploadURL, err := s.video.CreateUpload(ctx, in.SizeBytes, MaxDuration)

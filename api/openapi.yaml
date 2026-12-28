@@ -473,6 +473,32 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /v1/me/works/{workId}/content:
+    put:
+      operationId: updateMyWorkContent
+      tags: [work]
+      summary: 編輯自己作品的描述、標籤、關聯服務和封面
+      description: 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkContentInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /v1/designers/{userId}/works:
     get:
       operationId: listDesignerWorks
@@ -978,6 +1004,9 @@ components:
         pinned:
           type: boolean
           description: 置頂；只有已發布的作品可能是 true。server 一律回傳；舊版 App 可能不認得
+        coverTimeMs:
+          type: integer
+          description: 封面取影片的第幾毫秒。server 一律回傳；舊版 App 可能不認得
 
     MyWorkFilter:
       type: string
@@ -991,6 +1020,24 @@ components:
           type: boolean
         pinned:
           type: boolean
+
+    WorkContentInput:
+      type: object
+      required: [description, tags, coverTimeMs]
+      properties:
+        description:
+          type: string
+        tags:
+          type: array
+          description: 1 到 5 個；依設計師填寫的順序
+          items:
+            type: string
+        serviceId:
+          type: string
+          description: 沒送就是不關聯服務
+        coverTimeMs:
+          type: integer
+          description: 封面取影片的第幾毫秒，要小於影片長度
 
     WorkPage:
       type: object
