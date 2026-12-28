@@ -21,7 +21,7 @@ const work = (overrides: Partial<Work> = {}): Work =>
   }) as Work;
 
 const setup = async (w: Work, props: Partial<React.ComponentProps<typeof WorkActionSheet>> = {}) => {
-  const handlers = { onPin: jest.fn(), onUnlist: jest.fn(), onDelete: jest.fn(), onClose: jest.fn() };
+  const handlers = { onEdit: jest.fn(), onPin: jest.fn(), onUnlist: jest.fn(), onDelete: jest.fn(), onClose: jest.fn() };
   await render(<WorkActionSheet work={w} pending={false} {...handlers} {...props} />);
   return handlers;
 };
@@ -69,6 +69,21 @@ describe('WorkActionSheet', () => {
     expect(has('下架（顧客暫時看不到）')).toBe(false);
     expect(has('重新上架')).toBe(false);
     expect(has('刪除作品')).toBe(true);
+  });
+
+  it.each([
+    ['public', { status: 'published', unlisted: false }],
+    ['unlisted', { status: 'published', unlisted: true }],
+    ['hidden', { status: 'hidden', hiddenReason: '違規' }],
+  ] as const)('offers editing for %s works', async (_name, patch) => {
+    const { onEdit } = await setup(work(patch));
+    await fireEvent.press(screen.getByRole('button', { name: '編輯作品' }));
+    expect(onEdit).toHaveBeenCalled();
+  });
+
+  it.each(['processing', 'failed'] as const)('does not offer editing for %s works', async (status) => {
+    await setup(work({ status }));
+    expect(has('編輯作品')).toBe(false);
   });
 
   it('confirms before deleting', async () => {

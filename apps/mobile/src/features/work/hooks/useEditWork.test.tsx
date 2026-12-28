@@ -8,6 +8,7 @@ import {
   getListMyWorksQueryKey,
 } from '@/api/gen/endpoints/work/work';
 
+import { defaultCoverTimeMs } from '../components/CoverPicker';
 import { editInitial, useEditWork } from './useEditWork';
 
 const json = (status: number, body: unknown) =>
@@ -42,7 +43,17 @@ describe('editInitial', () => {
 
   it('is undefined for works that cannot be edited', () => {
     expect(editInitial({ ...work, status: 'processing' })).toBeUndefined();
+    expect(editInitial({ ...work, status: 'failed' })).toBeUndefined();
     expect(editInitial({ ...work, playbackUrl: undefined })).toBeUndefined();
+    expect(editInitial({ ...work, durationMs: undefined })).toBeUndefined();
+  });
+
+  it('builds the form values for an admin-hidden work', () => {
+    expect(editInitial({ ...work, status: 'hidden' })?.description).toBe('原本的描述');
+  });
+
+  it('falls back to the default cover time', () => {
+    expect(editInitial({ ...work, coverTimeMs: undefined })?.coverTimeMs).toBe(defaultCoverTimeMs(20_000));
   });
 });
 
@@ -91,5 +102,18 @@ describe('useEditWork', () => {
     await waitFor(() => expect(result.current.initial).toBeDefined());
     await act(() => result.current.save({ coverTimeMs: 0, description: '', tags: ['層次剪'] }).catch(() => undefined));
     await waitFor(() => expect(result.current.error).toBe('作品狀態已經改變，請重新整理'));
+  });
+
+  it.each([
+    [404, 'WORK_NOT_FOUND', '這支作品已經不存在'],
+    [400, 'INVALID_TAGS', '請選 1 到 5 個風格標籤'],
+  ])('turns a %s %s into its message', async (status, code, message) => {
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? json(status, { code, title: 'x' }) : json(200, work),
+    );
+    const { result } = await renderHook(() => useEditWork('w1', 'u1'), { wrapper });
+    await waitFor(() => expect(result.current.initial).toBeDefined());
+    await act(() => result.current.save({ coverTimeMs: 0, description: '', tags: ['層次剪'] }).catch(() => undefined));
+    await waitFor(() => expect(result.current.error).toBe(message));
   });
 });

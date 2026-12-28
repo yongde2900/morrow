@@ -11,6 +11,7 @@ type Props = {
   work: Work;
   pending: boolean;
   error?: string;
+  onEdit: () => void;
   onPin: (pinned: boolean) => void;
   onUnlist: (unlisted: boolean) => void;
   onDelete: () => void; // 已經確認過才呼叫
@@ -18,9 +19,11 @@ type Props = {
 };
 
 // WorkActionSheet 是一支作品的操作選單：做法和 ServicePickerSheet 一樣，疊在畫面上、從底部滑出，不用原生 modal。
-export function WorkActionSheet({ work, pending, error, onPin, onUnlist, onDelete, onClose }: Props) {
+export function WorkActionSheet({ work, pending, error, onEdit, onPin, onUnlist, onDelete, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const v = visibility(work);
+  // 處理中、失敗的作品沒有可播的影片，選不了封面。
+  const editable = v === 'public' || v === 'unlisted' || v === 'hidden';
 
   const confirmDelete = () =>
     Alert.alert('刪除這支作品？', '刪除後無法復原，影片也會一起刪除。', [
@@ -66,6 +69,7 @@ export function WorkActionSheet({ work, pending, error, onPin, onUnlist, onDelet
             {error}
           </Text>
         ) : null}
+        {editable ? option('編輯作品', onEdit) : null}
         {v === 'public'
           ? work.pinned === true
             ? option('取消置頂', () => onPin(false))
