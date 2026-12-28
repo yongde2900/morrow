@@ -43,6 +43,8 @@ function RootNavigator() {
         <Stack.Screen name="works/new" options={{ fullScreenGestureEnabled: false }} />
         <Stack.Screen name="works/edit/[id]" options={{ fullScreenGestureEnabled: false }} />
         <Stack.Screen name="works/[id]" />
+        <Stack.Screen name="settings/index" />
+        <Stack.Screen name="settings/nickname" />
         <Stack.Screen name="account/delete" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>

@@ -68,7 +68,7 @@ func (f fixture) count(t *testing.T, query string, args ...any) int {
 
 func (f fixture) register(t *testing.T, email string) *auth.AuthResult {
 	t.Helper()
-	res, err := f.auth.Register(context.Background(), email, testPassword)
+	res, err := f.auth.Register(context.Background(), email, testPassword, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func (f fixture) insertUsers(t *testing.T, n int, scheduled time.Time) []uuid.UU
 	ids := make([]uuid.UUID, n)
 	for i := range ids {
 		ids[i] = uuid.New()
-		f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'x')", ids[i], fmt.Sprintf("%s@example.com", ids[i]))
+		f.exec(t, "INSERT INTO users (id, email, password_hash, nickname) VALUES (?, ?, 'x', 'x')", ids[i], fmt.Sprintf("%s@example.com", ids[i]))
 		f.setPending(t, ids[i], scheduled)
 	}
 	return ids
@@ -267,7 +267,7 @@ func TestPurgeIsNotBlockedByMoreThanABatchOfFailingUsers(t *testing.T) {
 	f.blockPurge(t, failing...)
 	// 正常的使用者 id 最大、到期時間最晚，怎麼排都在失敗的使用者後面。
 	healthy := uuid.Max
-	f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, 'healthy@example.com', 'x')", healthy)
+	f.exec(t, "INSERT INTO users (id, email, password_hash, nickname) VALUES (?, 'healthy@example.com', 'x', 'x')", healthy)
 	f.setPending(t, healthy, due.Add(time.Minute))
 
 	res, err := f.purge(t)

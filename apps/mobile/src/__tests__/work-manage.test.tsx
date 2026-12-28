@@ -19,7 +19,7 @@ jest.mock('expo-video', () => ({
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = { id: 'u1', email: 'amber@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
+const user = { id: 'u1', email: 'amber@example.com', nickname: 'Amber', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
 const makeWork = (id: string, description: string) => ({
   id,
   status: 'published',
@@ -92,8 +92,8 @@ beforeEach(() => {
 it('pins, unlists and deletes works from the manage screen', async () => {
   await renderRouter('./src/app', { initialUrl: '/me' });
 
-  await screen.findByText('已登入：amber@example.com');
-  await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+  await screen.findByText('Amber');
+  await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
   await fireEvent.press(await screen.findByRole('button', { name: '管理作品' }));
 
   expect(await screen.findByText('作品管理')).toBeTruthy();

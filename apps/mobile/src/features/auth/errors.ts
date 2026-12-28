@@ -8,6 +8,7 @@ const messages: Record<string, string> = {
   TOO_MANY_ATTEMPTS: '登入失敗太多次，請 15 分鐘後再試',
   INVALID_PASSWORD: '密碼不正確',
   INVALID_CANCEL_TOKEN: '請重新登入',
+  INVALID_NICKNAME: '暱稱需要 1 到 30 個字',
 };
 
 // authErrorMessage 依後端的 code 回傳中文訊息，不使用後端的 title。

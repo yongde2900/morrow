@@ -18,7 +18,7 @@ jest.mock('expo-video', () => ({
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = { id: 'u1', email: 'amber@example.com', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
+const user = { id: 'u1', email: 'amber@example.com', nickname: 'Amber', createdAt: '2026-12-09T00:00:00Z', isDesigner: true };
 const hiddenWork = {
   id: 'w1',
   status: 'hidden',
@@ -63,8 +63,8 @@ beforeEach(() => {
 it('opens a hidden work from the designer page and tells the designer customers cannot see it', async () => {
   await renderRouter('./src/app', { initialUrl: '/me' });
 
-  await screen.findByText('已登入：amber@example.com');
-  await fireEvent.press(screen.getByRole('button', { name: '我的設計師頁' }));
+  await screen.findByText('Amber');
+  await fireEvent.press(screen.getByRole('button', { name: /我的設計師頁/ }));
   await fireEvent.press(await screen.findByRole('button', { name: '被管理員下架：韓系染髮' }));
 
   expect(await screen.findByText('被管理員下架，顧客看不到這支作品')).toBeTruthy();

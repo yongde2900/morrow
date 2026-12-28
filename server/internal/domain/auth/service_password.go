@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/yongde2900/morrow/server/internal/textutil"
 )
 
 const (
@@ -97,4 +99,22 @@ func verifyPassword(password, encoded string) (bool, error) {
 	}
 	got := argon2.IDKey([]byte(password), salt, time, memory, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
+}
+
+// normalizeNickname 經過 textutil.Normalize 之後要有 1 到 30 個字。
+func normalizeNickname(raw string) (string, error) {
+	nickname, ok := textutil.Normalize(raw)
+	if n := utf8.RuneCountInString(nickname); !ok || n < 1 || n > maxNicknameLength {
+		return "", ErrInvalidNickname
+	}
+	return nickname, nil
+}
+
+// defaultNickname 是 email 的 @ 前面那段，截到 30 個字；和 add_user_nickname migration 的回填規則一樣。
+func defaultNickname(email string) string {
+	local, _, _ := strings.Cut(email, "@")
+	if r := []rune(local); len(r) > maxNicknameLength {
+		return string(r[:maxNicknameLength])
+	}
+	return local
 }
