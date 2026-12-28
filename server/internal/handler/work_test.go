@@ -384,6 +384,36 @@ func TestManageMyWork(t *testing.T) {
 	wantProblem(t, call(t, env.srv, http.MethodDelete, path, authorization, ""), http.StatusNotFound, "WORK_NOT_FOUND")
 }
 
+func TestUpdateMyWorkContent(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+	other, _ := registerUserWith(t, env.srv, "other@example.com")
+	created := createWork(t, env.srv, authorization, validWork)
+	id := workID(created)
+	path := "/v1/me/works/" + id + "/content"
+	body := `{"description":"改過的描述","tags":["層次剪"],"coverTimeMs":3000}`
+
+	wantProblem(t, call(t, env.srv, http.MethodPut, path, authorization, body), http.StatusConflict, "WORK_STATUS_CONFLICT")
+	publishWork(t, env, created) // 影片長度 12500 毫秒
+
+	got := call(t, env.srv, http.MethodPut, path, authorization, body)
+	if got.status != http.StatusOK || got.body["description"] != "改過的描述" || got.body["coverTimeMs"] != float64(3000) {
+		t.Fatalf("put: %d %v", got.status, got.body)
+	}
+	detail := call(t, env.srv, http.MethodGet, "/v1/works/"+id, authorization, "")
+	tags, _ := detail.body["tags"].([]any)
+	if detail.status != http.StatusOK || detail.body["coverTimeMs"] != float64(3000) || len(tags) != 1 ||
+		tags[0].(map[string]any)["name"] != "層次剪" {
+		t.Fatalf("get after put: %d %v", detail.status, detail.body)
+	}
+
+	wantProblem(t, call(t, env.srv, http.MethodPut, path, other, body), http.StatusNotFound, "WORK_NOT_FOUND")
+	wantProblem(t, call(t, env.srv, http.MethodPut, path, authorization, `{"description":"","tags":["層次剪"],"coverTimeMs":12500}`),
+		http.StatusUnprocessableEntity, "INVALID_COVER_TIME")
+	wantProblem(t, call(t, env.srv, http.MethodPut, path, authorization, `{"description":"","tags":["層次剪"],"coverTimeMs":0,"serviceId":"not-a-uuid"}`),
+		http.StatusNotFound, "SERVICE_NOT_FOUND")
+}
+
 func TestListMyWorksFilters(t *testing.T) {
 	env := newEnv(t)
 	authorization, _ := registerDesigner(t, env.srv, env.designers)
