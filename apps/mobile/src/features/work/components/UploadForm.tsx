@@ -10,11 +10,13 @@ import { colors, fonts } from '@/ui/theme';
 import { tagsMessage } from '../errors';
 import { formatWorkPrice } from '../format';
 import { pickVideo, type PickedVideo } from '../pickVideo';
-import { CoverPicker, defaultCoverTimeMs, type CoverPickerHandle } from './CoverPicker';
+import { CoverPicker, defaultCoverTimeMs, type CoverPickerHandle, type CoverVideo } from './CoverPicker';
 import { ServicePickerSheet, type PickableService } from './ServicePickerSheet';
 import { TagPicker } from './TagPicker';
 
-export type UploadDraft = { video: PickedVideo; coverTimeMs: number; description: string; tags: string[]; serviceId?: string };
+export type WorkFields = { coverTimeMs: number; description: string; tags: string[]; serviceId?: string };
+export type UploadDraft = WorkFields & { video: PickedVideo };
+export type EditInitial = WorkFields & { video: CoverVideo };
 
 type Props = {
   header?: ReactNode; // 表單上方：頁面放返回鍵
@@ -22,8 +24,11 @@ type Props = {
   submitting: boolean;
   error?: string;
   progress?: ReactNode; // 上傳中取代底部的錯誤訊息和發布按鈕
-  onSubmit: (draft: UploadDraft) => void;
-};
+} & (
+  | { initial?: undefined; onSubmit: (draft: UploadDraft) => void }
+  // 編輯：影片固定是原本那支，不能更換；送出時不帶影片。
+  | { initial: EditInitial; onSubmit: (fields: WorkFields) => void }
+);
 
 const maxDescription = 300;
 const maxLines = 10;
@@ -42,17 +47,19 @@ function Preparing() {
   );
 }
 
-// UploadForm 是上傳作品表單（D3 刪減版），只負責畫面和輸入，不呼叫上傳 API。
-export function UploadForm({ header, services, submitting, error, progress, onSubmit }: Props) {
-  const [video, setVideo] = useState<PickedVideo>();
+// UploadForm 是上傳作品表單（D3 刪減版），也是編輯作品表單（有 initial 時）；只負責畫面和輸入，不呼叫 API。
+export function UploadForm(props: Props) {
+  const { header, services, submitting, error, progress, initial } = props;
+  const [picked, setPicked] = useState<PickedVideo>();
+  const video: CoverVideo | undefined = initial?.video ?? picked;
   const [pickError, setPickError] = useState<keyof typeof pickErrors>();
   const [pickCount, setPickCount] = useState(0);
   const [preparing, setPreparing] = useState(false);
-  const [coverTimeMs, setCoverTimeMs] = useState(0);
+  const [coverTimeMs, setCoverTimeMs] = useState(initial?.coverTimeMs ?? 0);
   const coverPicker = useRef<CoverPickerHandle>(null);
-  const [description, setDescription] = useState('');
-  const [tags, setTags] = useState<string[]>([]);
-  const [serviceId, setServiceId] = useState<string>();
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
+  const [serviceId, setServiceId] = useState<string | undefined>(initial?.serviceId);
   const [choosingService, setChoosingService] = useState(false);
   const [tagsMissing, setTagsMissing] = useState(false);
   const [videoMissing, setVideoMissing] = useState(false);
@@ -61,21 +68,21 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
   const choose = async () => {
     // 選完後 iOS 要先匯出影片，期間顯示準備中；picker 匯出或下載失敗時會 reject。
     setPreparing(true);
-    const picked = await pickVideo()
+    const result = await pickVideo()
       .catch(() => 'unreadable' as const)
       .finally(() => setPreparing(false));
-    if (picked === 'cancelled') {
+    if (result === 'cancelled') {
       return;
     }
-    if (typeof picked === 'string') {
-      setPickError(picked);
+    if (typeof result === 'string') {
+      setPickError(result);
       return;
     }
     setPickError(undefined);
     setVideoMissing(false);
-    setVideo(picked);
+    setPicked(result);
     setPickCount((count) => count + 1);
-    setCoverTimeMs(defaultCoverTimeMs(picked.durationMs));
+    setCoverTimeMs(defaultCoverTimeMs(result.durationMs));
   };
 
   const submit = () => {
@@ -92,7 +99,12 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
     if (tags.length > 0) {
       // 影片還在播就停在當下那一格當封面。
       const cover = coverPicker.current?.stopPlayback() ?? coverTimeMs;
-      onSubmit({ video, coverTimeMs: cover, description, tags, serviceId });
+      const fields = { coverTimeMs: cover, description, tags, serviceId };
+      if (props.initial) {
+        props.onSubmit(fields);
+      } else if (picked) {
+        props.onSubmit({ ...fields, video: picked });
+      }
     }
   };
 
@@ -118,8 +130,10 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           automaticallyAdjustKeyboardInsets>
           {header ? <View style={styles.header}>{header}</View> : null}
           <View style={styles.titleRow}>
-            <Text style={styles.title}>上傳作品</Text>
-            {video ? (
+            <Text accessibilityRole="header" style={styles.title}>
+              {initial ? '編輯作品' : '上傳作品'}
+            </Text>
+            {video && !initial ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ disabled: submitting || preparing }}
@@ -139,7 +153,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
                 {/* 準備中只隱藏、不卸載：取消或失敗時，使用者選的封面還在。 */}
                 {preparing ? <Preparing /> : null}
                 <View style={preparing ? styles.hidden : undefined}>
-                  <CoverPicker key={pickCount} ref={coverPicker} video={video} disabled={submitting} onChange={setCoverTimeMs} />
+                  <CoverPicker key={pickCount} ref={coverPicker} video={video} initialMs={initial?.coverTimeMs} disabled={submitting} onChange={setCoverTimeMs} />
                 </View>
               </>
             ) : preparing ? (
@@ -218,7 +232,7 @@ export function UploadForm({ header, services, submitting, error, progress, onSu
           {progress ?? (
             <>
               <ErrorText alert>{error ?? (videoMissing ? '請先選擇影片' : tagsMissing ? tagsMessage : undefined)}</ErrorText>
-              <PrimaryButton label="發布作品" disabled={submitting || preparing} onPress={submit} />
+              <PrimaryButton label={initial ? '儲存變更' : '發布作品'} disabled={submitting || preparing} onPress={submit} />
             </>
           )}
         </View>
