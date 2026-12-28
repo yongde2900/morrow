@@ -61,7 +61,7 @@ func insertWork(t *testing.T, d *db.DB, videoID string, createdAt time.Time, tra
 		query string
 		args  []any
 	}{
-		{"INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'x')", []any{userID, userID.String() + "@example.com"}},
+		{"INSERT INTO users (id, email, password_hash, nickname) VALUES (?, ?, 'x', 'x')", []any{userID, userID.String() + "@example.com"}},
 		{`INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
 		  VALUES (?, ?, 'approved', 'Amy', 'Mori', 'amy', '{hair}', now())`, []any{appID, userID}},
 		{"INSERT INTO designers (user_id, application_id, display_name, skills) VALUES (?, ?, 'Amy', '{hair}')", []any{userID, appID}},

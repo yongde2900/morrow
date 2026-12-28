@@ -48,7 +48,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Credentials"
+              $ref: "#/components/schemas/Registration"
       responses:
         "201":
           description: 註冊成功
@@ -103,6 +103,28 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateMe
+      tags: [auth]
+      summary: 更新自己的個人資料
+      description: 只更新有送的欄位。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: 更新後的使用者
           content:
             application/json:
               schema:
@@ -550,9 +572,33 @@ components:
           description: 8–128 個字元
           example: correct-horse-battery
 
+    Registration:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          example: amy@example.com
+        password:
+          type: string
+          description: 8–128 個字元
+          example: correct-horse-battery
+        nickname:
+          type: string
+          description: 1–30 個字；沒送或送空字串時用 email 的 @ 前面那段（截到 30 個字）
+          example: 小美
+
+    UserUpdate:
+      type: object
+      properties:
+        nickname:
+          type: string
+          description: 1–30 個字
+          example: 小美
+
     User:
       type: object
-      required: [id, email, createdAt, isDesigner]
+      required: [id, email, nickname, createdAt, isDesigner]
       properties:
         id:
           type: string
@@ -560,6 +606,9 @@ components:
         email:
           type: string
           example: amy@example.com
+        nickname:
+          type: string
+          example: 小美
         createdAt:
           type: string
           format: date-time

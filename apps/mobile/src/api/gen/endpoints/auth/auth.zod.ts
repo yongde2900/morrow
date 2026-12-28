@@ -15,7 +15,8 @@ import * as zod from 'zod';
  */
 export const RegisterBody = zod.object({
   "email": zod.string(),
-  "password": zod.string().describe('8–128 個字元')
+  "password": zod.string().describe('8–128 個字元'),
+  "nickname": zod.string().optional().describe('1–30 個字；沒送或送空字串時用 email 的 @ 前面那段（截到 30 個字）')
 })
 
 export const RegisterResponse = zod.object({
@@ -23,6 +24,7 @@ export const RegisterResponse = zod.object({
   "user": zod.object({
   "id": zod.string(),
   "email": zod.string(),
+  "nickname": zod.string(),
   "createdAt": zod.iso.datetime({"offset":true}),
   "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
@@ -41,6 +43,7 @@ export const LoginResponse = zod.object({
   "user": zod.object({
   "id": zod.string(),
   "email": zod.string(),
+  "nickname": zod.string(),
   "createdAt": zod.iso.datetime({"offset":true}),
   "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
@@ -57,6 +60,23 @@ export const LogoutResponse = zod.void()
 export const GetMeResponse = zod.object({
   "id": zod.string(),
   "email": zod.string(),
+  "nickname": zod.string(),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
+})
+
+/**
+ * 只更新有送的欄位。
+ * @summary 更新自己的個人資料
+ */
+export const UpdateMeBody = zod.object({
+  "nickname": zod.string().optional().describe('1–30 個字')
+})
+
+export const UpdateMeResponse = zod.object({
+  "id": zod.string(),
+  "email": zod.string(),
+  "nickname": zod.string(),
   "createdAt": zod.iso.datetime({"offset":true}),
   "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })
@@ -86,6 +106,7 @@ export const CancelAccountDeletionResponse = zod.object({
   "user": zod.object({
   "id": zod.string(),
   "email": zod.string(),
+  "nickname": zod.string(),
   "createdAt": zod.iso.datetime({"offset":true}),
   "isDesigner": zod.boolean().describe('設計師申請核准後為 true')
 })

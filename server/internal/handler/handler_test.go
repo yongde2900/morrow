@@ -130,18 +130,18 @@ func TestGetAppConfigNeedsNoToken(t *testing.T) {
 func TestRegisterMeLogoutFlow(t *testing.T) {
 	srv, _ := newServer(t)
 
-	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"Amy@Example.com","password":"correct-horse"}`)
+	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"Amy@Example.com","password":"correct-horse","nickname":" 小美 "}`)
 	if reg.status != http.StatusCreated {
 		t.Fatalf("register: %d %v", reg.status, reg.body)
 	}
 	token, _ := reg.body["token"].(string)
 	user, _ := reg.body["user"].(map[string]any)
-	if token == "" || user["email"] != "amy@example.com" || user["id"] == "" || user["createdAt"] == "" {
+	if token == "" || user["email"] != "amy@example.com" || user["id"] == "" || user["createdAt"] == "" || user["nickname"] != "小美" {
 		t.Fatalf("register body = %v", reg.body)
 	}
 
 	me := call(t, srv, http.MethodGet, "/v1/me", "Bearer "+token, "")
-	if me.status != http.StatusOK || me.body["id"] != user["id"] {
+	if me.status != http.StatusOK || me.body["id"] != user["id"] || me.body["nickname"] != "小美" {
 		t.Fatalf("me: %d %v", me.status, me.body)
 	}
 	if createdAt, _ := me.body["createdAt"].(string); !strings.HasSuffix(createdAt, "Z") {
@@ -154,6 +154,33 @@ func TestRegisterMeLogoutFlow(t *testing.T) {
 	}
 
 	wantProblem(t, call(t, srv, http.MethodGet, "/v1/me", "Bearer "+token, ""), http.StatusUnauthorized, "UNAUTHENTICATED")
+}
+
+func TestRegisterWithoutNicknameUsesEmail(t *testing.T) {
+	srv, _ := newServer(t)
+	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"Amy.Lin@example.com","password":"correct-horse"}`)
+	user, _ := reg.body["user"].(map[string]any)
+	if reg.status != http.StatusCreated || user["nickname"] != "amy.lin" {
+		t.Fatalf("register: %d %v", reg.status, reg.body)
+	}
+}
+
+func TestUpdateMeNickname(t *testing.T) {
+	srv, _ := newServer(t)
+	reg := call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse","nickname":"Amy"}`)
+	auth := "Bearer " + reg.body["token"].(string)
+
+	got := call(t, srv, http.MethodPatch, "/v1/me", auth, `{"nickname":"小美"}`)
+	if got.status != http.StatusOK || got.body["nickname"] != "小美" || got.body["email"] != "amy@example.com" || got.body["isDesigner"] != false {
+		t.Fatalf("patch: %d %v", got.status, got.body)
+	}
+	if me := call(t, srv, http.MethodGet, "/v1/me", auth, ""); me.body["nickname"] != "小美" {
+		t.Fatalf("me after patch: %v", me.body)
+	}
+	if same := call(t, srv, http.MethodPatch, "/v1/me", auth, `{}`); same.status != http.StatusOK || same.body["nickname"] != "小美" {
+		t.Fatalf("empty patch: %d %v", same.status, same.body)
+	}
+	wantProblem(t, call(t, srv, http.MethodPatch, "/v1/me", auth, `{"nickname":"   "}`), http.StatusUnprocessableEntity, "INVALID_NICKNAME")
 }
 
 func TestLoginThenMe(t *testing.T) {
@@ -185,6 +212,7 @@ func TestAuthErrorsAreProblems(t *testing.T) {
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"amy@example.com","password":"correct-horse"}`), http.StatusConflict, "EMAIL_TAKEN")
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"not-an-email","password":"correct-horse"}`), http.StatusUnprocessableEntity, "INVALID_EMAIL")
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"bob@example.com","password":"short"}`), http.StatusUnprocessableEntity, "WEAK_PASSWORD")
+	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/register", "", `{"email":"cat@example.com","password":"correct-horse","nickname":"`+strings.Repeat("暱", 31)+`"}`), http.StatusUnprocessableEntity, "INVALID_NICKNAME")
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":"amy@example.com","password":"wrong-horse"}`), http.StatusUnauthorized, "INVALID_CREDENTIALS")
 	wantProblem(t, call(t, srv, http.MethodPost, "/v1/auth/login", "", `{"email":`), http.StatusBadRequest, "BAD_REQUEST")
 }

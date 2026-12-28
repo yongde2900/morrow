@@ -81,7 +81,7 @@ func (f fixture) newWork(t *testing.T, status string) (uuid.UUID, string) {
 	t.Helper()
 	userID, appID, workID := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	videoID := "video-" + workID.String()
-	f.exec(t, "INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'x')", userID, userID.String()+"@example.com")
+	f.exec(t, "INSERT INTO users (id, email, password_hash, nickname) VALUES (?, ?, 'x', 'x')", userID, userID.String()+"@example.com")
 	f.exec(t, `INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
 		VALUES (?, ?, 'approved', 'Amy', 'Mori', 'amy', '{hair}', now())`, appID, userID)
 	f.exec(t, "INSERT INTO designers (user_id, application_id, display_name, skills) VALUES (?, ?, 'Amy', '{hair}')", userID, appID)
