@@ -3,7 +3,6 @@ package enforcement
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -26,42 +25,24 @@ func NewService(d *db.DB, workSvc *work.Service, moderationSvc *moderation.Servi
 	return &Service{db: d, work: workSvc, moderation: moderationSvc}
 }
 
-// HideWork 下架作品：在同一個交易裡改狀態並記錄審核紀錄，commit 之後再讓影片服務停止公開播放。
-// 影片服務失敗時回傳錯誤，但資料庫已經是 hidden；重新執行會再對齊一次影片服務，不會多記一筆紀錄。
-// 作品不是 published 時回傳 work.ErrWorkStatusConflict，同樣會對齊影片服務。
+// HideWork 下架作品：在同一個交易裡改狀態、記錄審核紀錄，並排對齊影片公開狀態的工作（work.Hide 排的），
+// commit 之後由 worker 讓影片停止公開播放。作品不是 published 時回傳 work.ErrWorkStatusConflict，什麼都不改。
 func (s *Service) HideWork(ctx context.Context, workID uuid.UUID, reason string) error {
 	reason = strings.TrimSpace(reason)
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if err := s.work.Hide(ctx, tx, workID, reason); err != nil {
 			return err
 		}
 		return s.moderation.Record(ctx, tx, moderation.TargetWork, workID, moderation.ActionHide, &reason)
 	})
-	return s.sync(ctx, workID, err)
 }
 
 // UnhideWork 恢復被下架的作品，流程和 HideWork 對稱。
 func (s *Service) UnhideWork(ctx context.Context, workID uuid.UUID) error {
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if err := s.work.Unhide(ctx, tx, workID); err != nil {
 			return err
 		}
 		return s.moderation.Record(ctx, tx, moderation.TargetWork, workID, moderation.ActionUnhide, nil)
 	})
-	return s.sync(ctx, workID, err)
-}
-
-// sync 在交易之外對齊影片服務。txErr 為 nil 或 work.ErrWorkStatusConflict（上次可能只做完資料庫）時才對齊；
-// 對齊失敗時，衝突的情況回傳兩個錯誤合併的結果；其他錯誤原樣回傳。
-func (s *Service) sync(ctx context.Context, workID uuid.UUID, txErr error) error {
-	if txErr != nil && !errors.Is(txErr, work.ErrWorkStatusConflict) {
-		return txErr
-	}
-	if err := s.work.SyncVisibility(ctx, workID); err != nil {
-		if txErr != nil {
-			return errors.Join(txErr, err)
-		}
-		return err
-	}
-	return txErr
 }
