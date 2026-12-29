@@ -62,7 +62,7 @@ d, err := s.designer.ActiveDesigner(ctx, designerID)
 
 ### 2. 只需要知道對方是誰：存 ID
 
-作品存 `designer_id`；`moderation` 只存 `target_id`，不設外鍵。需要對方的詳細資料時再走做法 1。跨領域的外鍵不寫 `ON DELETE`，刪除由 flow 依依賴方向從上往下處理（見 `CLAUDE.md`「資料庫」）。
+作品存 `designer_id`；`moderation` 只存 `target_id`，不設外鍵。需要對方的詳細資料時再走做法 1。跨領域的外鍵規則和刪除順序見 `CLAUDE.md`「資料庫」。
 
 ### 3. 下層要在某個時間點讓上層做事：由上層傳函式下去
 
