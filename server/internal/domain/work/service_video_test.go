@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -238,39 +239,57 @@ func TestModeratePublishesTheWork(t *testing.T) {
 	if r.Status != "published" || r.PublishedAt == nil {
 		t.Fatalf("work = %+v, want published with published_at", r)
 	}
-	if len(fake.setPublic) != 1 || fake.setPublic[0] != (setPublicCall{"v1", true}) {
-		t.Fatalf("SetPublic calls = %v, want one (v1, true)", fake.setPublic)
+	// 影片由 SyncVisibilityArgs 的工作公開，Moderate 不直接呼叫影片服務。
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("sync jobs = %d, want 1", n)
+	}
+	if len(fake.setPublic) != 0 {
+		t.Fatalf("SetPublic calls = %v, want none", fake.setPublic)
 	}
 
 	if err := s.Moderate(ctx, id); err != nil {
 		t.Fatalf("second Moderate() error = %v", err)
 	}
-	if len(fake.setPublic) != 1 {
-		t.Fatalf("SetPublic calls after repeat = %d, want 1", len(fake.setPublic))
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("sync jobs after repeat = %d, want 1", n)
 	}
 }
 
-func TestModerateKeepsProcessingWhenSetPublicFails(t *testing.T) {
+// 帳號刪除中才轉檔完成的作品：發布之後由對齊工作維持需要簽章。
+func TestModerateOwnerHiddenWorkStaysSigned(t *testing.T) {
 	s, d, fake := newTestService(t)
-	fake.setPublicErr = errors.New("host down")
+	ctx := context.Background()
 	id := insertTranscoded(t, d, "v1")
-
-	if err := s.Moderate(context.Background(), id); err == nil {
-		t.Fatal("Moderate() error = nil, want the SetPublic error")
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", id); err != nil {
+		t.Fatal(err)
 	}
-	if r := loadWork(t, d, id); r.Status != "processing" {
-		t.Fatalf("status = %s, want processing", r.Status)
+
+	if err := s.Moderate(ctx, id); err != nil {
+		t.Fatalf("Moderate() error = %v", err)
+	}
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("sync jobs = %d, want 1", n)
+	}
+	if err := s.SyncVisibility(ctx, id); err != nil {
+		t.Fatalf("SyncVisibility() error = %v", err)
+	}
+	want := []setPublicCall{{"v1", false}}
+	if !slices.Equal(fake.setPublic, want) {
+		t.Fatalf("SetPublic calls = %+v, want %+v", fake.setPublic, want)
 	}
 }
 
 func TestModerateIgnoresACancelledWork(t *testing.T) {
-	s, _, fake := newTestService(t)
+	s, d, fake := newTestService(t)
 
 	if err := s.Moderate(context.Background(), uuid.Must(uuid.NewV7())); err != nil {
 		t.Fatalf("Moderate() error = %v", err)
 	}
 	if len(fake.setPublic) != 0 {
 		t.Fatalf("SetPublic calls = %d, want 0", len(fake.setPublic))
+	}
+	if n := countRows(t, d, "SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility'"); n != 0 {
+		t.Fatalf("sync jobs = %d, want 0", n)
 	}
 }
 
@@ -346,8 +365,11 @@ func TestReconcile(t *testing.T) {
 		if r.Status != "failed" || r.Failure == nil || *r.Failure != "upload_expired" {
 			t.Fatalf("work = %+v, want failed/upload_expired", r)
 		}
-		if len(fake.deleted) != 1 || fake.deleted[0] != "v1" {
-			t.Fatalf("Delete calls = %v, want [v1]", fake.deleted)
+		if got := deleteVideoJobs(t, d); !slices.Equal(got, []string{"v1"}) {
+			t.Fatalf("work_delete_video jobs = %v, want [v1]", got)
+		}
+		if len(fake.deleted) != 0 {
+			t.Fatalf("Delete calls = %v, want none (the job deletes the video)", fake.deleted)
 		}
 	})
 
@@ -366,6 +388,9 @@ func TestReconcile(t *testing.T) {
 		}
 		if n := moderateJobs(t, d, id); len(fake.deleted) != 0 || n != 0 {
 			t.Fatalf("Delete calls = %v, work_moderate jobs = %d, want none", fake.deleted, n)
+		}
+		if got := deleteVideoJobs(t, d); len(got) != 0 {
+			t.Fatalf("work_delete_video jobs = %v, want none", got)
 		}
 	})
 
@@ -391,6 +416,9 @@ func TestReconcile(t *testing.T) {
 		}
 		if len(fake.deleted) != 0 {
 			t.Fatalf("Delete calls = %v, want none", fake.deleted)
+		}
+		if got := deleteVideoJobs(t, d); len(got) != 0 {
+			t.Fatalf("work_delete_video jobs = %v, want none", got)
 		}
 	})
 

@@ -84,7 +84,7 @@ return s.auth.RequestDeletion(ctx, password, s.hideUser) // hideUser 呼叫 desi
 一個操作要依序動好幾個領域、又不屬於其中任何一個時，建立 `flow/<主題>`：
 
 - `account`：帳號刪除，動 `auth`、`designer`、`work`。
-- `enforcement`：管理員下架作品，動 `work` 和 `moderation`，再對齊影片服務。
+- `enforcement`：管理員下架作品，動 `work` 和 `moderation`；影片服務由 `work` 在同一個交易裡排工作對齊。
 
 依賴方向不允許時也用 flow：A 需要呼叫 B 但圖上不允許，就把這段邏輯移到 flow，由 flow 分別呼叫 A 和 B。flow 可以 import 任何領域；領域不 import flow；flow 之間不互相 import。
 
@@ -103,7 +103,7 @@ err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 - 誰決定交易邊界，誰呼叫 `RunInTx`：通常是 flow，或只動自己的領域 service。
 - 被呼叫的一方提供收 `tx bun.Tx` 的公開方法，自己不開交易，在裡面用 `s.store.withTx(tx)`。
 - 只用在**真的必須同時成立**的情況：下架作品和審核紀錄、帳號狀態和隱藏。能延後的不要塞進同一個交易，交易越大鎖越久。
-- 交易裡不呼叫外部服務；外部服務在 commit 之後做（`enforcement` 的 `sync`），或交給做法 6。
+- 交易裡不呼叫外部服務：需要外部服務的結果才能寫入時，先在交易外呼叫（例如 `work.Create` 先向影片服務取得上傳網址）；寫入之後才要通知外部時交給做法 6。
 
 ### 6. 可以晚一點完成：在交易裡排 River 工作
 

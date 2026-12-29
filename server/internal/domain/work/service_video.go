@@ -32,7 +32,7 @@ type ModerateArgs struct {
 // Kind 實作 river.JobArgs。
 func (ModerateArgs) Kind() string { return "work_moderate" }
 
-// DeleteVideoArgs 是刪除影片的 River 工作參數；在刪除作品資料的交易裡排，commit 之後才執行。
+// DeleteVideoArgs 是刪除影片的 River 工作參數；在讓影片不再需要的交易裡排，commit 之後才執行。
 type DeleteVideoArgs struct {
 	VideoID string `json:"video_id"`
 }
@@ -105,8 +105,8 @@ func rejection(ev cloudflare.Event) (FailureReason, bool) {
 	return "", false
 }
 
-// Moderate 審核轉檔完成的作品，通過就發布。作品不存在（已取消）、已經不是 processing 或還沒轉檔完成時什麼都不做。
-// 重複執行安全：SetPublic 成功之後才改狀態，失敗時回傳錯誤讓 River 重試。
+// Moderate 審核轉檔完成的作品，通過就發布，並在同一個交易裡排 SyncVisibilityArgs，由 worker 讓影片公開
+// （帳號刪除中的作品則維持需要簽章）。作品不存在（已取消）、已經不是 processing 或還沒轉檔完成時什麼都不做；重複執行安全。
 func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 	w, err := s.store.workByID(ctx, workID)
 	if err != nil || w == nil {
@@ -115,15 +115,18 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 	if w.Status != StatusProcessing || w.DurationMS == nil {
 		return nil
 	}
-	// 上架前在這裡接 Rekognition 抽畫面審核：被標記的作品不發布，交給管理員。
-	if err := s.video.SetPublic(ctx, w.VideoID, true); err != nil {
-		return err
-	}
-	return s.store.publishProcessing(ctx, w.ID, time.Now().UTC().Truncate(time.Microsecond))
+	// 上架前在這裡（交易外）接 Rekognition 抽畫面審核：被標記的作品不發布，交給管理員。
+	// 交易外檢查之後狀態被改掉時，publishProcessing 不會更新任何列，多排的對齊工作會讀目前的狀態，無害。
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		if err := s.store.withTx(tx).publishProcessing(ctx, w.ID, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
+			return err
+		}
+		return s.inserter.InsertTx(ctx, tx, SyncVisibilityArgs{WorkID: w.ID}, nil)
+	})
 }
 
 // Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 且沒有長度）的作品，由舊到新最多 100 個。
-// 超過 24 小時的改成 failed（upload_expired）並刪除影片；其他的向影片服務查詢結果。
+// 超過 24 小時的改成 failed（upload_expired）並排刪除影片的工作；其他的向影片服務查詢結果。
 // 單一作品的錯誤只寫 log，等下一輪；ctx 被取消（例如工作逾時）時停止，回傳 ctx.Err()。
 func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 	works, err := s.store.staleProcessing(ctx, now.Add(-reconcileAfter), reconcileBatchSize)
@@ -156,27 +159,22 @@ func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// expire 把超過期限還沒轉檔完成的作品改成 failed，並刪除影片。
+// expire 把超過期限還沒轉檔完成的作品改成 failed，並在同一個交易裡排 DeleteVideoArgs 刪影片。
 // 先在交易裡重新確認作品還在等轉檔結果，webhook 剛處理完的作品不動、也不刪影片。
 func (s *Service) expire(ctx context.Context, w Work) {
-	var changed bool
 	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		st := s.store.withTx(tx)
 		locked, err := st.lockAwaitingVideo(ctx, w.VideoID)
 		if err != nil || locked == nil {
 			return err
 		}
-		changed, err = st.failProcessing(ctx, locked.ID, FailureUploadExpired)
-		return err
+		changed, err := st.failProcessing(ctx, locked.ID, FailureUploadExpired)
+		if err != nil || !changed {
+			return err
+		}
+		return s.inserter.InsertTx(ctx, tx, DeleteVideoArgs{VideoID: locked.VideoID}, nil)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "expire work", "work_id", w.ID, "error", err)
-		return
-	}
-	if !changed {
-		return
-	}
-	if err := s.video.Delete(ctx, w.VideoID); err != nil {
-		slog.WarnContext(ctx, "delete video of expired work", "work_id", w.ID, "video_id", w.VideoID, "error", err)
 	}
 }

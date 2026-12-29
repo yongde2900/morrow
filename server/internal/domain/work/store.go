@@ -189,9 +189,16 @@ func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, li
 	return works, err
 }
 
-// publicWorks 只留下顧客看得到的作品（Work.Public 的 SQL 版本）。
+// addPublic 是 Work.Public 的 SQL 版本，兩者要一起改：用 add（查詢的 Where 或 JoinOn）逐一加上條件，works 表的別名是 w。
+func addPublic(add func(query string, args ...any) *bun.SelectQuery) *bun.SelectQuery {
+	add("w.status = ?", StatusPublished)
+	add("w.unlisted_at IS NULL")
+	return add("w.owner_hidden_at IS NULL")
+}
+
+// publicWorks 只留下顧客看得到的作品。
 func publicWorks(q *bun.SelectQuery) *bun.SelectQuery {
-	return q.Where("status = ?", StatusPublished).Where("unlisted_at IS NULL").Where("owner_hidden_at IS NULL")
+	return addPublic(q.Where)
 }
 
 // listWorks 回傳設計師沒置頂的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
@@ -252,7 +259,9 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 		TableExpr("style_tags AS t").
 		ColumnExpr("t.id, t.category_id, t.name, t.created_at").
 		ColumnExpr("count(w.id) AS work_count").
-		Join("LEFT JOIN works AS w ON w.tag_ids @> ARRAY[t.id] AND w.status = ? AND w.unlisted_at IS NULL AND w.owner_hidden_at IS NULL", StatusPublished).
+		Join("LEFT JOIN works AS w").
+		JoinOn("w.tag_ids @> ARRAY[t.id]")
+	query = addPublic(query.JoinOn).
 		Where("t.category_id = ?", category).
 		GroupExpr("t.id").
 		Limit(int64(limit))
@@ -310,6 +319,18 @@ func (s *store) setOwnerHiddenAt(ctx context.Context, designerID uuid.UUID, at *
 		Where("designer_id = ?", designerID).
 		Exec(ctx)
 	return err
+}
+
+// listedPublishedIDs 回傳設計師已發布、沒有自己下架的作品 id；帳號刪除或取消刪除會改變的就是這些作品的公開狀態。
+func (s *store) listedPublishedIDs(ctx context.Context, designerID uuid.UUID) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := s.db.NewSelect().Model((*Work)(nil)).
+		Column("id").
+		Where("designer_id = ?", designerID).
+		Where("status = ?", StatusPublished).
+		Where("unlisted_at IS NULL").
+		Scan(ctx, &ids)
+	return ids, err
 }
 
 // videoIDsByDesigner 回傳設計師所有作品的影片 id。

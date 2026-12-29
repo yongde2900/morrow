@@ -3,8 +3,6 @@ package enforcement
 import (
 	"context"
 	"errors"
-	"fmt"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,40 +18,27 @@ import (
 	"github.com/yongde2900/morrow/server/internal/platform/river"
 )
 
-type setPublicCall struct {
-	VideoID string
-	Public  bool
+// fakeVideo 滿足 work.VideoHost；enforcement 不呼叫影片服務，對齊由 worker 執行。
+type fakeVideo struct{}
+
+func (fakeVideo) SetPublic(context.Context, string, bool) error {
+	return errors.New("unexpected SetPublic")
 }
 
-// fakeVideo 記錄 SetPublic 的呼叫；其他方法用不到。
-type fakeVideo struct {
-	mu           sync.Mutex
-	setPublicErr error
-	setPublic    []setPublicCall
-}
-
-func (f *fakeVideo) SetPublic(_ context.Context, videoID string, public bool) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.setPublic = append(f.setPublic, setPublicCall{videoID, public})
-	return f.setPublicErr
-}
-
-func (f *fakeVideo) CreateUpload(context.Context, int64, time.Duration) (string, string, error) {
+func (fakeVideo) CreateUpload(context.Context, int64, time.Duration) (string, string, error) {
 	return "", "", errors.New("unexpected CreateUpload")
 }
-func (f *fakeVideo) Delete(context.Context, string) error { return errors.New("unexpected Delete") }
-func (f *fakeVideo) Status(context.Context, string) (cloudflare.Event, error) {
+func (fakeVideo) Delete(context.Context, string) error { return errors.New("unexpected Delete") }
+func (fakeVideo) Status(context.Context, string) (cloudflare.Event, error) {
 	return cloudflare.Event{}, errors.New("unexpected Status")
 }
-func (f *fakeVideo) PlaybackURL(string) string                                  { return "" }
-func (f *fakeVideo) ThumbnailURL(string, time.Duration) string                  { return "" }
-func (f *fakeVideo) SignedPlaybackURL(string, time.Time) string                 { return "" }
-func (f *fakeVideo) SignedThumbnailURL(string, time.Duration, time.Time) string { return "" }
+func (fakeVideo) PlaybackURL(string) string                                  { return "" }
+func (fakeVideo) ThumbnailURL(string, time.Duration) string                  { return "" }
+func (fakeVideo) SignedPlaybackURL(string, time.Time) string                 { return "" }
+func (fakeVideo) SignedThumbnailURL(string, time.Duration, time.Time) string { return "" }
 
 type fixture struct {
 	db         *db.DB
-	fake       *fakeVideo
 	moderation *moderation.Service
 	svc        *Service
 }
@@ -65,10 +50,9 @@ func newFixture(t *testing.T) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fake := &fakeVideo{}
-	workSvc := work.NewService(d, designer.NewService(d, auth.NewService(d, nil)), fake, inserter)
+	workSvc := work.NewService(d, designer.NewService(d, auth.NewService(d, nil)), fakeVideo{}, inserter)
 	modSvc := moderation.NewService(d)
-	return fixture{db: d, fake: fake, moderation: modSvc, svc: NewService(d, workSvc, modSvc)}
+	return fixture{db: d, moderation: modSvc, svc: NewService(d, workSvc, modSvc)}
 }
 
 func (f fixture) exec(t *testing.T, query string, args ...any) {
@@ -100,6 +84,11 @@ func (f fixture) count(t *testing.T, query string, args ...any) int {
 	return n
 }
 
+func (f fixture) syncJobs(t *testing.T, id uuid.UUID) int {
+	t.Helper()
+	return f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility' AND args->>'work_id' = ?", id.String())
+}
+
 func (f fixture) status(t *testing.T, id uuid.UUID) (status string, reason *string) {
 	t.Helper()
 	err := f.db.Bun().QueryRowContext(context.Background(), "SELECT status, hidden_reason FROM works WHERE id = ?", id).Scan(&status, &reason)
@@ -120,7 +109,7 @@ func (f fixture) actions(t *testing.T, id uuid.UUID) []moderation.Action {
 
 func TestHideWork(t *testing.T) {
 	f := newFixture(t)
-	id, videoID := f.newWork(t, "published")
+	id, _ := f.newWork(t, "published")
 
 	if err := f.svc.HideWork(context.Background(), id, " 內容不當 "); err != nil {
 		t.Fatalf("HideWork() error = %v", err)
@@ -132,8 +121,8 @@ func TestHideWork(t *testing.T) {
 	if len(acts) != 1 || acts[0].Action != "hide" || acts[0].Reason == nil || *acts[0].Reason != "內容不當" {
 		t.Fatalf("actions = %+v, want one hide with reason", acts)
 	}
-	if want := []setPublicCall{{videoID, false}}; fmt.Sprint(f.fake.setPublic) != fmt.Sprint(want) {
-		t.Fatalf("SetPublic calls = %v, want %v", f.fake.setPublic, want)
+	if n := f.syncJobs(t, id); n != 1 {
+		t.Fatalf("sync jobs = %d, want 1", n)
 	}
 }
 
@@ -148,34 +137,8 @@ func TestHideWorkRecordFailureKeepsWorkPublished(t *testing.T) {
 	if status, reason := f.status(t, id); status != "published" || reason != nil {
 		t.Fatalf("work = %s/%v, want published without reason", status, reason)
 	}
-	if len(f.fake.setPublic) != 0 {
-		t.Fatalf("SetPublic calls = %v, want none", f.fake.setPublic)
-	}
-}
-
-func TestHideWorkVideoFailureThenRetry(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	id, videoID := f.newWork(t, "published")
-	f.fake.setPublicErr = errors.New("cloudflare down")
-
-	if err := f.svc.HideWork(ctx, id, "原因"); !errors.Is(err, f.fake.setPublicErr) {
-		t.Fatalf("HideWork() error = %v, want the SetPublic error", err)
-	}
-	if status, _ := f.status(t, id); status != "hidden" {
-		t.Fatalf("status = %q, want hidden", status)
-	}
-
-	// 重新執行：狀態衝突，但會再對齊一次影片服務，也不多記一筆。
-	f.fake.setPublicErr = nil
-	if err := f.svc.HideWork(ctx, id, "原因"); !errors.Is(err, work.ErrWorkStatusConflict) {
-		t.Fatalf("second HideWork() error = %v, want ErrWorkStatusConflict", err)
-	}
-	if want := []setPublicCall{{videoID, false}, {videoID, false}}; fmt.Sprint(f.fake.setPublic) != fmt.Sprint(want) {
-		t.Fatalf("SetPublic calls = %v, want %v", f.fake.setPublic, want)
-	}
-	if n := len(f.actions(t, id)); n != 1 {
-		t.Fatalf("actions = %d, want 1", n)
+	if n := f.syncJobs(t, id); n != 0 {
+		t.Fatalf("sync jobs = %d, want 0 (rolled back with the transaction)", n)
 	}
 }
 
@@ -189,8 +152,8 @@ func TestHideWorkInvalidReasonOrMissingWork(t *testing.T) {
 	if err := f.svc.HideWork(context.Background(), uuid.Must(uuid.NewV7()), "原因"); !errors.Is(err, work.ErrWorkNotFound) {
 		t.Fatalf("HideWork(missing) error = %v, want ErrWorkNotFound", err)
 	}
-	if len(f.fake.setPublic) != 0 {
-		t.Fatalf("SetPublic calls = %v, want none", f.fake.setPublic)
+	if n := f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility'"); n != 0 {
+		t.Fatalf("sync jobs = %d, want 0", n)
 	}
 	if n := len(f.actions(t, id)); n != 0 {
 		t.Fatalf("actions = %d, want 0", n)
@@ -200,28 +163,10 @@ func TestHideWorkInvalidReasonOrMissingWork(t *testing.T) {
 	}
 }
 
-func TestConflictReportsSyncFailureToo(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	f.fake.setPublicErr = errors.New("cloudflare down")
-
-	hidden, _ := f.newWork(t, "hidden")
-	err := f.svc.HideWork(ctx, hidden, "原因")
-	if !errors.Is(err, work.ErrWorkStatusConflict) || !errors.Is(err, f.fake.setPublicErr) {
-		t.Fatalf("HideWork() error = %v, want both ErrWorkStatusConflict and the SetPublic error", err)
-	}
-
-	published, _ := f.newWork(t, "published")
-	err = f.svc.UnhideWork(ctx, published)
-	if !errors.Is(err, work.ErrWorkStatusConflict) || !errors.Is(err, f.fake.setPublicErr) {
-		t.Fatalf("UnhideWork() error = %v, want both ErrWorkStatusConflict and the SetPublic error", err)
-	}
-}
-
 func TestUnhideWork(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	id, videoID := f.newWork(t, "published")
+	id, _ := f.newWork(t, "published")
 	if err := f.svc.HideWork(ctx, id, "原因"); err != nil {
 		t.Fatal(err)
 	}
@@ -236,8 +181,8 @@ func TestUnhideWork(t *testing.T) {
 	if len(acts) != 2 || acts[0].Action != "unhide" || acts[0].Reason != nil || acts[1].Action != "hide" {
 		t.Fatalf("actions = %+v, want unhide then hide", acts)
 	}
-	if last := f.fake.setPublic[len(f.fake.setPublic)-1]; last != (setPublicCall{videoID, true}) {
-		t.Fatalf("last SetPublic = %v, want public", last)
+	if n := f.syncJobs(t, id); n != 2 {
+		t.Fatalf("sync jobs = %d, want 2 (hide and unhide)", n)
 	}
 }
 
@@ -252,30 +197,27 @@ func TestUnhideWorkRecordFailureKeepsWorkHidden(t *testing.T) {
 	if status, _ := f.status(t, id); status != "hidden" {
 		t.Fatalf("status = %q, want hidden", status)
 	}
+	if n := f.syncJobs(t, id); n != 0 {
+		t.Fatalf("sync jobs = %d, want 0 (rolled back with the transaction)", n)
+	}
 }
 
-func TestUnhideWorkVideoFailureThenRetry(t *testing.T) {
+func TestHideWorkTwiceConflictsWithoutSideEffects(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	id, videoID := f.newWork(t, "hidden")
-	f.fake.setPublicErr = errors.New("cloudflare down")
-
-	if err := f.svc.UnhideWork(ctx, id); !errors.Is(err, f.fake.setPublicErr) {
-		t.Fatalf("UnhideWork() error = %v, want the SetPublic error", err)
-	}
-	if status, _ := f.status(t, id); status != "published" {
-		t.Fatalf("status = %q, want published", status)
+	id, _ := f.newWork(t, "published")
+	if err := f.svc.HideWork(ctx, id, "原因"); err != nil {
+		t.Fatal(err)
 	}
 
-	f.fake.setPublicErr = nil
-	if err := f.svc.UnhideWork(ctx, id); !errors.Is(err, work.ErrWorkStatusConflict) {
-		t.Fatalf("second UnhideWork() error = %v, want ErrWorkStatusConflict", err)
-	}
-	if want := []setPublicCall{{videoID, true}, {videoID, true}}; fmt.Sprint(f.fake.setPublic) != fmt.Sprint(want) {
-		t.Fatalf("SetPublic calls = %v, want %v", f.fake.setPublic, want)
+	if err := f.svc.HideWork(ctx, id, "原因"); !errors.Is(err, work.ErrWorkStatusConflict) {
+		t.Fatalf("second HideWork() error = %v, want ErrWorkStatusConflict", err)
 	}
 	if n := len(f.actions(t, id)); n != 1 {
 		t.Fatalf("actions = %d, want 1", n)
+	}
+	if n := f.syncJobs(t, id); n != 1 {
+		t.Fatalf("sync jobs = %d, want 1", n)
 	}
 }
 
@@ -295,7 +237,7 @@ func TestDeleteHiddenWorkKeepsModerationActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workSvc := work.NewService(f.db, designer.NewService(f.db, auth.NewService(f.db, nil)), f.fake, inserter)
+	workSvc := work.NewService(f.db, designer.NewService(f.db, auth.NewService(f.db, nil)), fakeVideo{}, inserter)
 
 	if err := workSvc.Delete(ctx, designerID, id); err != nil {
 		t.Fatalf("Delete() error = %v", err)

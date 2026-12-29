@@ -32,7 +32,7 @@ func (w *WorkModerate) Work(ctx context.Context, job *river.Job[work.ModerateArg
 	return w.work.Moderate(ctx, job.Args.WorkID)
 }
 
-// WorkDeleteVideo 請影片服務刪除已經沒有作品指向的影片。
+// WorkDeleteVideo 請影片服務刪除不再需要的影片。
 type WorkDeleteVideo struct {
 	river.WorkerDefaults[work.DeleteVideoArgs]
 	work *work.Service
