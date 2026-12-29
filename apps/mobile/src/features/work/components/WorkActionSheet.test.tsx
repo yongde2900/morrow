@@ -111,8 +111,8 @@ describe('WorkActionSheet', () => {
   });
 
   it('shows an error as an alert', async () => {
-    await setup(work(), { error: '操作失敗，請稍後再試' });
-    expect(screen.getByRole('alert')).toHaveTextContent('操作失敗，請稍後再試');
+    await setup(work(), { error: '發生錯誤，請稍後再試' });
+    expect(screen.getByRole('alert')).toHaveTextContent('發生錯誤，請稍後再試');
   });
 
   it('shows the description and a subtitle with the status and service', async () => {

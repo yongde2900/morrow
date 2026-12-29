@@ -110,7 +110,7 @@
 - **`ui/`**：共用 UI 元件和設計 token。
 - **`api/`**：`gen/`（orval 產生）、`fetcher.ts`（`ApiError.code` 的型別是產生的 `ProblemCode`，比對錯誤碼打錯時 typecheck 會失敗）和 `errors.ts`（`errorMessage`：依錯誤碼回傳訊息的共用函式；各 feature 只放自己的訊息表）。
 - **`lib/`**：和功能無關的工具。
-- **依賴方向**：`app/` → `features/` → `ui/`、`api/`、`lib/`。feature 之間不互相 import，需要組合時在 `app/` 的頁面組合，或由 feature 接受頁面傳入的元件。`ui/` 不 import 任何 feature，也不呼叫 API。只有 `features/` 使用 `api/gen/`。這些規則由 `apps/mobile/eslint.config.js` 的 `no-restricted-imports` 檢查（只看 `@/` 開頭的 import），改規則時一起改。
+- **依賴方向**：`app/` → `features/` → `ui/`、`api/`、`lib/`。feature 之間不互相 import，需要組合時在 `app/` 的頁面組合，或由 feature 接受頁面傳入的元件。`ui/` 不 import 任何 feature，也不呼叫 API。`api/` 以外，只有 `features/` 使用 `api/gen/`。這些規則由 `apps/mobile/eslint.config.js` 的 `no-restricted-imports` 檢查（只看 `@/` 開頭的 import），改規則時一起改。
 - **資料層**：orval 產生的 TanStack Query hooks 就是資料層，App 不另外建立 service 或 repository 層。
 - feature 和其中的資料夾在開發該功能時才建立。
 - **Android**：iOS 先上架。Android 需要另外處理、這次先不做的地方，記在 `docs/android.md`；開始做 Android 版時照它逐項處理。
