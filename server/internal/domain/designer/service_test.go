@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -605,5 +606,100 @@ func TestDesignersByIDEmpty(t *testing.T) {
 	got, err := s.DesignersByID(context.Background(), nil)
 	if err != nil || len(got) != 0 {
 		t.Errorf("DesignersByID(nil) = %v, %v", got, err)
+	}
+}
+
+// lockActive 在自己的交易裡呼叫 LockActiveDesigner。
+func lockActive(s *Service, userID uuid.UUID) (*Designer, error) {
+	var d *Designer
+	err := s.db.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		var err error
+		d, err = s.LockActiveDesigner(ctx, tx, userID)
+		return err
+	})
+	return d, err
+}
+
+func TestLockActiveDesigner(t *testing.T) {
+	s, userID := newDesigner(t)
+
+	d, err := lockActive(s, userID)
+	if err != nil {
+		t.Fatalf("LockActiveDesigner() error = %v", err)
+	}
+	if d.UserID != userID || d.DisplayName != "Amy" {
+		t.Errorf("LockActiveDesigner() = %+v", d)
+	}
+}
+
+func TestLockActiveDesignerRejects(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		setup func(t *testing.T, s *Service) uuid.UUID
+		want  error
+	}{
+		"not a designer": {func(t *testing.T, s *Service) uuid.UUID { return createUser(t, s.db) }, ErrNotDesigner},
+		"hidden": {func(t *testing.T, s *Service) uuid.UUID {
+			userID := createUser(t, s.db)
+			makeDesigner(t, s.db, userID)
+			if _, err := s.db.Bun().ExecContext(ctx, "UPDATE designers SET hidden_at = now() WHERE user_id = ?", userID); err != nil {
+				t.Fatal(err)
+			}
+			return userID
+		}, ErrNotDesigner},
+		// 只設帳號狀態、designers 沒隱藏：確認是看 auth 的刪除狀態，不只看 hidden_at。
+		"pending deletion": {func(t *testing.T, s *Service) uuid.UUID {
+			userID := createUser(t, s.db)
+			makeDesigner(t, s.db, userID)
+			if _, err := s.db.Bun().ExecContext(ctx,
+				"UPDATE users SET deletion_requested_at = now(), deletion_scheduled_at = now() + interval '14 days' WHERE id = ?", userID); err != nil {
+				t.Fatal(err)
+			}
+			return userID
+		}, ErrNotDesigner},
+		"no such user": {func(*testing.T, *Service) uuid.UUID { return uuid.Must(uuid.NewV7()) }, auth.ErrUnauthenticated},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newTestService(t)
+			if _, err := lockActive(s, c.setup(t, s)); !errors.Is(err, c.want) {
+				t.Fatalf("error = %v, want %v", err, c.want)
+			}
+		})
+	}
+}
+
+// 帳號刪除流程鎖住 users 那一列時，LockActiveDesigner 要等它結束。
+func TestLockActiveDesignerWaitsForAccountLock(t *testing.T) {
+	s, userID := newDesigner(t)
+	ctx := context.Background()
+	tx, err := s.db.Bun().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if _, err := tx.ExecContext(ctx, "SELECT 1 FROM users WHERE id = ? FOR UPDATE", userID); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := lockActive(s, userID)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("LockActiveDesigner returned while the account was locked (error = %v)", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("LockActiveDesigner() error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("LockActiveDesigner did not return after the account lock was released")
 	}
 }
