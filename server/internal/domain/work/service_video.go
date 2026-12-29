@@ -116,22 +116,12 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 		return nil
 	}
 	// 上架前在這裡（交易外）接 Rekognition 抽畫面審核：被標記的作品不發布，交給管理員。
+	// 交易外檢查之後狀態被改掉時，publishProcessing 不會更新任何列，多排的對齊工作會讀目前的狀態，無害。
 	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		st := s.store.withTx(tx)
-		locked, err := st.lockWork(ctx, workID)
-		if errors.Is(err, ErrWorkNotFound) {
-			return nil
-		}
-		if err != nil {
+		if err := s.store.withTx(tx).publishProcessing(ctx, w.ID, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
 			return err
 		}
-		if locked.Status != StatusProcessing || locked.DurationMS == nil {
-			return nil
-		}
-		if err := st.publishProcessing(ctx, locked.ID, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
-			return err
-		}
-		return s.inserter.InsertTx(ctx, tx, SyncVisibilityArgs{WorkID: locked.ID}, nil)
+		return s.inserter.InsertTx(ctx, tx, SyncVisibilityArgs{WorkID: w.ID}, nil)
 	})
 }
 
