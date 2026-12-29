@@ -7,13 +7,13 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { ProblemCode } from './problemCode';
 
 export interface Problem {
   type: string;
   title: string;
   status: number;
-  /** App 依照這個欄位顯示對應的中文訊息 */
-  code: string;
+  code: ProblemCode;
   detail?: string;
   /** 只在 `ACCOUNT_PENDING_DELETION` 時有值，帳號會在這個時間之後被永久刪除 */
   deletionScheduledAt?: string;

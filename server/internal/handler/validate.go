@@ -43,7 +43,7 @@ func requestValidator(spec *openapi3.T) (func(http.Handler) http.Handler, error)
 				Options:    options,
 			}); err != nil {
 				slog.InfoContext(r.Context(), "bad request", "path", r.URL.Path, "err", err)
-				writeProblem(w, http.StatusBadRequest, "BAD_REQUEST", "請求格式不正確")
+				writeProblem(w, errBadRequest)
 				return
 			}
 			next.ServeHTTP(w, r)

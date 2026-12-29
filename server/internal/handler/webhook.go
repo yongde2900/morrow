@@ -20,7 +20,7 @@ func (h *Handler) videoWebhook(w http.ResponseWriter, r *http.Request) {
 	ev, err := cloudflare.ParseWebhook([]byte(r.Header.Get("Webhook-Signature")), body, h.cfg.VideoWebhookSecret, time.Now())
 	switch {
 	case errors.Is(err, cloudflare.ErrInvalidSignature):
-		writeProblem(w, http.StatusUnauthorized, "INVALID_SIGNATURE", "簽章不正確")
+		writeProblem(w, errInvalidSignature)
 		return
 	case err != nil:
 		requestErrorHandler(w, r, err)

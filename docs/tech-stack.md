@@ -103,7 +103,7 @@ morrow/
 }
 ```
 
-App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。
+App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code` 可能的值列在 `api/openapi.yaml` 的 `ProblemCode`。
 
 ### 3.4 相容性（App 舊版本會長期存在）
 - 只新增欄位，**不改名、不刪除**；新增的參數一律設為選填。

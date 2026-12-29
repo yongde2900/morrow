@@ -33,6 +33,7 @@ export * from './listStyleTagsParams';
 export * from './myDesignerApplication';
 export * from './myWorkFilter';
 export * from './problem';
+export * from './problemCode';
 export * from './problemResponse';
 export * from './registration';
 export * from './serviceOrder';
