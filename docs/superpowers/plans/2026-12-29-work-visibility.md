@@ -675,8 +675,169 @@ git commit -m "Leave video visibility to the queued sync when moderators hide or
 
 ---
 
+### Task 5: `Moderate` 改成透過 `SyncVisibilityArgs` 公開影片（最終審查後追加）
+
+最終審查發現：帳號刪除中才轉檔完成的作品，`Moderate` 會直接 `SetPublic(true)`，影片在刪除期間公開。使用者決定 `Moderate` 不再直接設公開。見 spec 的「修訂」一節。
+
+**Files:**
+- Modify: `server/internal/domain/work/service_video.go`（`Moderate`）
+- Modify: `docs/domain-boundaries.md:106`
+- Test: `server/internal/domain/work/service_video_test.go`（`TestModeratePublishesTheWork`、`TestModerateKeepsProcessingWhenSetPublicFails`、`TestModerateIgnoresACancelledWork`）
+- Test: `server/internal/worker/work_test.go`（`TestWorkModerateCallsModerate`）
+
+**Interfaces:**
+- Consumes: `syncJobs(t, d, id) int`（`service_manage_test.go:19`）；`insertTranscoded(t, d, videoID string) uuid.UUID`（`service_video_test.go` 既有）；`txStore.lockWork(ctx, id) (*Work, error)`（不存在時回傳 `ErrWorkNotFound`）；`store.publishProcessing(ctx, id, now) error`；Task 1 之後 `SyncVisibility` 依 `Public()` 對齊
+- Produces: `Moderate` 簽章不變
+
+- [ ] **Step 1: 寫失敗的測試**
+
+`service_video_test.go`：`TestModeratePublishesTheWork` 整個換成：
+
+```go
+func TestModeratePublishesTheWork(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	id := insertTranscoded(t, d, "v1")
+
+	if err := s.Moderate(ctx, id); err != nil {
+		t.Fatalf("Moderate() error = %v", err)
+	}
+	r := loadWork(t, d, id)
+	if r.Status != "published" || r.PublishedAt == nil {
+		t.Fatalf("work = %+v, want published with published_at", r)
+	}
+	// 影片由 SyncVisibilityArgs 的工作公開，Moderate 不直接呼叫影片服務。
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("sync jobs = %d, want 1", n)
+	}
+	if len(fake.setPublic) != 0 {
+		t.Fatalf("SetPublic calls = %v, want none", fake.setPublic)
+	}
+
+	if err := s.Moderate(ctx, id); err != nil {
+		t.Fatalf("second Moderate() error = %v", err)
+	}
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("sync jobs after repeat = %d, want 1", n)
+	}
+}
+```
+
+刪除 `TestModerateKeepsProcessingWhenSetPublicFails`，換成：
+
+```go
+// 帳號刪除中才轉檔完成的作品：發布之後由對齊工作維持需要簽章。
+func TestModerateOwnerHiddenWorkStaysSigned(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	id := insertTranscoded(t, d, "v1")
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Moderate(ctx, id); err != nil {
+		t.Fatalf("Moderate() error = %v", err)
+	}
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("sync jobs = %d, want 1", n)
+	}
+	if err := s.SyncVisibility(ctx, id); err != nil {
+		t.Fatalf("SyncVisibility() error = %v", err)
+	}
+	want := []setPublicCall{{"v1", false}}
+	if !slices.Equal(fake.setPublic, want) {
+		t.Fatalf("SetPublic calls = %+v, want %+v", fake.setPublic, want)
+	}
+}
+```
+
+`TestModerateIgnoresACancelledWork`：`s, _, fake :=` 改成 `s, d, fake :=`，最後加：
+
+```go
+	if n := countRows(t, d, "SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility'"); n != 0 {
+		t.Fatalf("sync jobs = %d, want 0", n)
+	}
+```
+
+`worker/work_test.go` 的 `TestWorkModerateCallsModerate`：最後的 `SetPublic` 斷言換成：
+
+```go
+	var jobs int
+	if err := d.Bun().QueryRowContext(context.Background(),
+		"SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility' AND args->>'work_id' = ?", id.String()).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 {
+		t.Fatalf("sync jobs = %d, want 1", jobs)
+	}
+	if len(video.setPublic) != 0 {
+		t.Fatalf("SetPublic calls = %v, want none", video.setPublic)
+	}
+```
+
+- [ ] **Step 2: 執行測試確認失敗**
+
+Run: `cd server && go test ./internal/domain/work/ -run 'TestModerate' -count=1 && go test ./internal/worker/ -run TestWorkModerateCallsModerate -count=1`
+Expected: FAIL：`sync jobs = 0, want 1`。
+
+- [ ] **Step 3: 實作**
+
+`service_video.go` 的 `Moderate` 換成：
+
+```go
+// Moderate 審核轉檔完成的作品，通過就發布，並在同一個交易裡排 SyncVisibilityArgs，由 worker 讓影片公開
+// （帳號刪除中的作品則維持需要簽章）。作品不存在（已取消）、已經不是 processing 或還沒轉檔完成時什麼都不做；重複執行安全。
+func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
+	w, err := s.store.workByID(ctx, workID)
+	if err != nil || w == nil {
+		return err
+	}
+	if w.Status != StatusProcessing || w.DurationMS == nil {
+		return nil
+	}
+	// 上架前在這裡（交易外）接 Rekognition 抽畫面審核：被標記的作品不發布，交給管理員。
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		locked, err := st.lockWork(ctx, workID)
+		if errors.Is(err, ErrWorkNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if locked.Status != StatusProcessing || locked.DurationMS == nil {
+			return nil
+		}
+		if err := st.publishProcessing(ctx, locked.ID, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
+			return err
+		}
+		return s.inserter.InsertTx(ctx, tx, SyncVisibilityArgs{WorkID: locked.ID}, nil)
+	})
+}
+```
+
+`docs/domain-boundaries.md` 第 106 行改成：
+
+```markdown
+- 交易裡不呼叫外部服務：需要外部服務的結果才能寫入時，先在交易外呼叫（例如 `work.Create` 先向影片服務取得上傳網址）；寫入之後才要通知外部時交給做法 6。
+```
+
+- [ ] **Step 4: 執行測試確認通過**
+
+Run: `cd server && go test ./internal/domain/work/ ./internal/worker/ ./internal/handler/ -count=1`，再從 repo 根目錄 `make test`。
+Expected: PASS。
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add server/internal/domain/work/service_video.go server/internal/domain/work/service_video_test.go server/internal/worker/work_test.go docs/domain-boundaries.md
+git commit -m "Publish moderated works through the visibility sync instead of setting the video public directly"
+```
+
+---
+
 ### 最後：整體驗證（協調者執行）
 
 - [ ] 在 repo 根目錄：`make db-up`、`make check-gen`（沒有差異）、`make test`（全部通過）。
-- [ ] `grep -rn "SetPublic" server/internal --include='*.go' | grep -v _test.go`：非測試程式裡只剩 `work.Moderate`、`work.SyncVisibility` 和 `platform` 的實作。
+- [ ] `grep -rn "SetPublic" server/internal --include='*.go' | grep -v _test.go`：非測試程式裡只剩 `work.SyncVisibility` 和 `platform` 的實作。
 - [ ] `reviewer` 審查整個分支相對於 main 的 diff。

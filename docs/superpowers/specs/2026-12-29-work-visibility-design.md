@@ -33,7 +33,7 @@
 | `work.Update` | 不變（已經這樣做） |
 | `work.Hide` / `work.Unhide` | 在收到的 `tx` 裡排 `SyncVisibilityArgs` |
 | `work.HideUser` / `work.UnhideUser` | 用 `InsertManyTx` 為該使用者每支 `status = published` 且 `unlisted_at IS NULL` 的作品各排一個 `SyncVisibilityArgs`；沒有作品時不排、不是錯誤 |
-| `work.Moderate` | 不變：要先讓影片公開才能發布，否則作品會出現在 feed 卻播不出來。這是 `CLAUDE.md`「需要外部服務的結果才能寫入時，先在交易外呼叫」的情況 |
+| `work.Moderate` | 不再直接 `SetPublic`：在交易裡鎖住作品、發布，並排 `SyncVisibilityArgs`。帳號刪除中才轉檔完成的作品會維持需要簽章（見下方「修訂」） |
 | `work.expire`（上傳逾時） | 在把作品改成 failed 的交易裡排 `DeleteVideoArgs`，不再於 commit 後直接呼叫 `video.Delete` |
 
 ### 「公開」只定義一次
@@ -47,7 +47,7 @@
 
 `HideWork`/`UnhideWork` 只剩一個交易：呼叫 `work.Hide`/`work.Unhide` 和 `moderation.Record`。`sync` 刪除，回傳交易的錯誤。`enforcement` 不再 import `errors`（若沒有其他用途）。
 
-`docs/domain-boundaries.md` 兩處拿 `enforcement` 的 `sync` 當例子（做法 4 的 `enforcement` 說明、做法 5 的最後一點），跟著改：commit 之後同步呼叫的例子改成「需要外部服務的結果才能寫入時先在交易外呼叫（`work.Moderate`）」，其餘交給做法 6。
+`docs/domain-boundaries.md` 兩處拿 `enforcement` 的 `sync` 當例子（做法 4 的 `enforcement` 說明、做法 5 的最後一點），跟著改：commit 之後同步呼叫的例子改成「需要外部服務的結果才能寫入時先在交易外呼叫（`work.Create` 先向影片服務取得上傳網址）」，其餘交給做法 6。
 
 ### 指令行為（`make work-hide`/`make work-unhide`）
 
@@ -88,6 +88,18 @@
 - `worker.WorkSyncVisibility` 不改。
 - `cmd/work-review` 的測試或說明若提到「重跑會再對齊」，跟著改。
 
+## 修訂（2026-12-29，最終審查之後）
+
+最終審查發現：`HideUser` 會為**所有**作品設 `owner_hidden_at`（包括還在轉檔的），但只為已發布的作品排對齊工作；之後轉檔完成，`Moderate` 不看 `owner_hidden_at`，直接 `SetPublic(true)` 再發布，影片就在刪除期間公開，也沒有工作會改回來。
+
+使用者決定（2026-12-29）：`Moderate` 不再直接設公開，改成透過 `SyncVisibilityArgs` 處理。
+
+- `Moderate` 先在交易外讀作品、確認是轉檔完成的 processing（之後接 Rekognition 等外部審核就放在這裡，交易外）；再開交易用 `lockWork` 重新確認狀態，`publishProcessing`，並在同一個交易裡排 `SyncVisibilityArgs`。worker 依 `Public()` 對齊，帳號刪除中的作品就是需要簽章。
+- 取捨：作品發布到影片真的公開之間，有幾秒鐘（worker 執行下一個工作的時間）作品已經出現在 feed、影片卻還需要簽章，這段期間播不出來。換來的是對齊只剩 `SyncVisibility` 一條路。
+- `SetPublic` 在非測試程式裡只剩 `SyncVisibility` 呼叫。
+- `docs/domain-boundaries.md` 做法 5 的例子改用 `work.Create`（先在交易外向影片服務取得上傳網址）。
+- 測試：`TestModeratePublishesTheWork` 改成檢查發布並排 1 個 `work_sync_visibility`、不呼叫 `SetPublic`，重複執行不多排；新增帳號刪除中的轉檔完成作品經過 `Moderate` 之後排了工作、`SyncVisibility` 設成不公開；刪除 `TestModerateKeepsProcessingWhenSetPublicFails`；`worker` 的 `TestWorkModerateCallsModerate` 改成檢查工作。
+
 ## 驗證
 
 `make db-up` 之後，`make check-gen` 沒有差異（不改規格）、`make test` 通過。
@@ -95,5 +107,4 @@
 ## 不做
 
 - `work.Create` 和帳號刪除之間的競態（架構審查第 2 項，另一輪）。
-- `Moderate` 的對齊順序（見上表，維持先 `SetPublic`）。
 - 已經在刪除中的帳號：上線前沒有正式資料，不補排既有帳號的對齊工作。
