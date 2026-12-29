@@ -189,9 +189,14 @@ func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, li
 	return works, err
 }
 
-// publicWorks 只留下顧客看得到的作品（Work.Public 的 SQL 版本）。
+// publicSQL 是 Work.Public 的 SQL 版本，兩者要一起改；alias 是 works 表在查詢裡的名稱。
+func publicSQL(alias string) string {
+	return fmt.Sprintf("%[1]s.status = '%[2]s' AND %[1]s.unlisted_at IS NULL AND %[1]s.owner_hidden_at IS NULL", alias, StatusPublished)
+}
+
+// publicWorks 只留下顧客看得到的作品。
 func publicWorks(q *bun.SelectQuery) *bun.SelectQuery {
-	return q.Where("status = ?", StatusPublished).Where("unlisted_at IS NULL").Where("owner_hidden_at IS NULL")
+	return q.Where(publicSQL("?TableAlias"))
 }
 
 // listWorks 回傳設計師沒置頂的作品，新的在前，最多 limit 個；hasCursor 時只回傳 (created_at, id) 小於 (before, beforeID) 的。
@@ -252,7 +257,7 @@ func (s *store) searchTags(ctx context.Context, category, q string, limit int) (
 		TableExpr("style_tags AS t").
 		ColumnExpr("t.id, t.category_id, t.name, t.created_at").
 		ColumnExpr("count(w.id) AS work_count").
-		Join("LEFT JOIN works AS w ON w.tag_ids @> ARRAY[t.id] AND w.status = ? AND w.unlisted_at IS NULL AND w.owner_hidden_at IS NULL", StatusPublished).
+		Join("LEFT JOIN works AS w ON w.tag_ids @> ARRAY[t.id] AND "+publicSQL("w")).
 		Where("t.category_id = ?", category).
 		GroupExpr("t.id").
 		Limit(int64(limit))

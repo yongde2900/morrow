@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,9 @@ func TestHideAndUnhide(t *testing.T) {
 	if got := loadWork(t, d, id).Status; got != "hidden" {
 		t.Fatalf("status = %q, want hidden", got)
 	}
+	if n := syncJobs(t, d, id); n != 1 {
+		t.Fatalf("Hide queued %d sync jobs, want 1", n)
+	}
 	if r := hiddenReason(t, d, id); r == nil || *r != "內容不當" {
 		t.Fatalf("hidden_reason = %v, want 內容不當", r)
 	}
@@ -66,6 +70,31 @@ func TestHideAndUnhide(t *testing.T) {
 	}
 	if r := hiddenReason(t, d, id); r != nil {
 		t.Fatalf("hidden_reason = %q, want NULL", *r)
+	}
+	if n := syncJobs(t, d, id); n != 2 {
+		t.Fatalf("Hide+Unhide queued %d sync jobs, want 2", n)
+	}
+}
+
+func TestHideRolledBackQueuesNothing(t *testing.T) {
+	s, d, _ := newTestService(t)
+	id := insertWithStatus(t, d, newDesigner(t, d), "published")
+	boom := errors.New("boom")
+
+	err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		if err := s.Hide(ctx, tx, id, "原因"); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("RunInTx() error = %v, want boom", err)
+	}
+	if n := syncJobs(t, d, id); n != 0 {
+		t.Fatalf("rolled-back Hide left %d sync jobs, want 0", n)
+	}
+	if got := loadWork(t, d, id).Status; got != "published" {
+		t.Fatalf("status = %q, want published", got)
 	}
 }
 
@@ -107,11 +136,17 @@ func TestHideAndUnhideStatusErrors(t *testing.T) {
 		if err := hide(s, d, id, "原因"); !errors.Is(err, ErrWorkStatusConflict) {
 			t.Errorf("Hide(%s) error = %v, want ErrWorkStatusConflict", status, err)
 		}
+		if n := syncJobs(t, d, id); n != 0 {
+			t.Errorf("failed transition queued %d sync jobs, want 0", n)
+		}
 	}
 	for _, status := range []string{"processing", "failed", "published"} {
 		id := insertWithStatus(t, d, designerID, status)
 		if err := unhide(s, d, id); !errors.Is(err, ErrWorkStatusConflict) {
 			t.Errorf("Unhide(%s) error = %v, want ErrWorkStatusConflict", status, err)
+		}
+		if n := syncJobs(t, d, id); n != 0 {
+			t.Errorf("failed transition queued %d sync jobs, want 0", n)
 		}
 	}
 
@@ -150,6 +185,31 @@ func TestSyncVisibility(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("owner hidden is not public", func(t *testing.T) {
+		s, d, fake := newTestService(t)
+		id := insertWithStatus(t, d, newDesigner(t, d), "published")
+		var videoID string
+		if err := d.Bun().QueryRowContext(context.Background(), "SELECT video_id FROM works WHERE id = ?", id).Scan(&videoID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Bun().ExecContext(context.Background(), "UPDATE works SET owner_hidden_at = now() WHERE id = ?", id); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SyncVisibility(context.Background(), id); err != nil {
+			t.Fatalf("SyncVisibility() error = %v", err)
+		}
+		if _, err := d.Bun().ExecContext(context.Background(), "UPDATE works SET owner_hidden_at = NULL WHERE id = ?", id); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SyncVisibility(context.Background(), id); err != nil {
+			t.Fatalf("SyncVisibility() error = %v", err)
+		}
+		want := []setPublicCall{{videoID, false}, {videoID, true}}
+		if !slices.Equal(fake.setPublic, want) {
+			t.Fatalf("SetPublic calls = %+v, want %+v", fake.setPublic, want)
+		}
+	})
 
 	t.Run("video error is returned", func(t *testing.T) {
 		s, d, fake := newTestService(t)

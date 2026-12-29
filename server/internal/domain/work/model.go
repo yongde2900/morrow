@@ -81,7 +81,7 @@ type Work struct {
 	PublishedAt *time.Time `bun:"published_at"`
 }
 
-// Public 表示顧客看得到這支作品：已發布、設計師沒有下架、帳號不是刪除中。
+// Public 表示顧客看得到這支作品：已發布、設計師沒有下架、帳號不是刪除中。SQL 版本是 store.go 的 publicSQL，兩者要一起改。
 func (w *Work) Public() bool {
 	return w.Status == StatusPublished && w.UnlistedAt == nil && w.OwnerHiddenAt == nil
 }
