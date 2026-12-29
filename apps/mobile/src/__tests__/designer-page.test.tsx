@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import ContactPage from '@/app/designer/contact';
-import DesignerPage from '@/app/designers/[id]';
+import ContactPage from '@/app/(app)/designer/contact';
+import DesignerPage from '@/app/(app)/designers/[id]';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn() };
 

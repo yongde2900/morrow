@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import FeedScreen from '@/app/(tabs)/index';
+import FeedScreen from '@/app/(app)/(tabs)/index';
 
 const mockRouter = { push: jest.fn() };
 jest.mock('expo-router/js-tabs', () => ({ useBottomTabBarHeight: () => 0 }));
