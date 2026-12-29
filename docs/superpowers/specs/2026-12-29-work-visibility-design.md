@@ -94,7 +94,7 @@
 
 使用者決定（2026-12-29）：`Moderate` 不再直接設公開，改成透過 `SyncVisibilityArgs` 處理。
 
-- `Moderate` 先在交易外讀作品、確認是轉檔完成的 processing（之後接 Rekognition 等外部審核就放在這裡，交易外）；再開交易用 `lockWork` 重新確認狀態，`publishProcessing`，並在同一個交易裡排 `SyncVisibilityArgs`。worker 依 `Public()` 對齊，帳號刪除中的作品就是需要簽章。
+- `Moderate` 先在交易外讀作品、確認是轉檔完成的 processing（之後接 Rekognition 等外部審核就放在這裡，交易外）；再開交易 `publishProcessing`（只更新 `status = processing` 的列），並在同一個交易裡排 `SyncVisibilityArgs`。交易外檢查之後狀態被改掉時不會發布，多排的工作讀目前狀態，無害；Task 5 審查後依使用者決定拿掉交易內的 `lockWork` 和重新檢查（它們只防這種無害情況，也測不到）。worker 依 `Public()` 對齊，帳號刪除中的作品就是需要簽章。
 - 取捨：作品發布到影片真的公開之間，有幾秒鐘（worker 執行下一個工作的時間）作品已經出現在 feed、影片卻還需要簽章，這段期間播不出來。換來的是對齊只剩 `SyncVisibility` 一條路。
 - `SetPublic` 在非測試程式裡只剩 `SyncVisibility` 呼叫。
 - `docs/domain-boundaries.md` 做法 5 的例子改用 `work.Create`（先在交易外向影片服務取得上傳網址）。
@@ -108,3 +108,4 @@
 
 - `work.Create` 和帳號刪除之間的競態（架構審查第 2 項，另一輪）。
 - 已經在刪除中的帳號：上線前沒有正式資料，不補排既有帳號的對齊工作。
+- 同一支作品的兩個 `work_sync_visibility` 工作同時執行時，較慢的 `SetPublic` 可能蓋掉較新的結果（需要多個 worker 並行加上外部呼叫延遲）。排進開發順序 #11e，另開一輪（使用者決定，2026-12-29）。
