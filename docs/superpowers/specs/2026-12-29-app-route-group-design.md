@@ -40,6 +40,8 @@ import { Stack } from 'expo-router';
 export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      {/* 排在最前面：登入後和沒有指定頁面時先開首頁。 */}
+      <Stack.Screen name="(tabs)" />
       {/* iOS 26 的整頁滑動返回會搶走封面進度條往右的拖曳；左緣滑動返回仍然可用。 */}
       <Stack.Screen name="works/new" options={{ fullScreenGestureEnabled: false }} />
       <Stack.Screen name="works/edit/[id]" options={{ fullScreenGestureEnabled: false }} />
@@ -75,7 +77,7 @@ export default function AppLayout() {
 
 ## 測試
 
-- 新增 `src/__tests__/route-groups.test.tsx`：用 `fs` 遞迴列出 `src/app` 下所有 `.tsx` 檔，除了根 `_layout.tsx`，每個的相對路徑都要以 `(app)/` 或 `(auth)/` 開頭；失敗訊息列出放錯的檔案。
+- 新增 `src/__tests__/route-groups.test.tsx`：用 `fs` 遞迴列出 `src/app` 下所有路由檔（`.tsx`、`.ts`、`.jsx`、`.js`，Expo Router 都當路由），除了根 `_layout.tsx`，每個的相對路徑都要以 `(app)/` 或 `(auth)/` 開頭；失敗訊息列出放錯的檔案。
 - 新增行為測試：登出狀態（secure-store 沒有 token）以 `renderRouter('./src/app', { initialUrl: '/settings' })` 開啟，看到登入頁、看不到設定頁的內容。沿用既有測試 mock secure-store 的寫法。
 - 既有的 jest 測試全部通過（它們從真的 `./src/app` 渲染，網址不變）。
 

@@ -14,14 +14,14 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 const appDir = join(__dirname, '..', 'app');
 
-// routeFiles 回傳 src/app 底下所有 .tsx 的相對路徑，分隔符一律用 /。
+// routeFiles 回傳 src/app 底下所有路由檔（Expo Router 把 .tsx、.ts、.jsx、.js 都當路由）的相對路徑，分隔符一律用 /。
 function routeFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       return routeFiles(path);
     }
-    return entry.name.endsWith('.tsx') ? [relative(appDir, path).split(sep).join('/')] : [];
+    return /\.[jt]sx?$/.test(entry.name) ? [relative(appDir, path).split(sep).join('/')] : [];
   });
 }
 
