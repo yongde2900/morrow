@@ -18,14 +18,12 @@
 - 申請刪除：`work.HideUser` 已經跑完，新作品的 `owner_hidden_at` 是空的；轉檔完成後作品在刪除期間公開。
 - 到期刪除（Purge）：設計師那一列已刪，`insertWork` 因外鍵失敗回 500。
 
-另外，交易失敗時（任何原因）2 建立的上傳都沒有人清掉：沒有 `works` 那一列，對帳也找不到它。
-
 `auth.LockDeletionState` 的註解要求呼叫端先呼叫它、再取自己的鎖，順序才和刪除流程一致。目前只有 `designer.Approve` 照做，靠的是每個呼叫端自己記得。
 
 ## 使用者的決定
 
 - 鎖的順序收進 `designer`：新增交易內鎖定可操作設計師的方法，`Approve` 和 `work.Create` 都改用（2026-12-29）。
-- 交易失敗時，在交易外 best-effort 刪掉已建立的上傳，失敗只寫 log（2026-12-29）。
+- 交易失敗時不刪上傳，維持 `Create` 註解原本的決定（2026-12-29，見「不做」）。
 
 ## 設計
 
@@ -54,12 +52,12 @@ CreateUpload（交易外）
 RunInTx
   designer.LockActiveDesigner(tx)   ← 新增，交易的第一步
   ensureTags、insertWork
-交易失敗 → video.Delete(videoID)（交易外，失敗只 slog.WarnContext），回傳交易的錯誤
 ```
 
 - 回傳的 `Detail.Designer` 用交易裡鎖定時讀到的設計師。
-- 帳號在預先檢查之後才進入刪除中：回 `ErrNotDesigner`，不寫入作品，刪掉上傳。
-- 帳號在預先檢查之後被 Purge：`LockDeletionState` 回 `auth.ErrUnauthenticated`，不寫入作品，刪掉上傳。
+- 帳號在預先檢查之後才進入刪除中：回 `ErrNotDesigner`，不寫入作品。
+- 帳號在預先檢查之後被 Purge：`LockDeletionState` 回 `auth.ErrUnauthenticated`，不寫入作品。
+- `Create` 的註解補上：交易裡會再鎖住帳號確認一次，帳號在這之間進入刪除中時回 `ErrNotDesigner`。
 
 ### 文件
 
@@ -77,10 +75,8 @@ RunInTx
 **work**
 
 - `fakeVideo` 新增 `onCreate func()`，在 `CreateUpload` 成功回傳前呼叫，模擬預先檢查和交易之間發生的事。
-- 新增：`onCreate` 把帳號設成刪除中（`users.deletion_scheduled_at`、`designers.hidden_at`）→ `Create` 回 `ErrNotDesigner`、沒有 `works` 列、`deleted` 含這次的影片 id。
-- 新增：`onCreate` 讓交易因其他原因失敗（例如刪掉設計師那一列後 `LockActiveDesigner` 找不到）→ 回錯誤並刪掉上傳。
-- 新增：`deleteErr` 有值時，`Create` 仍回交易的錯誤（不是刪除的錯誤）。
-- 既有的 `Create` 成功測試：`deleted` 為空。
+- 新增：`onCreate` 把帳號設成刪除中（`users.deletion_scheduled_at`、`designers.hidden_at`）→ `Create` 回 `ErrNotDesigner`、沒有 `works` 列。
+- 新增：`onCreate` 刪掉使用者（先刪設計師資料再刪 `users` 那一列，模擬 Purge）→ `Create` 回 `auth.ErrUnauthenticated`、沒有 `works` 列。
 
 ## 驗證
 
@@ -88,6 +84,7 @@ RunInTx
 
 ## 不做
 
+- 交易失敗時刪掉已建立的上傳：`Create` 的註解已說明網址沒交給 App、不會有人上傳，Cloudflare 預扣的額度在網址過期（6 小時）時退回，不計費（使用者決定，2026-12-29）。
 - `designer` 其他寫入（`Apply`、服務項目、個人資料）改用 `LockActiveDesigner`：它們不在刪除中帳號會公開的路徑上，刪除中的設計師本來就看不到。
 - `ownServiceItem` 在交易外檢查、交易裡沒有重新確認服務項目還在：外鍵會擋下，屬於另一個問題。
 - 上傳建立後、App 還沒傳完檔案之前刪除帳號：作品已寫入並帶 `owner_hidden_at`，由既有流程處理。
