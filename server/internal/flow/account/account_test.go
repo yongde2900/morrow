@@ -546,14 +546,19 @@ func TestDeletionHidesWorksAndCancellingUnhides(t *testing.T) {
 	ctx := context.Background()
 	reg := f.register(t, testEmail)
 	f.becomeDesigner(t, reg.User.ID)
-	f.addWork(t, reg.User.ID)
+	workID := f.addWork(t, reg.User.ID)
 	const hiddenRows = "SELECT count(*) FROM works WHERE designer_id = ? AND owner_hidden_at IS NOT NULL"
+	const syncJobs = "SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility' AND args->>'work_id' = ?"
 
 	if _, err := f.account.RequestDeletion(auth.WithSession(ctx, reg.User.ID, reg.Token), testPassword); err != nil {
 		t.Fatalf("RequestDeletion() error = %v", err)
 	}
 	if n := f.count(t, hiddenRows, reg.User.ID); n != 1 {
 		t.Fatalf("hidden works after RequestDeletion = %d, want 1", n)
+	}
+	// 影片要跟著停止公開播放：排了對齊工作。
+	if n := f.count(t, syncJobs, workID.String()); n != 1 {
+		t.Fatalf("sync jobs after RequestDeletion = %d, want 1", n)
 	}
 
 	_, err := f.auth.Login(ctx, testEmail, testPassword)
@@ -562,6 +567,9 @@ func TestDeletionHidesWorksAndCancellingUnhides(t *testing.T) {
 	}
 	if n := f.count(t, hiddenRows, reg.User.ID); n != 0 {
 		t.Fatalf("hidden works after CancelDeletion = %d, want 0", n)
+	}
+	if n := f.count(t, syncJobs, workID.String()); n != 2 {
+		t.Fatalf("sync jobs after CancelDeletion = %d, want 2", n)
 	}
 }
 

@@ -317,6 +317,18 @@ func (s *store) setOwnerHiddenAt(ctx context.Context, designerID uuid.UUID, at *
 	return err
 }
 
+// listedPublishedIDs 回傳設計師已發布、沒有自己下架的作品 id；帳號刪除或取消刪除會改變的就是這些作品的公開狀態。
+func (s *store) listedPublishedIDs(ctx context.Context, designerID uuid.UUID) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := s.db.NewSelect().Model((*Work)(nil)).
+		Column("id").
+		Where("designer_id = ?", designerID).
+		Where("status = ?", StatusPublished).
+		Where("unlisted_at IS NULL").
+		Scan(ctx, &ids)
+	return ids, err
+}
+
 // videoIDsByDesigner 回傳設計師所有作品的影片 id。
 func (s *store) videoIDsByDesigner(ctx context.Context, designerID uuid.UUID) ([]string, error) {
 	var ids []string

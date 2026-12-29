@@ -159,3 +159,76 @@ func TestDeleteUserDataWithoutWorksIsNotAnError(t *testing.T) {
 		t.Errorf("deleted = %v, want none", fake.deleted)
 	}
 }
+
+// 只有 published 而且設計師沒下架的作品，公開狀態會因帳號刪除而改變，才需要排對齊工作。
+func TestHideUserQueuesSyncForListedPublishedWorks(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me, other := newDesigner(t, d), newDesigner(t, d)
+	now := time.Now().UTC()
+	listed := insertWorkRow(t, d, me, "published", now)
+	unlisted := insertWorkRow(t, d, me, "published", now)
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET unlisted_at = now() WHERE id = ?", unlisted); err != nil {
+		t.Fatal(err)
+	}
+	hidden := insertWorkRow(t, d, me, "hidden", now)
+	processing := insertWorkRow(t, d, me, "processing", now)
+	failed := insertWorkRow(t, d, me, "failed", now)
+	theirs := insertWorkRow(t, d, other, "published", now)
+	unchanged := []uuid.UUID{unlisted, hidden, processing, failed, theirs}
+
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, me) }); err != nil {
+		t.Fatalf("HideUser() error = %v", err)
+	}
+	if n := syncJobs(t, d, listed); n != 1 {
+		t.Errorf("HideUser queued %d sync jobs for the listed work, want 1", n)
+	}
+	for _, id := range unchanged {
+		if n := syncJobs(t, d, id); n != 0 {
+			t.Errorf("HideUser queued %d sync jobs for work %s, want 0", n, id)
+		}
+	}
+
+	if err := d.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return s.UnhideUser(ctx, tx, me) }); err != nil {
+		t.Fatalf("UnhideUser() error = %v", err)
+	}
+	if n := syncJobs(t, d, listed); n != 2 {
+		t.Errorf("HideUser+UnhideUser queued %d sync jobs for the listed work, want 2", n)
+	}
+	for _, id := range unchanged {
+		if n := syncJobs(t, d, id); n != 0 {
+			t.Errorf("UnhideUser queued %d sync jobs for work %s, want 0", n, id)
+		}
+	}
+}
+
+func TestHideUserRolledBackQueuesNothing(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	id := insertWorkRow(t, d, me, "published", time.Now().UTC())
+	boom := errors.New("boom")
+
+	err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error {
+		if err := s.HideUser(ctx, tx, me); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("RunInTx() error = %v, want boom", err)
+	}
+	if n := syncJobs(t, d, id); n != 0 {
+		t.Fatalf("rolled-back HideUser left %d sync jobs, want 0", n)
+	}
+}
+
+func TestHideUserWithoutWorksIsNotAnError(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	if err := d.RunInTx(context.Background(), func(ctx context.Context, tx bun.Tx) error { return s.HideUser(ctx, tx, me) }); err != nil {
+		t.Fatalf("HideUser() error = %v", err)
+	}
+	if n := countRows(t, d, "SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility'"); n != 0 {
+		t.Fatalf("sync jobs = %d, want 0", n)
+	}
+}
