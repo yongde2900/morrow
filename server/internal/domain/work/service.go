@@ -50,6 +50,8 @@ type Detail struct {
 // Create 建立一支處理中的作品，並向影片服務取得上傳網址。
 // 不是設計師或已隱藏時回傳 designer.ErrNotDesigner，服務不是自己的或不存在時回傳 designer.ErrServiceNotFound。
 // 先檢查設計師和服務，再向影片服務取得網址（在交易外，不讓交易和鎖等外部呼叫），最後在交易裡建立標籤和作品。
+// 交易裡會用 designer.LockActiveDesigner 鎖住帳號再確認一次：帳號在這之間申請刪除時回傳 designer.ErrNotDesigner，
+// 已被刪除時回傳 auth.ErrUnauthenticated。
 // 取得網址失敗時不留下作品和新標籤。交易失敗時不刪影片：網址沒有交給 App，不會有人上傳，
 // Cloudflare 預扣的儲存額度在網址過期（6 小時）時退回，也不計費。
 func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInput) (*Detail, string, error) {
@@ -72,8 +74,7 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 		return nil, "", err
 	}
 
-	d, err := s.designer.ActiveDesigner(ctx, designerID)
-	if err != nil {
+	if _, err := s.designer.ActiveDesigner(ctx, designerID); err != nil {
 		return nil, "", err
 	}
 	item, err := s.ownServiceItem(ctx, designerID, in.ServiceID)
@@ -87,6 +88,11 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 	}
 	var detail *Detail
 	err = s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		// 交易外的檢查和這裡之間帳號可能申請刪除；鎖住帳號再確認，寫入期間帳號不會進入刪除中。
+		d, err := s.designer.LockActiveDesigner(ctx, tx, designerID)
+		if err != nil {
+			return err
+		}
 		st := s.store.withTx(tx)
 		tags, err := st.ensureTags(ctx, tagNames)
 		if err != nil {
