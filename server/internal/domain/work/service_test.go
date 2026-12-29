@@ -225,6 +225,57 @@ func TestCreateHiddenDesigner(t *testing.T) {
 	}
 }
 
+// 交易外的檢查通過之後，帳號才申請刪除：交易裡要再擋下。
+func TestCreateAccountDeletionAfterCheck(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	designerID := newDesigner(t, d)
+	fake.onCreate = func() {
+		for _, q := range []string{
+			"UPDATE users SET deletion_requested_at = now(), deletion_scheduled_at = now() + interval '14 days' WHERE id = ?",
+			"UPDATE designers SET hidden_at = now() WHERE user_id = ?",
+		} {
+			if _, err := d.Bun().ExecContext(ctx, q, designerID); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	_, _, err := s.Create(ctx, designerID, validCreate())
+	if !errors.Is(err, designer.ErrNotDesigner) {
+		t.Fatalf("error = %v, want ErrNotDesigner", err)
+	}
+	if n := countRows(t, d, "SELECT count(*) FROM works WHERE designer_id = ?", designerID); n != 0 {
+		t.Errorf("works = %d, want 0", n)
+	}
+}
+
+// 交易外的檢查通過之後，帳號到期被刪除：交易裡回 ErrUnauthenticated，不是外鍵錯誤。
+func TestCreateAccountPurgedAfterCheck(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	designerID := newDesigner(t, d)
+	fake.onCreate = func() {
+		for _, q := range []string{
+			"DELETE FROM designers WHERE user_id = ?",
+			"DELETE FROM designer_applications WHERE user_id = ?",
+			"DELETE FROM users WHERE id = ?",
+		} {
+			if _, err := d.Bun().ExecContext(ctx, q, designerID); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	_, _, err := s.Create(ctx, designerID, validCreate())
+	if !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("error = %v, want ErrUnauthenticated", err)
+	}
+	if n := countRows(t, d, "SELECT count(*) FROM works WHERE designer_id = ?", designerID); n != 0 {
+		t.Errorf("works = %d, want 0", n)
+	}
+}
+
 func TestCreateServiceNotOwned(t *testing.T) {
 	s, d, fake := newTestService(t)
 	designerID := newDesigner(t, d)

@@ -106,13 +106,8 @@ func (s *Service) Approve(ctx context.Context, applicationID uuid.UUID) (*Applic
 		if err != nil {
 			return err
 		}
-		// 和帳號刪除、取消刪除依序執行；要在 lockUser 之前，鎖的順序才和刪除流程一致。
-		pendingDeletion, err := s.auth.LockDeletionState(ctx, tx, found.UserID)
+		pendingDeletion, err := s.lockAccount(ctx, tx, found.UserID)
 		if err != nil {
-			return err
-		}
-		// 和同一個人的 Apply 依序執行。
-		if err := st.lockUser(ctx, found.UserID); err != nil {
 			return err
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
@@ -201,6 +196,35 @@ func (s *Service) ActiveDesigner(ctx context.Context, userID uuid.UUID) (*Design
 		return nil, ErrNotDesigner
 	}
 	return d, err
+}
+
+// LockActiveDesigner 在 tx 裡鎖住帳號直到交易結束，回傳可以操作的設計師；
+// 不是設計師、被隱藏或帳號刪除中時回傳 ErrNotDesigner，使用者不存在時回傳 auth.ErrUnauthenticated。
+// 給其他領域在交易裡寫入設計師的資料前使用，寫入期間帳號不會進入刪除中。
+func (s *Service) LockActiveDesigner(ctx context.Context, tx bun.Tx, userID uuid.UUID) (*Designer, error) {
+	pendingDeletion, err := s.lockAccount(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if pendingDeletion {
+		return nil, ErrNotDesigner
+	}
+	d, err := s.store.withTx(tx).findVisibleDesigner(ctx, userID)
+	if errors.Is(err, ErrDesignerNotFound) {
+		return nil, ErrNotDesigner
+	}
+	return d, err
+}
+
+// lockAccount 在 tx 裡依序取得帳號的鎖，回傳帳號是不是刪除中。
+// 先鎖 auth 的使用者列（和帳號刪除、取消刪除依序執行），再取 designer 自己的鎖（和同一個人的 Apply 依序執行）；
+// 要同時取這兩個鎖的地方都透過這裡，取鎖順序才會一致、不會互相死鎖。
+func (s *Service) lockAccount(ctx context.Context, tx bun.Tx, userID uuid.UUID) (pendingDeletion bool, err error) {
+	pendingDeletion, err = s.auth.LockDeletionState(ctx, tx, userID)
+	if err != nil {
+		return false, err
+	}
+	return pendingDeletion, s.store.withTx(tx).lockUser(ctx, userID)
 }
 
 // Designer 回傳設計師，不看 hidden_at（帳號刪除中的設計師也回傳）；不是設計師時回傳 ErrDesignerNotFound。

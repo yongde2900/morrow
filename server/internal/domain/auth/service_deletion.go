@@ -106,6 +106,7 @@ func (s *Service) CancelDeletion(ctx context.Context, cancelToken string, unhide
 // LockDeletionState 在 tx 裡鎖住使用者那一列直到交易結束，回傳帳號是不是刪除中。
 // 給其他領域在寫入前確認帳號狀態用。
 // 鎖的順序和刪除流程一致：要先呼叫它，才能取得呼叫方自己的鎖。
+// 寫入設計師的資料前，優先用 designer.LockActiveDesigner，它已經處理好順序。
 // 使用者不存在時回傳 ErrUnauthenticated。
 func (s *Service) LockDeletionState(ctx context.Context, tx bun.Tx, userID uuid.UUID) (pendingDeletion bool, err error) {
 	u, err := s.store.withTx(tx).lockUserByID(ctx, userID)

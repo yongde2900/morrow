@@ -28,6 +28,8 @@ type fakeVideo struct {
 	setPublicErr error
 	// statuses 是 Status 依影片 id 回傳的事件；沒有的 id 回傳 cloudflare.ErrVideoNotFound。
 	statuses map[string]cloudflare.Event
+	// onCreate 在 CreateUpload 成功回傳前呼叫，模擬交易外檢查之後、交易開始之前發生的事。
+	onCreate func()
 
 	created   []createCall
 	deleted   []string
@@ -37,13 +39,18 @@ type fakeVideo struct {
 
 func (f *fakeVideo) CreateUpload(_ context.Context, sizeBytes int64, maxDuration time.Duration) (string, string, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.created = append(f.created, createCall{sizeBytes, maxDuration})
 	if f.createErr != nil {
+		f.mu.Unlock()
 		return "", "", f.createErr
 	}
 	f.nextID++
 	id := fmt.Sprintf("video-%d", f.nextID)
+	onCreate := f.onCreate
+	f.mu.Unlock()
+	if onCreate != nil {
+		onCreate()
+	}
 	return id, "https://upload.example.com/" + id, nil
 }
 
