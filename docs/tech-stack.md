@@ -97,9 +97,9 @@ morrow/
 ```json
 {
   "type": "about:blank",
-  "title": "這個時段已經被預約",
+  "title": "這個 email 已經註冊過",
   "status": 409,
-  "code": "BOOKING_SLOT_TAKEN"
+  "code": "EMAIL_TAKEN"
 }
 ```
 
