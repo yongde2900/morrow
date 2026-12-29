@@ -3,6 +3,7 @@ package apperr_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/yongde2900/morrow/server/internal/apperr"
@@ -64,5 +65,28 @@ func TestIsWithNilTargetIsFalse(t *testing.T) {
 
 	if errors.Is(apperr.New("PENDING", 403, "刪除中"), target) {
 		t.Fatal("errors.Is(err, nil *Error) = true, want false")
+	}
+}
+
+func TestCodesListsEveryCreatedCodeOnce(t *testing.T) {
+	apperr.New("ZZ_CODES_TEST_B", 400, "b")
+	apperr.New("ZZ_CODES_TEST_A", 400, "a")
+	apperr.New("ZZ_CODES_TEST_A", 409, "a again")
+
+	got := apperr.Codes()
+	if !slices.IsSorted(got) {
+		t.Fatalf("Codes() = %v, want sorted", got)
+	}
+	a, b := 0, 0
+	for _, c := range got {
+		switch c {
+		case "ZZ_CODES_TEST_A":
+			a++
+		case "ZZ_CODES_TEST_B":
+			b++
+		}
+	}
+	if a != 1 || b != 1 {
+		t.Fatalf("Codes() has ZZ_CODES_TEST_A %d times and ZZ_CODES_TEST_B %d times, want 1 each", a, b)
 	}
 }
