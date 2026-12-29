@@ -34,11 +34,18 @@ func (PurgeArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: purgeMaxAttempts}
 }
 
+// userData 是存使用者資料的領域：刪除中隱藏、取消刪除時恢復、到期時刪除。
+type userData interface {
+	HideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error
+	UnhideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error
+	DeleteUserData(ctx context.Context, tx bun.Tx, userID uuid.UUID) error
+}
+
 // Service 是 account 流程對外的入口。
 type Service struct {
-	auth     *auth.Service
-	designer *designer.Service
-	work     *work.Service
+	auth *auth.Service
+	// participants 依領域依賴方向排序，被依賴的在前；新的領域照這個順序加進 NewService。
+	participants []userData
 	// pause 是到期刪除時兩個帳號之間的停頓。
 	pause time.Duration
 	// sleep 等待指定的時間，ctx 先結束時回傳 ctx.Err()。
@@ -47,7 +54,12 @@ type Service struct {
 
 // NewService 建立 account.Service。pause 是 Purge 在兩個帳號之間的停頓，0 表示不停。
 func NewService(authSvc *auth.Service, designerSvc *designer.Service, workSvc *work.Service, pause time.Duration) *Service {
-	return &Service{auth: authSvc, designer: designerSvc, work: workSvc, pause: pause, sleep: sleep}
+	return &Service{
+		auth:         authSvc,
+		participants: []userData{designerSvc, workSvc},
+		pause:        pause,
+		sleep:        sleep,
+	}
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -66,28 +78,34 @@ func (s *Service) RequestDeletion(ctx context.Context, password string) (time.Ti
 	return s.auth.RequestDeletion(ctx, password, s.hideUser)
 }
 
-// hideUser 隱藏刪除中帳號的設計師資料和作品；tx 是 auth 開的交易。
+// hideUser 隱藏刪除中帳號在各領域的資料；tx 是 auth 開的交易。
 func (s *Service) hideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
-	if err := s.designer.HideUser(ctx, tx, userID); err != nil {
-		return err
+	for _, p := range s.participants {
+		if err := p.HideUser(ctx, tx, userID); err != nil {
+			return err
+		}
 	}
-	return s.work.HideUser(ctx, tx, userID)
+	return nil
 }
 
 // unhideUser 取消 hideUser。
 func (s *Service) unhideUser(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
-	if err := s.designer.UnhideUser(ctx, tx, userID); err != nil {
-		return err
+	for _, p := range s.participants {
+		if err := p.UnhideUser(ctx, tx, userID); err != nil {
+			return err
+		}
 	}
-	return s.work.UnhideUser(ctx, tx, userID)
+	return nil
 }
 
-// deleteUserData 刪除帳號的作品和設計師資料；作品參照設計師，所以先刪作品。
+// deleteUserData 刪除帳號在各領域的資料。從清單最後往前刪：後面的領域參照前面的資料，被參照的最後刪。
 func (s *Service) deleteUserData(ctx context.Context, tx bun.Tx, userID uuid.UUID) error {
-	if err := s.work.DeleteUserData(ctx, tx, userID); err != nil {
-		return err
+	for i := len(s.participants) - 1; i >= 0; i-- {
+		if err := s.participants[i].DeleteUserData(ctx, tx, userID); err != nil {
+			return err
+		}
 	}
-	return s.designer.DeleteUserData(ctx, tx, userID)
+	return nil
 }
 
 // CancelDeletion 用取消憑證取消刪除並登入。見 auth.Service.CancelDeletion。
