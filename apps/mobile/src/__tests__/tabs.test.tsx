@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react-native';
 
-import TabsLayout from '@/app/(tabs)/_layout';
+import TabsLayout from '@/app/(app)/(tabs)/_layout';
 import { colors } from '@/ui/theme';
 import type { ReactElement } from 'react';
 

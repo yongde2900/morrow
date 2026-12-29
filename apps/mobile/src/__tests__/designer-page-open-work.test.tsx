@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import DesignerPage from '@/app/designers/[id]';
+import DesignerPage from '@/app/(app)/designers/[id]';
 import type { Work } from '@/api/gen/models';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn() };

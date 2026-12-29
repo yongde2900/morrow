@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
-import ApplicationScreen from '@/app/designer/application';
-import ApplyScreen from '@/app/designer/apply';
-import MeScreen from '@/app/(tabs)/me';
+import ApplicationScreen from '@/app/(app)/designer/application';
+import ApplyScreen from '@/app/(app)/designer/apply';
+import MeScreen from '@/app/(app)/(tabs)/me';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn() };
 const mockRefetchApplication = jest.fn();

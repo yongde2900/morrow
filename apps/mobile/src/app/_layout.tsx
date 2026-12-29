@@ -31,21 +31,7 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={status === 'signedIn'}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="designer/apply" />
-        <Stack.Screen name="designer/application" />
-        <Stack.Screen name="designer/contact" />
-        <Stack.Screen name="designer/services" />
-        <Stack.Screen name="designer/works" />
-        <Stack.Screen name="designers/[id]/index" />
-        <Stack.Screen name="designers/[id]/works" />
-        {/* iOS 26 的整頁滑動返回會搶走封面進度條往右的拖曳；左緣滑動返回仍然可用。 */}
-        <Stack.Screen name="works/new" options={{ fullScreenGestureEnabled: false }} />
-        <Stack.Screen name="works/edit/[id]" options={{ fullScreenGestureEnabled: false }} />
-        <Stack.Screen name="works/[id]" />
-        <Stack.Screen name="settings/index" />
-        <Stack.Screen name="settings/nickname" />
-        <Stack.Screen name="account/delete" />
+        <Stack.Screen name="(app)" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />

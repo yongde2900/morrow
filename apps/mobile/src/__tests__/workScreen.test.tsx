@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react-native';
 
-import WorkScreen from '@/app/works/[id]';
+import WorkScreen from '@/app/(app)/works/[id]';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({
