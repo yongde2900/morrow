@@ -1100,6 +1100,58 @@ components:
           type: string
           description: 有下一頁時才有；當作下一次請求的 cursor
 
+    ProblemCode:
+      type: string
+      description: |
+        錯誤種類，App 依照它顯示對應的中文訊息。新增或改名錯誤碼時先改這裡；
+        server 的測試（handler/problem_codes_test.go）會比對程式用 apperr.New 建立的錯誤碼。
+      example: EMAIL_TAKEN
+      enum:
+        - ACCOUNT_PENDING_DELETION
+        - ALREADY_DESIGNER
+        - APPLICATION_NOT_FOUND
+        - APPLICATION_NOT_PENDING
+        - APPLICATION_PENDING
+        - BAD_REQUEST
+        - DESIGNER_NOT_FOUND
+        - EMAIL_TAKEN
+        - INTERNAL
+        - INVALID_BOOKING_URL
+        - INVALID_CANCEL_TOKEN
+        - INVALID_COVER_TIME
+        - INVALID_CREDENTIALS
+        - INVALID_CURSOR
+        - INVALID_DESCRIPTION
+        - INVALID_DISPLAY_NAME
+        - INVALID_EMAIL
+        - INVALID_FILTER
+        - INVALID_HIDDEN_REASON
+        - INVALID_INSTAGRAM
+        - INVALID_LINE_ID
+        - INVALID_NICKNAME
+        - INVALID_PASSWORD
+        - INVALID_PHONE
+        - INVALID_REJECTION_REASON
+        - INVALID_SERVICE_DURATION
+        - INVALID_SERVICE_NAME
+        - INVALID_SERVICE_ORDER
+        - INVALID_SERVICE_PRICE
+        - INVALID_SHOP_NAME
+        - INVALID_SIGNATURE
+        - INVALID_SKILLS
+        - INVALID_TAG
+        - INVALID_TAGS
+        - NOT_DESIGNER
+        - PAYLOAD_TOO_LARGE
+        - SERVICE_NOT_FOUND
+        - TOO_MANY_ATTEMPTS
+        - TOO_MANY_SERVICES
+        - UNAUTHENTICATED
+        - VIDEO_TOO_LARGE
+        - WEAK_PASSWORD
+        - WORK_NOT_FOUND
+        - WORK_STATUS_CONFLICT
+
     Problem:
       type: object
       required: [type, title, status, code]
@@ -1114,9 +1166,7 @@ components:
           type: integer
           example: 409
         code:
-          type: string
-          description: App 依照這個欄位顯示對應的中文訊息
-          example: BOOKING_SLOT_TAKEN
+          $ref: "#/components/schemas/ProblemCode"
         detail:
           type: string
         deletionScheduledAt:

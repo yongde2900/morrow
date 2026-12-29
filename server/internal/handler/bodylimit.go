@@ -38,5 +38,5 @@ func limitBody(max int64, skipPrefix string) func(http.Handler) http.Handler {
 }
 
 func writeTooLarge(w http.ResponseWriter) {
-	writeProblem(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "請求內容太大")
+	writeProblem(w, errPayloadTooLarge)
 }

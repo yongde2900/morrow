@@ -1,6 +1,11 @@
 // Package apperr 定義領域回傳給 handler 的錯誤；handler 把它轉成 RFC 9457 Problem。
 package apperr
 
+import (
+	"slices"
+	"sync"
+)
+
 // Error 是會回給 App 的錯誤：Code 給 App 判斷，Status 是 HTTP status，Title 是給人看的說明。
 type Error struct {
 	Code   string
@@ -10,9 +15,30 @@ type Error struct {
 	Extensions map[string]any
 }
 
-// New 建立一個 Error。領域通常把它宣告成 package 層級的變數，再用 errors.Is 比對。
+var (
+	mu    sync.Mutex
+	codes = map[string]struct{}{}
+)
+
+// New 建立一個 Error 並登記它的 code。領域通常把它宣告成 package 層級的變數，再用 errors.Is 比對；
+// 這樣 import 那個 package 時就會登記，比對規格的測試（handler）才看得到。
 func New(code string, status int, title string) *Error {
+	mu.Lock()
+	codes[code] = struct{}{}
+	mu.Unlock()
 	return &Error{Code: code, Status: status, Title: title}
+}
+
+// Codes 回傳 New 登記過的 code，依字母排序，每個只出現一次。
+func Codes() []string {
+	mu.Lock()
+	defer mu.Unlock()
+	out := make([]string, 0, len(codes))
+	for c := range codes {
+		out = append(out, c)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (e *Error) Error() string {
