@@ -218,7 +218,7 @@ func (s *Service) LockActiveDesigner(ctx context.Context, tx bun.Tx, userID uuid
 
 // lockAccount 在 tx 裡依序取得帳號的鎖，回傳帳號是不是刪除中。
 // 先鎖 auth 的使用者列（和帳號刪除、取消刪除依序執行），再取 designer 自己的鎖（和同一個人的 Apply 依序執行）；
-// 順序和刪除流程一致才不會死鎖，所以要同時取兩個鎖的地方都透過這裡。
+// 要同時取這兩個鎖的地方都透過這裡，取鎖順序才會一致、不會互相死鎖。
 func (s *Service) lockAccount(ctx context.Context, tx bun.Tx, userID uuid.UUID) (pendingDeletion bool, err error) {
 	pendingDeletion, err = s.auth.LockDeletionState(ctx, tx, userID)
 	if err != nil {
