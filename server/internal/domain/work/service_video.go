@@ -123,7 +123,7 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 }
 
 // Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 且沒有長度）的作品，由舊到新最多 100 個。
-// 超過 24 小時的改成 failed（upload_expired）並刪除影片；其他的向影片服務查詢結果。
+// 超過 24 小時的改成 failed（upload_expired）並排刪除影片的工作；其他的向影片服務查詢結果。
 // 單一作品的錯誤只寫 log，等下一輪；ctx 被取消（例如工作逾時）時停止，回傳 ctx.Err()。
 func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 	works, err := s.store.staleProcessing(ctx, now.Add(-reconcileAfter), reconcileBatchSize)
@@ -156,27 +156,22 @@ func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// expire 把超過期限還沒轉檔完成的作品改成 failed，並刪除影片。
+// expire 把超過期限還沒轉檔完成的作品改成 failed，並在同一個交易裡排 DeleteVideoArgs 刪影片。
 // 先在交易裡重新確認作品還在等轉檔結果，webhook 剛處理完的作品不動、也不刪影片。
 func (s *Service) expire(ctx context.Context, w Work) {
-	var changed bool
 	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		st := s.store.withTx(tx)
 		locked, err := st.lockAwaitingVideo(ctx, w.VideoID)
 		if err != nil || locked == nil {
 			return err
 		}
-		changed, err = st.failProcessing(ctx, locked.ID, FailureUploadExpired)
-		return err
+		changed, err := st.failProcessing(ctx, locked.ID, FailureUploadExpired)
+		if err != nil || !changed {
+			return err
+		}
+		return s.inserter.InsertTx(ctx, tx, DeleteVideoArgs{VideoID: locked.VideoID}, nil)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "expire work", "work_id", w.ID, "error", err)
-		return
-	}
-	if !changed {
-		return
-	}
-	if err := s.video.Delete(ctx, w.VideoID); err != nil {
-		slog.WarnContext(ctx, "delete video of expired work", "work_id", w.ID, "video_id", w.VideoID, "error", err)
 	}
 }

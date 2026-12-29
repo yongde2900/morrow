@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -346,8 +347,11 @@ func TestReconcile(t *testing.T) {
 		if r.Status != "failed" || r.Failure == nil || *r.Failure != "upload_expired" {
 			t.Fatalf("work = %+v, want failed/upload_expired", r)
 		}
-		if len(fake.deleted) != 1 || fake.deleted[0] != "v1" {
-			t.Fatalf("Delete calls = %v, want [v1]", fake.deleted)
+		if got := deleteVideoJobs(t, d); !slices.Equal(got, []string{"v1"}) {
+			t.Fatalf("work_delete_video jobs = %v, want [v1]", got)
+		}
+		if len(fake.deleted) != 0 {
+			t.Fatalf("Delete calls = %v, want none (the job deletes the video)", fake.deleted)
 		}
 	})
 
@@ -366,6 +370,9 @@ func TestReconcile(t *testing.T) {
 		}
 		if n := moderateJobs(t, d, id); len(fake.deleted) != 0 || n != 0 {
 			t.Fatalf("Delete calls = %v, work_moderate jobs = %d, want none", fake.deleted, n)
+		}
+		if got := deleteVideoJobs(t, d); len(got) != 0 {
+			t.Fatalf("work_delete_video jobs = %v, want none", got)
 		}
 	})
 
@@ -391,6 +398,9 @@ func TestReconcile(t *testing.T) {
 		}
 		if len(fake.deleted) != 0 {
 			t.Fatalf("Delete calls = %v, want none", fake.deleted)
+		}
+		if got := deleteVideoJobs(t, d); len(got) != 0 {
+			t.Fatalf("work_delete_video jobs = %v, want none", got)
 		}
 	})
 
