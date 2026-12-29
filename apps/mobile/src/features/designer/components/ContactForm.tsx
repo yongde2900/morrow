@@ -2,7 +2,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ApiError } from '@/api/fetcher';
+import { ApiError, type ErrorCode } from '@/api/fetcher';
 import type { DesignerContact } from '@/api/gen/models';
 import { ErrorText, FormField } from '@/ui/FormField';
 import { PrimaryButton } from '@/ui/PrimaryButton';
@@ -19,7 +19,7 @@ type Props = {
 };
 
 // 後端的欄位錯誤要顯示在哪一欄。
-const errorFields: Record<string, keyof DesignerContact> = {
+const errorFields: Partial<Record<ErrorCode, keyof DesignerContact>> = {
   INVALID_LINE_ID: 'lineId',
   INVALID_INSTAGRAM: 'instagram',
   INVALID_PHONE: 'phone',

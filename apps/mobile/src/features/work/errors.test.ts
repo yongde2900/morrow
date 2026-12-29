@@ -1,9 +1,9 @@
-import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError, type ErrorCode } from '@/api/fetcher';
 
 import { workErrorMessage } from './errors';
 
 describe('workErrorMessage', () => {
-  it.each([
+  it.each<[ErrorCode, string]>([
     ['INVALID_DESCRIPTION', '作品描述最多 300 字、10 行'],
     ['INVALID_TAGS', '請選 1 到 5 個風格標籤'],
     ['INVALID_COVER_TIME', '封面時間不正確，請重新選擇'],

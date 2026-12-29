@@ -1,9 +1,9 @@
-import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError, type ErrorCode } from '@/api/fetcher';
 
 import { designerErrorMessage } from './errors';
 
 describe('designerErrorMessage', () => {
-  it.each([
+  it.each<[ErrorCode, string]>([
     ['INVALID_DISPLAY_NAME', '請填寫 1 到 30 個字的姓名或稱呼'],
     ['INVALID_SHOP_NAME', '請填寫 1 到 50 個字的店名'],
     ['INVALID_INSTAGRAM', 'Instagram 帳號只能有英文、數字、底線和句點，最多 30 個字'],
@@ -23,7 +23,7 @@ describe('designerErrorMessage', () => {
   });
 
   it('asks to try again later for other errors', () => {
-    expect(designerErrorMessage(new TypeError('Network request failed'))).toBe('發生錯誤，請稍後再試');
+    expect(designerErrorMessage(new TypeError('Network request failed'))).toBe('連線中斷，請再試一次');
   });
 
   it('asks to retry when the service is unavailable', () => {

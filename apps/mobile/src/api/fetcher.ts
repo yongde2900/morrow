@@ -1,11 +1,17 @@
+import type { ProblemCode } from './gen/models';
+
 // orval 產生的 hooks 都透過這個函式呼叫 API。非 2xx 回應會丟出 ApiError，讓 TanStack Query 進入錯誤狀態。
 const baseURL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080';
+
+// ErrorCode 是 ApiError 的 code：後端的 ProblemCode，加上 fetcher 和 hooks 自己產生的兩種。
+// 後端新增、App 還不認得的錯誤碼在執行時仍是字串，畫面會顯示預設訊息。
+export type ErrorCode = ProblemCode | 'UNKNOWN' | 'UNEXPECTED_RESPONSE';
 
 // ApiError 帶著後端 Problem 的 code；畫面依 code 顯示訊息，message（後端 title）只用於除錯。
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string,
+    readonly code: ErrorCode,
     message: string,
     // problem 是解析後的回應本文，給需要額外欄位的畫面用。
     readonly problem?: Record<string, unknown>,
@@ -97,7 +103,7 @@ export const fetcher = async <T>(url: string, init?: RequestInit): Promise<T> =>
   const { res, body } = await send(`${baseURL}${url}`, { ...init, headers });
 
   if (!res.ok) {
-    const code = typeof body?.code === 'string' ? body.code : 'UNKNOWN';
+    const code: ErrorCode = typeof body?.code === 'string' ? (body.code as ErrorCode) : 'UNKNOWN';
     // 只有當這個請求用的 token 仍是目前的 token 時才登出；舊 token 晚到的 401 不能登出新的 session。
     if (code === 'UNAUTHENTICATED' && token && token === hooks.getToken()) {
       hooks.onUnauthorized();

@@ -121,6 +121,7 @@ describe('workActionError', () => {
   it('maps known codes and falls back otherwise', () => {
     expect(workActionError(new ApiError(409, 'WORK_STATUS_CONFLICT', 'x'))).toBe('作品狀態已經改變，請重新整理');
     expect(workActionError(new ApiError(404, 'WORK_NOT_FOUND', 'x'))).toBe('這支作品已經不存在');
-    expect(workActionError(new Error('boom'))).toBe('操作失敗，請稍後再試');
+    expect(workActionError(new Error('boom'))).toBe('連線中斷，請再試一次');
+    expect(workActionError(new ApiError(500, 'INTERNAL', 'x'))).toBe('發生錯誤，請稍後再試');
   });
 });
