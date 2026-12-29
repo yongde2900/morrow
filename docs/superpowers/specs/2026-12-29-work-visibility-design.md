@@ -47,6 +47,8 @@
 
 `HideWork`/`UnhideWork` 只剩一個交易：呼叫 `work.Hide`/`work.Unhide` 和 `moderation.Record`。`sync` 刪除，回傳交易的錯誤。`enforcement` 不再 import `errors`（若沒有其他用途）。
 
+`docs/domain-boundaries.md` 兩處拿 `enforcement` 的 `sync` 當例子（做法 4 的 `enforcement` 說明、做法 5 的最後一點），跟著改：commit 之後同步呼叫的例子改成「需要外部服務的結果才能寫入時先在交易外呼叫（`work.Moderate`）」，其餘交給做法 6。
+
 ### 指令行為（`make work-hide`/`make work-unhide`）
 
 交易 commit 即成功。影片服務失敗由 worker 重試；重新執行同一個指令只回 `WORK_STATUS_CONFLICT`，不再對齊影片服務，也不會多記一筆審核紀錄。影片要等 `make worker` 在跑才會實際切換。
@@ -68,7 +70,7 @@
 - `TestHideUserAndUnhideUser`：只為 published 且沒被設計師下架的作品排工作；hidden、unlisted、processing、failed 不排；沒有作品不是錯誤。
 - `TestSyncVisibility`：`owner_hidden_at` 有值時 `SetPublic(false)`，清掉後回到 `true`。
 - 新增：逾時的作品改成 failed，並在同一個交易裡排 `work_delete_video`，不直接呼叫 `video.Delete`。`TestReconcile` 若斷言直接刪除，改成查工作。
-- 新增：`searchTags` 不把帳號刪除中的作品算進作品數。
+- `searchTags` 不把帳號刪除中的作品算進作品數：既有的 `TestHideUserAndUnhideUser` 已經涵蓋，改用共用條件後它必須繼續通過。
 
 **enforcement**
 
