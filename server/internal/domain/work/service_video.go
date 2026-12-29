@@ -105,8 +105,8 @@ func rejection(ev cloudflare.Event) (FailureReason, bool) {
 	return "", false
 }
 
-// Moderate 審核轉檔完成的作品，通過就發布。作品不存在（已取消）、已經不是 processing 或還沒轉檔完成時什麼都不做。
-// 重複執行安全：SetPublic 成功之後才改狀態，失敗時回傳錯誤讓 River 重試。
+// Moderate 審核轉檔完成的作品，通過就發布，並在同一個交易裡排 SyncVisibilityArgs，由 worker 讓影片公開
+// （帳號刪除中的作品則維持需要簽章）。作品不存在（已取消）、已經不是 processing 或還沒轉檔完成時什麼都不做；重複執行安全。
 func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 	w, err := s.store.workByID(ctx, workID)
 	if err != nil || w == nil {
@@ -115,11 +115,24 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 	if w.Status != StatusProcessing || w.DurationMS == nil {
 		return nil
 	}
-	// 上架前在這裡接 Rekognition 抽畫面審核：被標記的作品不發布，交給管理員。
-	if err := s.video.SetPublic(ctx, w.VideoID, true); err != nil {
-		return err
-	}
-	return s.store.publishProcessing(ctx, w.ID, time.Now().UTC().Truncate(time.Microsecond))
+	// 上架前在這裡（交易外）接 Rekognition 抽畫面審核：被標記的作品不發布，交給管理員。
+	return s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		st := s.store.withTx(tx)
+		locked, err := st.lockWork(ctx, workID)
+		if errors.Is(err, ErrWorkNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if locked.Status != StatusProcessing || locked.DurationMS == nil {
+			return nil
+		}
+		if err := st.publishProcessing(ctx, locked.ID, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
+			return err
+		}
+		return s.inserter.InsertTx(ctx, tx, SyncVisibilityArgs{WorkID: locked.ID}, nil)
+	})
 }
 
 // Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 且沒有長度）的作品，由舊到新最多 100 個。

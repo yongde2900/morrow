@@ -107,8 +107,16 @@ func TestWorkModerateCallsModerate(t *testing.T) {
 	if got := workStatus(t, d, id); got != "published" {
 		t.Fatalf("status = %s, want published", got)
 	}
-	if len(video.setPublic) != 1 || video.setPublic[0] != (setPublicCall{"v1", true}) {
-		t.Fatalf("SetPublic calls = %v, want [v1]", video.setPublic)
+	var jobs int
+	if err := d.Bun().QueryRowContext(context.Background(),
+		"SELECT count(*) FROM river_job WHERE kind = 'work_sync_visibility' AND args->>'work_id' = ?", id.String()).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 {
+		t.Fatalf("sync jobs = %d, want 1", jobs)
+	}
+	if len(video.setPublic) != 0 {
+		t.Fatalf("SetPublic calls = %v, want none", video.setPublic)
 	}
 }
 
