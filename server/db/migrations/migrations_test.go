@@ -3,7 +3,9 @@ package migrations_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,26 +110,39 @@ var deleteActions = map[string]string{
 // 外鍵規則見 CLAUDE.md「資料庫」：外鍵欄位要有索引，跨領域的外鍵不 cascade。
 func TestForeignKeyRules(t *testing.T) {
 	d := dbtest.New(t)
-	ctx := context.Background()
+
+	violations, err := foreignKeyViolations(context.Background(), d.Bun(), "public", tableDomains, deleteActions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range violations {
+		t.Error(v)
+	}
+}
+
+// foreignKeyViolations 檢查 schema 裡的每張表和外鍵，回傳違反規則的訊息（已排序）。
+func foreignKeyViolations(ctx context.Context, db bun.IDB, schema string, domains, actions map[string]string) ([]string, error) {
+	var violations []string
 
 	var tables []string
-	if err := d.Bun().NewRaw("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").Scan(ctx, &tables); err != nil {
-		t.Fatal(err)
+	if err := db.NewRaw("SELECT tablename FROM pg_tables WHERE schemaname = ?", schema).Scan(ctx, &tables); err != nil {
+		return nil, err
 	}
 	existing := map[string]bool{}
 	for _, table := range tables {
 		existing[table] = true
-		if _, ok := tableDomains[table]; !ok {
-			t.Errorf("table %s is not in tableDomains; add it with its domain", table)
+		if _, ok := domains[table]; !ok {
+			violations = append(violations, fmt.Sprintf("table %s is not in tableDomains; add it with its domain", table))
 		}
 	}
-	for table := range tableDomains {
+	for table := range domains {
 		if !existing[table] {
-			t.Errorf("tableDomains lists %s, which does not exist", table)
+			violations = append(violations, fmt.Sprintf("tableDomains lists %s, which does not exist", table))
 		}
 	}
 
-	// indexed：某個索引的前 n 個欄位剛好是外鍵的 n 個欄位（不看順序）。indkey 轉成陣列後從 0 開始。
+	// indexed：同一張表的某個非部分索引，前 n 個欄位剛好是外鍵的 n 個欄位（不看順序）。indkey 轉成陣列後從 0 開始。
+	// 只用 @> 就夠：conkey 的欄位不重複，切片長度最多 n，包含全部 n 個欄位時兩邊就相等。
 	var fks []struct {
 		Name    string
 		Child   string
@@ -135,41 +150,109 @@ func TestForeignKeyRules(t *testing.T) {
 		Action  string
 		Indexed bool
 	}
-	err := d.Bun().NewRaw(`SELECT c.conname AS name,
-			c.conrelid::regclass::text AS child,
-			c.confrelid::regclass::text AS parent,
+	err := db.NewRaw(`SELECT c.conname AS name,
+			(SELECT relname FROM pg_class WHERE oid = c.conrelid) AS child,
+			(SELECT relname FROM pg_class WHERE oid = c.confrelid) AS parent,
 			c.confdeltype AS action,
 			EXISTS (SELECT 1 FROM pg_index i
 				WHERE i.indrelid = c.conrelid
-				AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
-				AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey) AS indexed
+				AND i.indpred IS NULL
+				AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey) AS indexed
 		FROM pg_constraint c
-		WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace`).Scan(ctx, &fks)
+		WHERE c.contype = 'f' AND c.connamespace = ?::regnamespace`, schema).Scan(ctx, &fks)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 
 	found := map[string]bool{}
 	for _, fk := range fks {
 		found[fk.Name] = true
 		if !fk.Indexed {
-			t.Errorf("%s (%s → %s): foreign key columns are not the leading columns of any index", fk.Name, fk.Child, fk.Parent)
+			violations = append(violations, fmt.Sprintf("%s (%s → %s): foreign key columns are not the leading columns of any index", fk.Name, fk.Child, fk.Parent))
 		}
-		if tableDomains[fk.Child] != tableDomains[fk.Parent] && fk.Action != "a" && fk.Action != "n" {
-			t.Errorf("%s (%s → %s): crosses domains with confdeltype %q, want NO ACTION (a) or SET NULL (n)", fk.Name, fk.Child, fk.Parent, fk.Action)
+		if domains[fk.Child] != domains[fk.Parent] && fk.Action != "a" && fk.Action != "n" {
+			violations = append(violations, fmt.Sprintf("%s (%s → %s): crosses domains with confdeltype %q, want NO ACTION (a) or SET NULL (n)", fk.Name, fk.Child, fk.Parent, fk.Action))
 		}
-		want, ok := deleteActions[fk.Name]
+		want, ok := actions[fk.Name]
 		if !ok {
 			want = "a"
 		}
 		if fk.Action != want {
-			t.Errorf("%s (%s → %s): confdeltype = %q, want %q; list actions other than NO ACTION in deleteActions", fk.Name, fk.Child, fk.Parent, fk.Action, want)
+			violations = append(violations, fmt.Sprintf("%s (%s → %s): confdeltype = %q, want %q; list actions other than NO ACTION in deleteActions", fk.Name, fk.Child, fk.Parent, fk.Action, want))
 		}
 	}
-	for name := range deleteActions {
+	for name := range actions {
 		if !found[name] {
-			t.Errorf("deleteActions lists %s, which does not exist", name)
+			violations = append(violations, fmt.Sprintf("deleteActions lists %s, which does not exist", name))
 		}
+	}
+	slices.Sort(violations)
+	return violations, nil
+}
+
+// 反例：在獨立的 schema 建 fixture，確認 foreignKeyViolations 抓得到每一種違規，也不會誤報合規的外鍵。
+func TestForeignKeyViolationsCatchesBadSchemas(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+
+	_, err := d.Bun().ExecContext(ctx, `
+		CREATE SCHEMA fk_fixture;
+		SET search_path TO fk_fixture;
+		CREATE TABLE p (id int, id2 int, UNIQUE (id, id2), UNIQUE (id));
+
+		-- 沒有索引。
+		CREATE TABLE no_index (id int, p_id int, CONSTRAINT no_index_fkey FOREIGN KEY (p_id) REFERENCES p (id));
+		-- 兩欄外鍵，索引只有一欄。
+		CREATE TABLE short_index (a int, b int, CONSTRAINT short_index_fkey FOREIGN KEY (a, b) REFERENCES p (id, id2));
+		CREATE INDEX ON short_index (a);
+		-- 索引在別張表（欄位位置和外鍵相同）。
+		CREATE TABLE other_table_child (id int, p_id int, CONSTRAINT other_table_fkey FOREIGN KEY (p_id) REFERENCES p (id));
+		CREATE TABLE other_table_holder (id int, p_id int);
+		CREATE INDEX ON other_table_holder (p_id);
+		-- 部分索引。
+		CREATE TABLE partial_index (id int, p_id int, CONSTRAINT partial_index_fkey FOREIGN KEY (p_id) REFERENCES p (id));
+		CREATE INDEX ON partial_index (p_id) WHERE p_id > 0;
+		-- 跨領域 CASCADE（有索引，也列進 actions）。
+		CREATE TABLE cross_cascade (id int, p_id int, CONSTRAINT cross_cascade_fkey FOREIGN KEY (p_id) REFERENCES p (id) ON DELETE CASCADE);
+		CREATE INDEX ON cross_cascade (p_id);
+		-- 合規：同領域 CASCADE 並有索引。
+		CREATE TABLE compliant (id int, p_id int, CONSTRAINT compliant_fkey FOREIGN KEY (p_id) REFERENCES p (id) ON DELETE CASCADE);
+		CREATE INDEX ON compliant (p_id);
+		-- 不在 domains 的表。
+		CREATE TABLE unregistered (id int);
+		RESET search_path;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	domains := map[string]string{
+		"p": "x", "no_index": "x", "short_index": "x", "other_table_child": "x", "other_table_holder": "x",
+		"partial_index": "x", "cross_cascade": "y", "compliant": "x",
+		"not_created": "x",
+	}
+	actions := map[string]string{
+		"cross_cascade_fkey": "c",
+		"compliant_fkey":     "c",
+		"no_such_fkey":       "c",
+	}
+	got, err := foreignKeyViolations(ctx, d.Bun(), "fk_fixture", domains, actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"no_index_fkey (no_index → p): foreign key columns are not the leading columns of any index",
+		"short_index_fkey (short_index → p): foreign key columns are not the leading columns of any index",
+		"other_table_fkey (other_table_child → p): foreign key columns are not the leading columns of any index",
+		"partial_index_fkey (partial_index → p): foreign key columns are not the leading columns of any index",
+		`cross_cascade_fkey (cross_cascade → p): crosses domains with confdeltype "c", want NO ACTION (a) or SET NULL (n)`,
+		"table unregistered is not in tableDomains; add it with its domain",
+		"tableDomains lists not_created, which does not exist",
+		"deleteActions lists no_such_fkey, which does not exist",
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("violations =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
