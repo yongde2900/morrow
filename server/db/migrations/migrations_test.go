@@ -75,95 +75,111 @@ func TestRiverTablesExist(t *testing.T) {
 	}
 }
 
-// 刪除帳號要由各領域自己刪資料，參照 users 的外鍵不能 cascade。
-func TestUserForeignKeysDoNotCascade(t *testing.T) {
-	d := dbtest.New(t)
-
-	for _, name := range []string{"designer_applications_user_id_fkey", "designers_user_id_fkey"} {
-		var deleteAction string
-		err := d.Bun().QueryRowContext(context.Background(),
-			"SELECT confdeltype FROM pg_constraint WHERE conname = ?", name).Scan(&deleteAction)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if deleteAction != "a" {
-			t.Errorf("%s confdeltype = %q, want %q (NO ACTION)", name, deleteAction, "a")
-		}
-	}
+// tableDomains 是每張表所屬的領域，用來判斷外鍵是不是跨領域；不屬於任何領域的表標成 platform。
+// 新增資料表時要加進來。
+var tableDomains = map[string]string{
+	"users":                 "auth",
+	"designer_applications": "designer",
+	"designers":             "designer",
+	"designer_services":     "designer",
+	"works":                 "work",
+	"style_categories":      "work",
+	"style_tags":            "work",
+	"moderation_actions":    "moderation",
+	"bun_migrations":        "platform",
+	"bun_migration_locks":   "platform",
+	"river_job":             "platform",
+	"river_leader":          "platform",
+	"river_migration":       "platform",
+	"river_notification":    "platform",
+	"river_queue":           "platform",
+	"spatial_ref_sys":       "platform",
 }
 
-// 刪除申請時 Postgres 要查 designers.application_id，沒有索引會掃整張表。
-func TestDesignersApplicationIDIsIndexed(t *testing.T) {
-	d := dbtest.New(t)
-
-	var exists bool
-	err := d.Bun().QueryRowContext(context.Background(), `SELECT EXISTS (
-		SELECT 1 FROM pg_index i
-		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-		WHERE i.indrelid = 'designers'::regclass AND a.attname = 'application_id')`).Scan(&exists)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !exists {
-		t.Fatal("designers.application_id is not indexed")
-	}
+// deleteActions 列出 ON DELETE 不是 NO ACTION 的外鍵和它的 confdeltype（c：CASCADE、n：SET NULL）。
+// 新的 CASCADE 或 SET NULL 要明確加進來。
+var deleteActions = map[string]string{
+	// 服務項目離開設計師就沒有意義。
+	"designer_services_designer_id_fkey": "c",
+	// 服務刪掉時作品保留。
+	"works_service_id_fkey": "n",
 }
 
-// 服務項目離開設計師就沒有意義，跟著刪除；外鍵欄位要有索引。
-func TestDesignerServicesCascadeAndIndex(t *testing.T) {
+// 外鍵規則見 CLAUDE.md「資料庫」：外鍵欄位要有索引，跨領域的外鍵不 cascade。
+func TestForeignKeyRules(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := context.Background()
 
-	var deleteAction string
-	err := d.Bun().QueryRowContext(ctx,
-		"SELECT confdeltype FROM pg_constraint WHERE conname = 'designer_services_designer_id_fkey'").Scan(&deleteAction)
+	var tables []string
+	if err := d.Bun().NewRaw("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").Scan(ctx, &tables); err != nil {
+		t.Fatal(err)
+	}
+	existing := map[string]bool{}
+	for _, table := range tables {
+		existing[table] = true
+		if _, ok := tableDomains[table]; !ok {
+			t.Errorf("table %s is not in tableDomains; add it with its domain", table)
+		}
+	}
+	for table := range tableDomains {
+		if !existing[table] {
+			t.Errorf("tableDomains lists %s, which does not exist", table)
+		}
+	}
+
+	// indexed：某個索引的前 n 個欄位剛好是外鍵的 n 個欄位（不看順序）。indkey 轉成陣列後從 0 開始。
+	var fks []struct {
+		Name    string
+		Child   string
+		Parent  string
+		Action  string
+		Indexed bool
+	}
+	err := d.Bun().NewRaw(`SELECT c.conname AS name,
+			c.conrelid::regclass::text AS child,
+			c.confrelid::regclass::text AS parent,
+			c.confdeltype AS action,
+			EXISTS (SELECT 1 FROM pg_index i
+				WHERE i.indrelid = c.conrelid
+				AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
+				AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey) AS indexed
+		FROM pg_constraint c
+		WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace`).Scan(ctx, &fks)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deleteAction != "c" {
-		t.Errorf("confdeltype = %q, want %q (CASCADE)", deleteAction, "c")
-	}
 
-	var exists bool
-	err = d.Bun().QueryRowContext(ctx, `SELECT EXISTS (
-		SELECT 1 FROM pg_indexes WHERE tablename = 'designer_services' AND indexdef LIKE '%(designer_id, "position")')`).Scan(&exists)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !exists {
-		t.Fatal("designer_services (designer_id, position) is not indexed")
-	}
-}
-
-// 作品的外鍵：服務刪掉作品保留、設計師是跨領域不能 cascade。
-func TestWorksForeignKeyActions(t *testing.T) {
-	d := dbtest.New(t)
-
-	for name, want := range map[string]string{
-		"works_service_id_fkey":  "n",
-		"works_designer_id_fkey": "a",
-	} {
-		var got string
-		err := d.Bun().QueryRowContext(context.Background(),
-			"SELECT confdeltype FROM pg_constraint WHERE conname = ?", name).Scan(&got)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
+	found := map[string]bool{}
+	for _, fk := range fks {
+		found[fk.Name] = true
+		if !fk.Indexed {
+			t.Errorf("%s (%s → %s): foreign key columns are not the leading columns of any index", fk.Name, fk.Child, fk.Parent)
 		}
-		if got != want {
-			t.Errorf("%s confdeltype = %q, want %q", name, got, want)
+		if tableDomains[fk.Child] != tableDomains[fk.Parent] && fk.Action != "a" && fk.Action != "n" {
+			t.Errorf("%s (%s → %s): crosses domains with confdeltype %q, want NO ACTION (a) or SET NULL (n)", fk.Name, fk.Child, fk.Parent, fk.Action)
+		}
+		want, ok := deleteActions[fk.Name]
+		if !ok {
+			want = "a"
+		}
+		if fk.Action != want {
+			t.Errorf("%s (%s → %s): confdeltype = %q, want %q; list actions other than NO ACTION in deleteActions", fk.Name, fk.Child, fk.Parent, fk.Action, want)
+		}
+	}
+	for name := range deleteActions {
+		if !found[name] {
+			t.Errorf("deleteActions lists %s, which does not exist", name)
 		}
 	}
 }
 
-// 外鍵欄位都要有以它開頭的索引；moderation_actions 靠 (target_type, target_id) 查紀錄。
+// 不是外鍵的索引：works.tag_ids 的 GIN 索引；moderation_actions 靠 (target_type, target_id) 查紀錄。
+// 外鍵欄位的索引由 TestForeignKeyRules 檢查。
 func TestWorkTablesIndexes(t *testing.T) {
 	d := dbtest.New(t)
 
 	for _, c := range []struct{ table, column string }{
-		{"works", "designer_id"},
-		{"works", "service_id"},
 		{"works", "tag_ids"},
-		{"style_tags", "category_id"},
 		{"moderation_actions", "target_type"},
 	} {
 		var exists bool

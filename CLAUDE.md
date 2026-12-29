@@ -131,9 +131,10 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 - 外鍵欄位都要有索引（主鍵或以它開頭的索引都算），刪除父資料時 Postgres 才不用整張掃子表。
 - 外鍵的 `ON DELETE`：
   - 同一個領域內，子資料離開父資料就沒有意義時，用 `ON DELETE CASCADE`。
-  - 跨領域的外鍵不寫 `ON DELETE`（預設 `NO ACTION`，擋下刪除）。刪除時由跨領域流程 package（例如 `account`）依領域依賴方向，從最上層往下呼叫各領域 `Service` 的刪除方法，最後刪被依賴的那一方。
-  - 子資料要在父資料刪掉之後保留時，用 `ON DELETE SET NULL`。
+  - 跨領域的外鍵不用 `CASCADE`，預設 `NO ACTION`（擋下刪除）。刪除時由跨領域流程 package（例如 `account`）依領域依賴方向，從最上層往下呼叫各領域 `Service` 的刪除方法，最後刪被依賴的那一方。
+  - 子資料要在父資料刪掉之後保留時，用 `ON DELETE SET NULL`（同領域、跨領域都一樣）。
   - `moderation` 只存其他領域的 ID、不設外鍵，不受影響。
+- 上面兩條外鍵規則由 `server/db/migrations` 的 `TestForeignKeyRules` 掃描所有外鍵檢查。新增資料表時把它和所屬領域加進測試裡的 `tableDomains`；`ON DELETE` 不是 `NO ACTION` 的外鍵加進 `deleteActions`。
 - 背景工作：`make worker` 啟動執行 River 工作的程式（先 `make db-up`、`make migrate`）。啟動時和之後每 24 小時刪除一次到期的帳號。每 5 分鐘對帳處理中的作品。`make api`、`make worker`、`make work-hide`/`make work-unhide` 需要在 `.env` 設定 `VIDEO_HOST`（`local` 或 `cloudflare`，見 `.env.example` 和 `docs/cloudflare-stream.md`；`local` 需要 ffmpeg）。
 
 ## 設計師申請審核
