@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ApiError } from '@/api/fetcher';
+import { ApiError, type ErrorCode } from '@/api/fetcher';
 import type { DesignerService } from '@/api/gen/models';
 import { ErrorText, FormField } from '@/ui/FormField';
 import { PrimaryButton } from '@/ui/PrimaryButton';
@@ -19,7 +19,7 @@ type Props = {
 };
 
 // 後端的欄位錯誤要顯示在哪一欄。
-const errorFields: Record<string, keyof FieldErrors> = {
+const errorFields: Partial<Record<ErrorCode, keyof FieldErrors>> = {
   INVALID_SERVICE_NAME: 'serviceName',
   INVALID_SERVICE_DURATION: 'serviceDuration',
   INVALID_SERVICE_PRICE: 'servicePrice',

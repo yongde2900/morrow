@@ -108,7 +108,7 @@
 - **`app/`**：Expo Router 頁面，只負責組合 feature。登入後才能看的頁面放 `app/(app)/`，登出狀態的頁面放 `app/(auth)/`；根 layout 只守這兩個群組，新頁面放對資料夾就受保護（`src/__tests__/route-groups.test.tsx` 檢查每個路由檔都在其中一個群組裡）。
 - **`features/<領域>/`**：`auth`、`feed`、`designer`、`work`、`social`、`moderation`、`service`（服務是否可用，例如 API 無法使用時的 M8）。內部依需要建立 `components/`、`hooks/`（包裝 orval 產生的 hooks）、`store.ts`（Zustand 本機狀態）。
 - **`ui/`**：共用 UI 元件和設計 token。
-- **`api/`**：`gen/`（orval 產生）和 `fetcher.ts`。
+- **`api/`**：`gen/`（orval 產生）、`fetcher.ts`（`ApiError.code` 的型別是產生的 `ProblemCode`，比對錯誤碼打錯時 typecheck 會失敗）和 `errors.ts`（`errorMessage`：依錯誤碼回傳訊息的共用函式；各 feature 只放自己的訊息表）。
 - **`lib/`**：和功能無關的工具。
 - **依賴方向**：`app/` → `features/` → `ui/`、`api/`、`lib/`。feature 之間不互相 import，需要組合時在 `app/` 的頁面組合，或由 feature 接受頁面傳入的元件。`ui/` 不 import 任何 feature，也不呼叫 API。只有 `features/` 使用 `api/gen/`。這些規則由 `apps/mobile/eslint.config.js` 的 `no-restricted-imports` 檢查（只看 `@/` 開頭的 import），改規則時一起改。
 - **資料層**：orval 產生的 TanStack Query hooks 就是資料層，App 不另外建立 service 或 repository 層。

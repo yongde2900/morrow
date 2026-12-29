@@ -1,9 +1,9 @@
-import { ApiError, ServiceUnavailableError } from '@/api/fetcher';
+import { ApiError, ServiceUnavailableError, type ErrorCode } from '@/api/fetcher';
 
 import { authErrorMessage } from './errors';
 
 describe('authErrorMessage', () => {
-  it.each([
+  it.each<[ErrorCode, string]>([
     ['INVALID_EMAIL', 'Email 格式不正確'],
     ['WEAK_PASSWORD', '密碼需要 8 到 128 個字元'],
     ['EMAIL_TAKEN', '這個 Email 已經註冊過了'],
@@ -24,7 +24,7 @@ describe('authErrorMessage', () => {
   });
 
   it('asks to try again later for other errors', () => {
-    expect(authErrorMessage(new TypeError('Network request failed'))).toBe('發生錯誤，請稍後再試');
+    expect(authErrorMessage(new TypeError('Network request failed'))).toBe('連線中斷，請再試一次');
   });
 
   it('asks to retry when the service is unavailable', () => {

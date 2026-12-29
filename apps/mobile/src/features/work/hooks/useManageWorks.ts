@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 
-import { ApiError } from '@/api/fetcher';
+import { errorMessage } from '@/api/errors';
+import { ApiError, type ErrorCode } from '@/api/fetcher';
 import {
   getListDesignerWorksQueryKey,
   getListMyWorksQueryKey,
@@ -47,10 +48,9 @@ export const useWorkActions = (designerId: string | undefined) => {
   return { update, remove };
 };
 
-export const workActionError = (error: unknown): string => {
-  if (error instanceof ApiError) {
-    if (error.code === 'WORK_STATUS_CONFLICT') return '作品狀態已經改變，請重新整理';
-    if (error.code === 'WORK_NOT_FOUND') return '這支作品已經不存在';
-  }
-  return '操作失敗，請稍後再試';
+const actionMessages: Partial<Record<ErrorCode, string>> = {
+  WORK_STATUS_CONFLICT: '作品狀態已經改變，請重新整理',
+  WORK_NOT_FOUND: '這支作品已經不存在',
 };
+
+export const workActionError = (error: unknown): string => errorMessage(error, actionMessages);

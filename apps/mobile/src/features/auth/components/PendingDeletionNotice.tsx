@@ -1,6 +1,7 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ApiError } from '@/api/fetcher';
 import { formatDate } from '@/lib/date';
 import { Logo } from '@/ui/Logo';
 import { colors, fonts } from '@/ui/theme';
@@ -30,7 +31,7 @@ export function PendingDeletionNotice({ scheduledAt }: Props) {
     }
     // 不用 mutate 的 callback：存 token 後保護路由可能先卸載這個畫面，callback 就不會被呼叫。
     mutateAsync({ data: { cancelToken } }).catch((cause: unknown) => {
-      if ((cause as { code?: string }).code === 'INVALID_CANCEL_TOKEN') {
+      if (cause instanceof ApiError && cause.code === 'INVALID_CANCEL_TOKEN') {
         Alert.alert(authErrorMessage(cause), undefined, [{ text: '好', onPress: clear }]);
       }
     });
