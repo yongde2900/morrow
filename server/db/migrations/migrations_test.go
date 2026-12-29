@@ -197,37 +197,38 @@ func TestForeignKeyViolationsCatchesBadSchemas(t *testing.T) {
 
 	_, err := d.Bun().ExecContext(ctx, `
 		CREATE SCHEMA fk_fixture;
-		SET search_path TO fk_fixture;
-		CREATE TABLE p (id int, id2 int, UNIQUE (id, id2), UNIQUE (id));
+		CREATE TABLE fk_fixture.p (id int, id2 int, UNIQUE (id, id2), UNIQUE (id));
 
 		-- 沒有索引。
-		CREATE TABLE no_index (id int, p_id int, CONSTRAINT no_index_fkey FOREIGN KEY (p_id) REFERENCES p (id));
+		CREATE TABLE fk_fixture.no_index (id int, p_id int, CONSTRAINT no_index_fkey FOREIGN KEY (p_id) REFERENCES fk_fixture.p (id));
 		-- 兩欄外鍵，索引只有一欄。
-		CREATE TABLE short_index (a int, b int, CONSTRAINT short_index_fkey FOREIGN KEY (a, b) REFERENCES p (id, id2));
-		CREATE INDEX ON short_index (a);
+		CREATE TABLE fk_fixture.short_index (a int, b int, CONSTRAINT short_index_fkey FOREIGN KEY (a, b) REFERENCES fk_fixture.p (id, id2));
+		CREATE INDEX ON fk_fixture.short_index (a);
 		-- 索引在別張表（欄位位置和外鍵相同）。
-		CREATE TABLE other_table_child (id int, p_id int, CONSTRAINT other_table_fkey FOREIGN KEY (p_id) REFERENCES p (id));
-		CREATE TABLE other_table_holder (id int, p_id int);
-		CREATE INDEX ON other_table_holder (p_id);
+		CREATE TABLE fk_fixture.other_table_child (id int, p_id int, CONSTRAINT other_table_fkey FOREIGN KEY (p_id) REFERENCES fk_fixture.p (id));
+		CREATE TABLE fk_fixture.other_table_holder (id int, p_id int);
+		CREATE INDEX ON fk_fixture.other_table_holder (p_id);
 		-- 部分索引。
-		CREATE TABLE partial_index (id int, p_id int, CONSTRAINT partial_index_fkey FOREIGN KEY (p_id) REFERENCES p (id));
-		CREATE INDEX ON partial_index (p_id) WHERE p_id > 0;
+		CREATE TABLE fk_fixture.partial_index (id int, p_id int, CONSTRAINT partial_index_fkey FOREIGN KEY (p_id) REFERENCES fk_fixture.p (id));
+		CREATE INDEX ON fk_fixture.partial_index (p_id) WHERE p_id > 0;
 		-- 跨領域 CASCADE（有索引，也列進 actions）。
-		CREATE TABLE cross_cascade (id int, p_id int, CONSTRAINT cross_cascade_fkey FOREIGN KEY (p_id) REFERENCES p (id) ON DELETE CASCADE);
-		CREATE INDEX ON cross_cascade (p_id);
+		CREATE TABLE fk_fixture.cross_cascade (id int, p_id int, CONSTRAINT cross_cascade_fkey FOREIGN KEY (p_id) REFERENCES fk_fixture.p (id) ON DELETE CASCADE);
+		CREATE INDEX ON fk_fixture.cross_cascade (p_id);
 		-- 合規：同領域 CASCADE 並有索引。
-		CREATE TABLE compliant (id int, p_id int, CONSTRAINT compliant_fkey FOREIGN KEY (p_id) REFERENCES p (id) ON DELETE CASCADE);
-		CREATE INDEX ON compliant (p_id);
+		CREATE TABLE fk_fixture.compliant (id int, p_id int, CONSTRAINT compliant_fkey FOREIGN KEY (p_id) REFERENCES fk_fixture.p (id) ON DELETE CASCADE);
+		CREATE INDEX ON fk_fixture.compliant (p_id);
+		-- 同領域、有索引、SET NULL，但沒列在 actions。
+		CREATE TABLE fk_fixture.unlisted_action (id int, p_id int, CONSTRAINT unlisted_action_fkey FOREIGN KEY (p_id) REFERENCES fk_fixture.p (id) ON DELETE SET NULL);
+		CREATE INDEX ON fk_fixture.unlisted_action (p_id);
 		-- 不在 domains 的表。
-		CREATE TABLE unregistered (id int);
-		RESET search_path;`)
+		CREATE TABLE fk_fixture.unregistered (id int);`)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	domains := map[string]string{
 		"p": "x", "no_index": "x", "short_index": "x", "other_table_child": "x", "other_table_holder": "x",
-		"partial_index": "x", "cross_cascade": "y", "compliant": "x",
+		"partial_index": "x", "cross_cascade": "y", "compliant": "x", "unlisted_action": "x",
 		"not_created": "x",
 	}
 	actions := map[string]string{
@@ -246,6 +247,7 @@ func TestForeignKeyViolationsCatchesBadSchemas(t *testing.T) {
 		"other_table_fkey (other_table_child → p): foreign key columns are not the leading columns of any index",
 		"partial_index_fkey (partial_index → p): foreign key columns are not the leading columns of any index",
 		`cross_cascade_fkey (cross_cascade → p): crosses domains with confdeltype "c", want NO ACTION (a) or SET NULL (n)`,
+		`unlisted_action_fkey (unlisted_action → p): confdeltype = "n", want "a"; list actions other than NO ACTION in deleteActions`,
 		"table unregistered is not in tableDomains; add it with its domain",
 		"tableDomains lists not_created, which does not exist",
 		"deleteActions lists no_such_fkey, which does not exist",
