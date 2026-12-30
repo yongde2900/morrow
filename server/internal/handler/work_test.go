@@ -484,6 +484,10 @@ func TestPublishDraftThroughPatch(t *testing.T) {
 	created := createWork(t, env.srv, authorization, `{"tags":["挑染"],"coverTimeMs":0,"sizeBytes":1,"draft":true}`)
 	path := "/v1/me/works/" + workID(created)
 
+	before := call(t, env.srv, http.MethodGet, "/v1/me/works?filter=draft", authorization, "")
+	if before.status != http.StatusOK || len(before.body["items"].([]any)) != 1 {
+		t.Fatalf("filter=draft before publish: %d %v", before.status, before.body)
+	}
 	wantProblem(t, call(t, env.srv, http.MethodPatch, path, authorization, `{"draft":true}`), http.StatusUnprocessableEntity, "INVALID_DRAFT")
 	got := call(t, env.srv, http.MethodPatch, path, authorization, `{"draft":false}`)
 	if got.status != http.StatusOK || got.body["status"] != "processing" {

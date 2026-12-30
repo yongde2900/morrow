@@ -144,7 +144,7 @@ func (s *Service) publishDraft(ctx context.Context, tx bun.Tx, st *txStore, w *W
 	if w.Status != StatusDraft {
 		return ErrWorkStatusConflict
 	}
-	if _, err := st.publishDraft(ctx, w.ID); err != nil {
+	if err := st.publishDraft(ctx, w.ID); err != nil {
 		return err
 	}
 	w.Status = StatusProcessing

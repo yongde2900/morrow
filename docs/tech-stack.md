@@ -77,7 +77,7 @@ morrow/
 
 ### 3.2 CI 檢查
 1. 重新執行 `make gen`，再跑 `git diff --exit-code`，確認產生的程式碼是最新的。
-2. 用 **oasdiff** 檢查和 main 分支相比是否有破壞性變更，有就讓 CI 失敗。
+2. 用 **oasdiff** 檢查和 main 分支相比是否有破壞性變更，有就讓 CI 失敗（response 的 enum 加值只列成警告，見 `api/oasdiff-levels.txt`）。
 
 ### 3.3 規範
 | 項目 | 規則 |
