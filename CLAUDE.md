@@ -161,3 +161,5 @@ commit 訊息只寫變更內容，不加 `Co-Authored-By` 或其他署名行。
 ## 完成前
 
 宣告完成之前，先 `make db-up`，再實際執行 `make check-gen` 和 `make test` 並確認通過。改到 App 時，也要執行 `pnpm --filter mobile lint`。Node 版本以 `.nvmrc` 為準。
+
+每個 App PR 都要附模擬器截圖：在 iOS 模擬器上跑這個分支、接本機 server，截下新增或改變的每個畫面和狀態，放進 PR 描述。怎麼開 App、操作模擬器、放截圖，見 `docs/app-screenshots.md`。
