@@ -26,7 +26,7 @@
 - 根目錄設定（`Makefile`、`.github/workflows/`、`.env.example`、`package.json`、`pnpm-lock.yaml`）跟著它服務的那一端；同一個檔案兩端都要改時，各自在自己的 PR 裡改自己那部分。
 - 產生器的設定和版本（`apps/mobile/orval.config.ts`、orval 依賴與 `gen` script、server 的 `go generate` 設定）跟著 `make gen` 的產出，算 server 端。
 - 不屬於任何一端的變更（流程文件、`CLAUDE.md` 的流程與通用段落、`.gitignore`、`.nvmrc`、`pnpm-workspace.yaml` 等兩端共用的設定）可以單獨開一個 PR，也可以跟著任何一端的 PR，但不能讓一個 PR 同時含有兩端的變更。只改這類檔案的 PR，分支用 `docs/<主題>` 或 `chore/<主題>`。
-- server PR 必須讓 App 繼續通過 typecheck，所以規格只做向下相容的變更。在 response 的 enum 加值（例如新的錯誤碼）不算不相容，`make breaking` 只列成警告（`api/oasdiff-levels.txt`）；但加值後 App 若有窮舉這個 enum 的地方，typecheck 會失敗，這種加值和改名、刪除一樣分三步，或像草稿這輪一樣由使用者決定例外。需要改名或刪除時分三步：server PR 新增新的 → App PR 改用新的 → 下一個 server PR 刪除舊的。
+- server PR 必須讓 App 繼續通過 typecheck，所以規格只做向下相容的變更。在 response 的 enum 加值（例如新的錯誤碼）不算不相容，`make breaking` 只列成警告（`api/oasdiff-levels.txt`）；但加值後 App 若有窮舉這個 enum 的地方，typecheck 會失敗：先開 App PR 讓窮舉有預設處理、不依賴新值，再開加值的 server PR；做不到時由使用者決定例外。需要改名或刪除時分三步：server PR 新增新的 → App PR 改用新的 → 下一個 server PR 刪除舊的。
 
 一個子功能同時需要兩端時，仍然算一輪，依序做兩個 PR：
 
