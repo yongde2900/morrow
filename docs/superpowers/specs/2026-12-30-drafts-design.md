@@ -86,7 +86,7 @@ processing / draft ─轉檔失敗或逾時─→ failed
 - **作品管理頁**（`ManageWorkList`）：篩選鈕加「草稿」（`filter=draft`，放在「全部」「已發布」之後）。草稿標籤底色 `#F2ECEF`、字色 `#6E5763`（畫布 ProWorks），顏色放進 `ui/` 的設計 token。
 - **操作選單**（`WorkActionSheet`）：草稿有「編輯作品」「發布作品」「刪除作品」，沒有下架和置頂。「發布作品」送 `PATCH { draft: false }`，成功後清單和設計師頁失效重抓。
 - **預覽**：草稿有 `durationMs` 時可以點開播放頁播放（簽章網址），播放頁標示「草稿」；還沒轉檔完成的草稿點了不開，顯示「處理中」。
-- **錯誤訊息**：`INVALID_DRAFT` 不需要（App 只送 false）；發布遇到 `WORK_STATUS_CONFLICT` 顯示「這支作品已經不是草稿」。
+- **錯誤訊息**：`INVALID_DRAFT` 不需要（App 只送 false）；發布遇到 `WORK_STATUS_CONFLICT` 沿用作品操作既有的「作品狀態已經改變，請重新整理」。
 - 設計師頁的作品分頁（公開清單）不受影響，草稿本來就不在公開清單裡。
 
 ## 兩端相容（這次的例外）
