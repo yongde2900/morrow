@@ -23,9 +23,10 @@ check-gen: gen
 	git add -N . && git diff --exit-code
 
 ## 檢查 openapi.yaml 和 $(BASE_REF) 相比有沒有破壞性變更
+# response 的 enum 加值（例如新的錯誤碼）只列成警告，不擋 CI；App 靠 typecheck 發現新值
 breaking:
 	git show $(BASE_REF):api/openapi.yaml > .oasdiff-base.yaml
-	$(OASDIFF) breaking .oasdiff-base.yaml api/openapi.yaml --fail-on ERR; \
+	$(OASDIFF) breaking .oasdiff-base.yaml api/openapi.yaml --severity-levels api/oasdiff-levels.txt --fail-on ERR; \
 	  status=$$?; rm -f .oasdiff-base.yaml; exit $$status
 
 test:
