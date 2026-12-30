@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
+import { colors } from '@/ui/theme';
 
 import { ManageWorkList } from './ManageWorkList';
 
@@ -29,9 +30,11 @@ const setup = async (props: Partial<React.ComponentProps<typeof ManageWorkList>>
 };
 
 describe('ManageWorkList', () => {
-  it('shows all four filter buttons in a horizontal scroller', async () => {
+  it('shows all five filter buttons in order in a horizontal scroller', async () => {
     await setup();
-    for (const name of ['全部', '已發布', '已下架', '被管理員下架']) {
+    const names = ['全部', '已發布', '草稿', '已下架', '被管理員下架'];
+    expect(screen.getAllByRole('button').slice(0, 5).map((b) => b.props.accessibilityLabel)).toEqual(names);
+    for (const name of names) {
       expect(screen.getByRole('button', { name })).toBeTruthy();
     }
     expect(screen.getByTestId('manage-filters').props.horizontal).toBe(true);
@@ -44,6 +47,19 @@ describe('ManageWorkList', () => {
     expect(screen.getByRole('button', { name: '被管理員下架' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '已下架' }));
     expect(onChangeFilter).toHaveBeenCalledWith('unlisted');
+  });
+
+  it('filters by drafts', async () => {
+    const { onChangeFilter } = await setup();
+    await fireEvent.press(screen.getByRole('button', { name: '草稿' }));
+    expect(onChangeFilter).toHaveBeenCalledWith('draft');
+  });
+
+  it('labels a draft with the draft chip colour', async () => {
+    await setup({ works: [work({ status: 'draft' })] });
+    const chip = screen.getByTestId('work-status-w1');
+    expect(within(chip).getByText('草稿')).toBeTruthy();
+    expect(StyleSheet.flatten(chip.props.style).backgroundColor).toBe(colors.draftChip);
   });
 
   it('shows a row with service, tags, pin and status', async () => {

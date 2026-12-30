@@ -15,7 +15,7 @@ type Props = {
   onManage: () => void;
 };
 
-// WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。已發布和兩種下架（只有本人看得到）的作品能點開；處理中、失敗的不能。
+// WorkGrid 是設計師頁的作品分頁：三欄、9:16 封面。已發布、兩種下架和草稿（只有本人看得到）的作品能點開；處理中、失敗的不能。草稿要有影片時長（轉檔完成）才能點。
 // 沒有 onEndReached：它放在設計師頁的 ScrollView 裡，載入下一頁由頁面的捲動事件觸發。
 export function WorkGrid({ works, isOwner, onOpen, onUpload, onManage }: Props) {
   if (works.length === 0) {
@@ -52,9 +52,9 @@ export function WorkGrid({ works, isOwner, onOpen, onUpload, onManage }: Props) 
 
 function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
   const v = visibility(work);
-  const faded = v === 'unlisted' || v === 'hidden';
-  // 已發布和兩種下架有影片可以播（下架的是只有本人拿得到的簽章網址）；處理中、失敗沒有。
-  const openable = v === 'public' || faded;
+  const faded = v === 'unlisted' || v === 'hidden' || v === 'draft';
+  // 已發布、兩種下架、轉檔完成的草稿有影片可以播（非公開的是只有本人拿得到的簽章網址）；處理中、失敗、轉檔中的草稿沒有。
+  const openable = v === 'public' || v === 'unlisted' || v === 'hidden' || (v === 'draft' && work.durationMs != null);
   const name = workName(work);
   return (
     <Pressable
@@ -77,7 +77,7 @@ function Tile({ work, onOpen }: { work: Work; onOpen: (id: string) => void }) {
             <Text style={styles.pinText}>置頂</Text>
           </View>
         ) : null}
-        {v === 'processing' ? <ActivityIndicator testID={`work-spinner-${work.id}`} color={colors.muted} /> : null}
+        {v === 'processing' || (v === 'draft' && work.durationMs == null) ? <ActivityIndicator testID={`work-spinner-${work.id}`} color={colors.muted} /> : null}
         {v !== 'public' ? <Text style={styles.status}>{visibilityLabel[v]}</Text> : null}
         {v === 'failed' && work.failureReason ? <Text style={styles.reason}>{failureReasonText(work.failureReason)}</Text> : null}
         {v === 'hidden' && work.hiddenReason ? <Text style={styles.reason}>{work.hiddenReason}</Text> : null}

@@ -7,6 +7,7 @@ describe('visibility', () => {
     expect(visibility({ status: 'published', unlisted: true })).toBe('unlisted');
     expect(visibility({ status: 'hidden', unlisted: true })).toBe('hidden');
     expect(visibility({ status: 'processing' })).toBe('processing');
+    expect(visibility({ status: 'draft' })).toBe('draft');
   });
 
   it('has a label for each state', () => {
@@ -16,6 +17,7 @@ describe('visibility', () => {
       hidden: '被管理員下架',
       processing: '處理中',
       failed: '處理失敗',
+      draft: '草稿',
     });
   });
 

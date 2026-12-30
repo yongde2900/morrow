@@ -15,9 +15,9 @@ import { workErrorMessage } from '../errors';
 import { workActionError } from './useManageWorks';
 import { useWork } from './useWork';
 
-// editInitial 把作品轉成編輯表單的初始值；不能編輯（不是已發布或被管理員下架、沒有可播的影片）時回傳 undefined。
+// editInitial 把作品轉成編輯表單的初始值；不能編輯（處理中或失敗、沒有可播的影片）時回傳 undefined。草稿還沒轉檔完成時沒有影片時長，也不能編輯。
 export const editInitial = (work: Work): EditInitial | undefined => {
-  if ((work.status !== 'published' && work.status !== 'hidden') || !work.playbackUrl || work.durationMs === undefined) {
+  if ((work.status !== 'published' && work.status !== 'hidden' && work.status !== 'draft') || !work.playbackUrl || work.durationMs === undefined) {
     return undefined;
   }
   return {
