@@ -26,6 +26,7 @@ const draft: UploadDraft = {
   description: '夏天的顏色',
   tags: ['層次剪'],
   serviceId: 's1',
+  draft: false,
 };
 
 const json = (status: number, body: unknown) =>
@@ -75,11 +76,19 @@ describe('useUploadWork', () => {
       tags: ['層次剪'],
       description: '夏天的顏色',
       serviceId: 's1',
+      draft: false,
     });
     expect(startUpload).toHaveBeenCalledWith({ uri: 'file:///v.mp4', sizeBytes: 500 }, 'https://upload.test/w1', expect.anything());
 
     await act(() => handlers().onProgress(0.5));
     expect(result.current.progress).toBe(0.5);
+  });
+
+  it('creates the work as a draft when asked to', async () => {
+    const { result } = await setup();
+    await act(() => result.current.submit({ ...draft, draft: true }));
+    await waitFor(() => expect(result.current.state).toBe('uploading'));
+    expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toMatchObject({ draft: true });
   });
 
   it('creates only one work when submitted twice', async () => {

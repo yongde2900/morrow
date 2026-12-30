@@ -80,7 +80,7 @@ describe('UploadForm', () => {
     expect(screen.getByRole('button', { name: '發布作品' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '更換影片' })).toBeNull();
     expect(screen.queryByTestId('cover-preview')).toBeNull();
-    expect(screen.queryByRole('button', { name: '存草稿' })).toBeNull();
+    expect(screen.getByRole('button', { name: '存草稿' })).toBeTruthy();
   });
 
   it('opens the picker from the empty slot', async () => {
@@ -345,7 +345,21 @@ describe('UploadForm', () => {
     await fireEvent.changeText(screen.getByLabelText('作品描述'), '剛做完的層次剪');
     await pickTag();
     await press('發布作品');
-    expect(onSubmit).toHaveBeenCalledWith({ video, coverTimeMs: 1000, description: '剛做完的層次剪', tags: ['層次剪'] });
+    expect(onSubmit).toHaveBeenCalledWith({ video, coverTimeMs: 1000, description: '剛做完的層次剪', tags: ['層次剪'], draft: false });
+  });
+
+  it('saves as a draft with the draft button', async () => {
+    const { onSubmit } = await renderForm();
+    await choose();
+    await pickTag();
+    await press('存草稿');
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ video, draft: true }));
+  });
+
+  it('has no draft button when editing', async () => {
+    await renderForm({ initial: { coverTimeMs: 1000, description: '', tags: ['層次剪'], video: { uri: 'file:///v.mp4', durationMs: 30_000 } } });
+    expect(screen.queryByRole('button', { name: '存草稿' })).toBeNull();
+    expect(screen.getByRole('button', { name: '儲存變更' })).toBeTruthy();
   });
 
   it('submits the current position when published during playback', async () => {
@@ -388,7 +402,7 @@ describe('UploadForm', () => {
     await rerender({ submitting: true });
     expect(screen.getByLabelText('作品描述').props.editable).toBe(false);
     expect(screen.getByLabelText('風格標籤').props.editable).toBe(false);
-    for (const name of ['更換影片', '播放', '發布作品', /關聯服務/, /移除 層次剪/]) {
+    for (const name of ['更換影片', '播放', '存草稿', '發布作品', /關聯服務/, /移除 層次剪/]) {
       expect(screen.getByRole('button', { name }).props.accessibilityState).toMatchObject({ disabled: true });
     }
   });
