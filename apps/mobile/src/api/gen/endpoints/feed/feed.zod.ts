@@ -21,7 +21,7 @@ export const GetFeedQueryParams = zod.object({
 export const GetFeedResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),

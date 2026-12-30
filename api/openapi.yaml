@@ -412,7 +412,7 @@ paths:
       description: |
         建立一支處理中的作品。App 用 tus 1.0.0 把影片上傳到 uploadUrl（上傳已經建立好，直接從
         offset 0 開始 PATCH，不用再 POST 建立；網路中斷時用 HEAD 查 offset 續傳）；
-        轉檔完成並通過審核後作品自動發布。
+        轉檔完成並通過審核後作品自動發布；`draft` 是 true 時存成草稿，等設計師發布。
       security:
         - bearerAuth: []
       requestBody:
@@ -946,6 +946,9 @@ components:
           format: int64
           description: 影片檔案大小（位元組），1 到 1 GiB
           example: 52428800
+        draft:
+          type: boolean
+          description: true 時存成草稿，轉檔完成後不會自動發布；預設 false
 
     CreatedWork:
       type: object
@@ -959,8 +962,8 @@ components:
 
     WorkStatus:
       type: string
-      description: processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架
-      enum: [processing, failed, published, hidden]
+      description: processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架
+      enum: [processing, failed, draft, published, hidden]
 
     WorkFailureReason:
       type: string

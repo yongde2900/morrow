@@ -9,7 +9,7 @@
  */
 
 /**
- * processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架
+ * processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架
  */
 export type WorkStatus = typeof WorkStatus[keyof typeof WorkStatus];
 
@@ -17,6 +17,7 @@ export type WorkStatus = typeof WorkStatus[keyof typeof WorkStatus];
 export const WorkStatus = {
   processing: 'processing',
   failed: 'failed',
+  draft: 'draft',
   published: 'published',
   hidden: 'hidden',
 } as const;

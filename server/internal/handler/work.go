@@ -46,6 +46,7 @@ func (h *Handler) CreateMyWork(ctx context.Context, req gen.CreateMyWorkRequestO
 		Tags:        req.Body.Tags,
 		CoverTimeMS: req.Body.CoverTimeMs,
 		SizeBytes:   req.Body.SizeBytes,
+		Draft:       req.Body.Draft != nil && *req.Body.Draft,
 	}
 	serviceID, err := parseServiceID(req.Body.ServiceId)
 	if err != nil {

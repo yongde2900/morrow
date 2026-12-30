@@ -60,7 +60,7 @@ func (ReconcileArgs) InsertOpts() river.InsertOpts {
 }
 
 // HandleVideoEvent 處理影片服務回報的轉檔結果；webhook 和對帳都呼叫它，同一個事件重複送也安全。
-// 找不到影片、作品已經處理過或不是 processing、影片還在處理時，什麼都不做。
+// 找不到影片、作品已經處理過或不是 processing 或 draft、影片還在處理時，什麼都不做。
 // 轉檔完成且合格時填入長度和寬高，並在同一個交易裡排審核作品的工作。
 func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) error {
 	if !ev.Ready && !ev.Failed {
@@ -76,7 +76,7 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 			if ev.Failed {
 				slog.WarnContext(ctx, "video transcode failed", "work_id", w.ID, "video_id", ev.VideoID)
 			}
-			_, err := st.failProcessing(ctx, w.ID, reason)
+			_, err := st.failAwaitingVideo(ctx, w.ID, reason)
 			return err
 		}
 
@@ -87,6 +87,10 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 		}
 		if err := st.setTranscoded(ctx, w.ID, durationMS, ev.Width, ev.Height, coverMS); err != nil {
 			return err
+		}
+		// 草稿轉檔完成後不審核，等設計師發布時才排（PublishDraft 見 Update）。
+		if w.Status == StatusDraft {
+			return nil
 		}
 		return s.inserter.InsertTx(ctx, tx, ModerateArgs{WorkID: w.ID}, nil)
 	})
@@ -125,11 +129,11 @@ func (s *Service) Moderate(ctx context.Context, workID uuid.UUID) error {
 	})
 }
 
-// Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 且沒有長度）的作品，由舊到新最多 100 個。
+// Reconcile 補上漏掉的 webhook：處理 now 的 10 分鐘前建立、還在等轉檔結果（processing 或 draft 且沒有長度）的作品，由舊到新最多 100 個。
 // 超過 24 小時的改成 failed（upload_expired）並排刪除影片的工作；其他的向影片服務查詢結果。
 // 單一作品的錯誤只寫 log，等下一輪；ctx 被取消（例如工作逾時）時停止，回傳 ctx.Err()。
 func (s *Service) Reconcile(ctx context.Context, now time.Time) error {
-	works, err := s.store.staleProcessing(ctx, now.Add(-reconcileAfter), reconcileBatchSize)
+	works, err := s.store.staleAwaitingVideo(ctx, now.Add(-reconcileAfter), reconcileBatchSize)
 	if err != nil {
 		return err
 	}
@@ -168,7 +172,7 @@ func (s *Service) expire(ctx context.Context, w Work) {
 		if err != nil || locked == nil {
 			return err
 		}
-		changed, err := st.failProcessing(ctx, locked.ID, FailureUploadExpired)
+		changed, err := st.failAwaitingVideo(ctx, locked.ID, FailureUploadExpired)
 		if err != nil || !changed {
 			return err
 		}

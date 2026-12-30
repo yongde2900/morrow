@@ -463,3 +463,17 @@ func TestListMyWorksFilters(t *testing.T) {
 		t.Fatalf("relist: %d %v", relisted.status, relisted.body)
 	}
 }
+
+func TestCreateMyWorkDraft(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+
+	got := createWork(t, env.srv, authorization, `{"tags":["挑染"],"coverTimeMs":0,"sizeBytes":1,"draft":true}`)
+	if w := got.body["work"].(map[string]any); w["status"] != "draft" {
+		t.Fatalf("status = %v, want draft", w["status"])
+	}
+	got = createWork(t, env.srv, authorization, `{"tags":["挑染"],"coverTimeMs":0,"sizeBytes":1,"draft":false}`)
+	if w := got.body["work"].(map[string]any); w["status"] != "processing" {
+		t.Fatalf("status = %v, want processing", w["status"])
+	}
+}

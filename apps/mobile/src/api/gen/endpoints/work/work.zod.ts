@@ -31,7 +31,7 @@ export const ListStyleTagsResponse = zod.object({
 /**
  * 建立一支處理中的作品。App 用 tus 1.0.0 把影片上傳到 uploadUrl（上傳已經建立好，直接從
  * offset 0 開始 PATCH，不用再 POST 建立；網路中斷時用 HEAD 查 offset 續傳）；
- * 轉檔完成並通過審核後作品自動發布。
+ * 轉檔完成並通過審核後作品自動發布；`draft` 是 true 時存成草稿，等設計師發布。
  * @summary 建立作品並取得影片上傳網址
  */
 export const CreateMyWorkBody = zod.object({
@@ -39,13 +39,14 @@ export const CreateMyWorkBody = zod.object({
   "tags": zod.array(zod.string()).describe('1–5 個標籤名稱，不存在的標籤會建立；順序會保留'),
   "serviceId": zod.string().optional().describe('關聯的服務項目 id，必須是自己的；可以不填'),
   "coverTimeMs": zod.int().describe('封面取自影片的第幾毫秒，0–120000'),
-  "sizeBytes": zod.int().describe('影片檔案大小（位元組），1 到 1 GiB')
+  "sizeBytes": zod.int().describe('影片檔案大小（位元組），1 到 1 GiB'),
+  "draft": zod.boolean().optional().describe('true 時存成草稿，轉檔完成後不會自動發布；預設 false')
 })
 
 export const CreateMyWorkResponse = zod.object({
   "work": zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),
@@ -88,7 +89,7 @@ export const ListMyWorksQueryParams = zod.object({
 export const ListMyWorksResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),
@@ -134,7 +135,7 @@ export const UpdateMyWorkBody = zod.object({
 
 export const UpdateMyWorkResponse = zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),
@@ -190,7 +191,7 @@ export const UpdateMyWorkContentBody = zod.object({
 
 export const UpdateMyWorkContentResponse = zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),
@@ -233,7 +234,7 @@ export const ListDesignerWorksQueryParams = zod.object({
 export const ListDesignerWorksResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),
@@ -273,7 +274,7 @@ export const GetWorkParams = zod.object({
 
 export const GetWorkResponse = zod.object({
   "id": zod.string(),
-  "status": zod.enum(['processing', 'failed', 'published', 'hidden']).describe('processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架'),
+  "status": zod.enum(['processing', 'failed', 'draft', 'published', 'hidden']).describe('processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架'),
   "description": zod.string().describe('沒填時是空字串'),
   "tags": zod.array(zod.object({
   "id": zod.string(),

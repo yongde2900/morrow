@@ -33,8 +33,10 @@ type Status string
 const (
 	StatusProcessing Status = "processing"
 	StatusFailed     Status = "failed"
-	StatusPublished  Status = "published"
-	StatusHidden     Status = "hidden"
+	// 設計師還沒發布；和 processing 一樣會轉檔，但轉檔完成不審核。
+	StatusDraft     Status = "draft"
+	StatusPublished Status = "published"
+	StatusHidden    Status = "hidden"
 )
 
 // FailureReason 是作品變成 failed 的原因。

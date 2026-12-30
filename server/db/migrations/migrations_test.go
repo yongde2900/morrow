@@ -330,11 +330,52 @@ func TestWorkStatusCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for _, status := range []string{"processing", "failed", "draft", "published", "hidden"} {
+		if _, err := d.Bun().ExecContext(ctx, `INSERT INTO works (id, designer_id, video_id, status, cover_time_ms)
+			VALUES (?, ?, ?, ?, 0)`, uuid.Must(uuid.NewV7()), userID, "v-"+status, status); err != nil {
+			t.Errorf("status %s: %v", status, err)
+		}
+	}
 	_, err := d.Bun().ExecContext(ctx, `INSERT INTO works (id, designer_id, video_id, status, cover_time_ms)
-		VALUES (?, ?, 'v1', 'draft', 0)`, uuid.Must(uuid.NewV7()), userID)
+		VALUES (?, ?, 'v-bad', 'bogus', 0)`, uuid.Must(uuid.NewV7()), userID)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
-		t.Errorf("status draft: error = %v, want check violation (23514)", err)
+		t.Errorf("status bogus: error = %v, want check violation (23514)", err)
+	}
+}
+
+func TestDraftStatusDownMigrationTurnsDraftsIntoProcessing(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	userID := uuid.Must(uuid.NewV7())
+	if _, err := d.Bun().ExecContext(ctx,
+		"INSERT INTO users (id, email, password_hash, nickname) VALUES (?, 'w@example.com', 'x', 'x')", userID); err != nil {
+		t.Fatal(err)
+	}
+	appID := uuid.Must(uuid.NewV7())
+	if _, err := d.Bun().ExecContext(ctx, `INSERT INTO designer_applications (id, user_id, status, display_name, shop_name, instagram, skills, reviewed_at)
+		VALUES (?, ?, 'approved', 'd', 's', 'i', ARRAY['hair'], now())`, appID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Bun().ExecContext(ctx, "INSERT INTO designers (user_id, application_id, display_name, instagram, skills) VALUES (?, ?, 'd', 'i', ARRAY['hair'])", userID, appID); err != nil {
+		t.Fatal(err)
+	}
+	workID := uuid.Must(uuid.NewV7())
+	if _, err := d.Bun().ExecContext(ctx, `INSERT INTO works (id, designer_id, video_id, status, cover_time_ms)
+		VALUES (?, ?, 'v1', 'draft', 0)`, workID, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, down := readMigration(t, "add_work_draft_status")
+	if _, err := d.Bun().ExecContext(ctx, down); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := d.Bun().QueryRowContext(ctx, "SELECT status FROM works WHERE id = ?", workID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "processing" {
+		t.Errorf("status after down = %q, want processing", status)
 	}
 }
 
