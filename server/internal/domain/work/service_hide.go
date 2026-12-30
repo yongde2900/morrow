@@ -56,13 +56,17 @@ func (s *Service) lockForTransition(ctx context.Context, st *txStore, workID uui
 
 // SyncVisibility 讓影片服務的公開狀態符合作品目前的狀態：顧客看得到（Work.Public）時公開，其他都需要簽章。
 // 讀作品目前的狀態，重複執行、順序顛倒都安全；給 SyncVisibilityArgs 的工作用。作品不存在時回傳 ErrWorkNotFound。
+// 同一支作品的對齊在 advisory lock 裡依序執行：後到的等前一個的 SetPublic 完成才讀狀態，較慢的請求不會蓋掉較新的結果。
+// 查詢用持鎖的連線 conn，每個對齊只占一條連線。
 func (s *Service) SyncVisibility(ctx context.Context, workID uuid.UUID) error {
-	w, err := s.store.workByID(ctx, workID)
-	if err != nil {
-		return err
-	}
-	if w == nil {
-		return ErrWorkNotFound
-	}
-	return s.video.SetPublic(ctx, w.VideoID, w.Public())
+	return s.db.WithLock(ctx, "work_sync_visibility:"+workID.String(), func(ctx context.Context, conn bun.IDB) error {
+		w, err := (&store{db: conn}).workByID(ctx, workID)
+		if err != nil {
+			return err
+		}
+		if w == nil {
+			return ErrWorkNotFound
+		}
+		return s.video.SetPublic(ctx, w.VideoID, w.Public())
+	})
 }

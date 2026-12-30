@@ -30,6 +30,8 @@ type fakeVideo struct {
 	statuses map[string]cloudflare.Event
 	// onCreate 在 CreateUpload 成功回傳前呼叫，模擬交易外檢查之後、交易開始之前發生的事。
 	onCreate func()
+	// onSetPublic 在 SetPublic 記錄呼叫之後、回傳之前呼叫（不持有 mu），模擬很慢的請求。
+	onSetPublic func()
 
 	created   []createCall
 	deleted   []string
@@ -56,9 +58,20 @@ func (f *fakeVideo) CreateUpload(_ context.Context, sizeBytes int64, maxDuration
 
 func (f *fakeVideo) SetPublic(_ context.Context, videoID string, public bool) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.setPublic = append(f.setPublic, setPublicCall{videoID, public})
-	return f.setPublicErr
+	err, onSetPublic := f.setPublicErr, f.onSetPublic
+	f.mu.Unlock()
+	if onSetPublic != nil {
+		onSetPublic()
+	}
+	return err
+}
+
+// setPublicCalls 回傳目前為止 SetPublic 的呼叫；並行的測試用它讀，不直接讀 setPublic。
+func (f *fakeVideo) setPublicCalls() []setPublicCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]setPublicCall(nil), f.setPublic...)
 }
 
 func (f *fakeVideo) Delete(_ context.Context, videoID string) error {
