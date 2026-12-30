@@ -11,4 +11,6 @@
 export interface WorkUpdate {
   unlisted?: boolean;
   pinned?: boolean;
+  /** 只接受 false：發布草稿。已轉檔的草稿進入審核，還沒轉檔完成的在轉檔完成後審核；通過後發布 */
+  draft?: boolean;
 }

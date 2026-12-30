@@ -61,7 +61,7 @@ func (ReconcileArgs) InsertOpts() river.InsertOpts {
 
 // HandleVideoEvent 處理影片服務回報的轉檔結果；webhook 和對帳都呼叫它，同一個事件重複送也安全。
 // 找不到影片、作品已經處理過或不是 processing 或 draft、影片還在處理時，什麼都不做。
-// 轉檔完成且合格時填入長度和寬高，並在同一個交易裡排審核作品的工作。
+// 轉檔完成且合格時填入長度和寬高，並在同一個交易裡排審核作品的工作；草稿轉檔完成不排審核。
 func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) error {
 	if !ev.Ready && !ev.Failed {
 		return nil
@@ -88,7 +88,7 @@ func (s *Service) HandleVideoEvent(ctx context.Context, ev cloudflare.Event) err
 		if err := st.setTranscoded(ctx, w.ID, durationMS, ev.Width, ev.Height, coverMS); err != nil {
 			return err
 		}
-		// 草稿轉檔完成後不審核，等設計師發布時才排（PublishDraft 見 Update）。
+		// 草稿轉檔完成後不審核，等設計師發布時才排（見 publishDraft）。
 		if w.Status == StatusDraft {
 			return nil
 		}

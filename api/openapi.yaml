@@ -434,7 +434,7 @@ paths:
       operationId: listMyWorks
       tags: [work]
       summary: 自己的作品
-      description: 四種狀態都會列出，新的在前。
+      description: 所有狀態都會列出，新的在前。
       security:
         - bearerAuth: []
       parameters:
@@ -1062,8 +1062,8 @@ components:
 
     MyWorkFilter:
       type: string
-      enum: [published, unlisted, hidden]
-      description: published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的
+      enum: [published, unlisted, hidden, draft]
+      description: published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的；draft 是草稿
 
     WorkUpdate:
       type: object
@@ -1072,6 +1072,9 @@ components:
           type: boolean
         pinned:
           type: boolean
+        draft:
+          type: boolean
+          description: 只接受 false：發布草稿。已轉檔的草稿進入審核，還沒轉檔完成的在轉檔完成後審核；通過後發布
 
     WorkContentInput:
       type: object
@@ -1126,6 +1129,7 @@ components:
         - INVALID_CURSOR
         - INVALID_DESCRIPTION
         - INVALID_DISPLAY_NAME
+        - INVALID_DRAFT
         - INVALID_EMAIL
         - INVALID_FILTER
         - INVALID_HIDDEN_REASON

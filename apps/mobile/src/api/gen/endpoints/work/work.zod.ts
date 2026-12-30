@@ -78,12 +78,12 @@ export const CreateMyWorkResponse = zod.object({
 })
 
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export const ListMyWorksQueryParams = zod.object({
   "cursor": zod.string().optional().describe('上一頁回傳的 nextCursor；沒填表示第一頁'),
-  "filter": zod.enum(['published', 'unlisted', 'hidden']).optional().describe('不帶時是全部')
+  "filter": zod.enum(['published', 'unlisted', 'hidden', 'draft']).optional().describe('不帶時是全部')
 })
 
 export const ListMyWorksResponse = zod.object({
@@ -130,7 +130,8 @@ export const UpdateMyWorkParams = zod.object({
 
 export const UpdateMyWorkBody = zod.object({
   "unlisted": zod.boolean().optional(),
-  "pinned": zod.boolean().optional()
+  "pinned": zod.boolean().optional(),
+  "draft": zod.boolean().optional().describe('只接受 false：發布草稿。已轉檔的草稿進入審核，還沒轉檔完成的在轉檔完成後審核；通過後發布')
 })
 
 export const UpdateMyWorkResponse = zod.object({

@@ -366,7 +366,7 @@ export const getListMyWorksUrl = (params?: ListMyWorksParams,) => {
 }
 
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export const listMyWorks = async (params?: ListMyWorksParams, options?: Parameters<typeof fetcher>[1]): Promise<listMyWorksResponse> => {
@@ -414,7 +414,7 @@ export type ListMyWorksQueryError = ProblemResponse
 
 
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -428,7 +428,7 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -442,7 +442,7 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -450,7 +450,7 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(

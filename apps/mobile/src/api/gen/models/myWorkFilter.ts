@@ -9,7 +9,7 @@
  */
 
 /**
- * published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的
+ * published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的；draft 是草稿
  */
 export type MyWorkFilter = typeof MyWorkFilter[keyof typeof MyWorkFilter];
 
@@ -18,4 +18,5 @@ export const MyWorkFilter = {
   published: 'published',
   unlisted: 'unlisted',
   hidden: 'hidden',
+  draft: 'draft',
 } as const;

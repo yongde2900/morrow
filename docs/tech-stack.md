@@ -150,7 +150,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code`
 - `designer_application`：設計師身分申請，由管理員審核
 - `shop`：店家（MVP 由管理員建立和維護）
 - `shop_membership`：設計師和店家的關聯（任職期間、職稱），MVP 由管理員設定；店家頁彙整所屬設計師的內容
-- `work`：作品（影片）。狀態：`processing` / `failed` / `published` / `hidden`。公開可見＝`published` 且 `unlisted_at`、`owner_hidden_at` 都是空；`unlisted_at` 是設計師自己下架、`pinned_at` 是置頂。`pending_review` 在接自動審核時加入，`draft` 在作品管理那一輪加入
+- `work`：作品（影片）。狀態：`processing` / `failed` / `draft` / `published` / `hidden`。公開可見＝`published` 且 `unlisted_at`、`owner_hidden_at` 都是空；`unlisted_at` 是設計師自己下架、`pinned_at` 是置頂。`draft` 是草稿：和 `processing` 一樣轉檔，轉檔完成不審核，設計師發布時回到 `processing` 走審核。`pending_review` 在接自動審核時加入
 - `service`：服務價目
 - `work_like`、`work_save`、`designer_follow`：按讚、收藏、追蹤
 - `comment`：作品留言（單層，不能回覆特定留言）
@@ -174,7 +174,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code`
 | 圖片 | expo-image |
 | 動畫、手勢 | Reanimated + Gesture Handler |
 | 底部彈出選單 | @gorhom/bottom-sheet |
-| 本機儲存 | react-native-mmkv（偏好設定、草稿） |
+| 本機儲存 | react-native-mmkv（偏好設定） |
 | 敏感資料 | expo-secure-store |
 | 影片上傳 | Cloudflare Direct Creator Upload + tus（可以斷點續傳） |
 | 推播 | expo-notifications |

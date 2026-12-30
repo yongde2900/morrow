@@ -106,6 +106,20 @@ func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+// publishDraft 把草稿改回 processing，交給原本的審核流程發布；作品已經不是草稿時回傳 false。
+func (s *store) publishDraft(ctx context.Context, id uuid.UUID) (bool, error) {
+	res, err := s.db.NewUpdate().Model((*Work)(nil)).
+		Set("status = ?", StatusProcessing).
+		Where("id = ?", id).
+		Where("status = ?", StatusDraft).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // awaitingVideo 是還可能等轉檔結果的狀態：草稿和處理中都會轉檔。
 var awaitingVideo = []Status{StatusProcessing, StatusDraft}
 

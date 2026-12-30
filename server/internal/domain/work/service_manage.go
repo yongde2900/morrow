@@ -44,10 +44,10 @@ func (s *Service) UpdateContent(ctx context.Context, designerID, workID uuid.UUI
 		if w, err = st.lockOwnWork(ctx, designerID, workID); err != nil {
 			return err
 		}
-		if w.Status != StatusPublished && w.Status != StatusHidden {
+		if w.Status != StatusPublished && w.Status != StatusHidden && w.Status != StatusDraft {
 			return ErrWorkStatusConflict
 		}
-		// published、hidden 都轉檔完成過，一定有長度。
+		// 還沒轉檔完成的草稿沒有長度，只做範圍檢查；轉檔完成時 HandleVideoEvent 會把超過長度的封面往前調。
 		if w.DurationMS != nil && in.CoverTimeMS >= *w.DurationMS {
 			return ErrCoverAfterEnd
 		}
@@ -72,14 +72,25 @@ func (s *Service) UpdateContent(ctx context.Context, designerID, workID uuid.UUI
 type UpdateInput struct {
 	Unlisted *bool
 	Pinned   *bool
+	// Draft 只接受 false：發布草稿。
+	Draft *bool
 }
 
 // Update 下架、重新上架、置頂自己的作品。只有 published 可以操作，其他狀態回傳 ErrWorkStatusConflict；
 // 不是自己的作品回傳 ErrWorkNotFound。下架時同時取消置頂；同時要求下架和置頂回傳 ErrWorkStatusConflict。
+// Draft 是 false 時發布草稿，見 publishDraft。
 // 公開狀態改變時在同一個交易裡排 SyncVisibilityArgs，commit 之後由 worker 對齊影片服務。
 func (s *Service) Update(ctx context.Context, designerID, workID uuid.UUID, in UpdateInput) (*Detail, error) {
 	if in.Unlisted != nil && *in.Unlisted && in.Pinned != nil && *in.Pinned {
 		return nil, ErrWorkStatusConflict
+	}
+	if in.Draft != nil {
+		if *in.Draft {
+			return nil, ErrInvalidDraft
+		}
+		if in.Unlisted != nil || in.Pinned != nil {
+			return nil, ErrWorkStatusConflict
+		}
 	}
 	var w *Work
 	err := s.db.RunInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
@@ -87,6 +98,9 @@ func (s *Service) Update(ctx context.Context, designerID, workID uuid.UUID, in U
 		var err error
 		if w, err = st.lockOwnWork(ctx, designerID, workID); err != nil {
 			return err
+		}
+		if in.Draft != nil {
+			return s.publishDraft(ctx, tx, st, w)
 		}
 		if w.Status != StatusPublished {
 			return ErrWorkStatusConflict
@@ -122,6 +136,22 @@ func (s *Service) Update(ctx context.Context, designerID, workID uuid.UUID, in U
 		return nil, err
 	}
 	return s.ownDetail(ctx, designerID, w)
+}
+
+// publishDraft 把草稿送回 processing：已轉檔的在同一個交易裡排審核，還沒轉檔完成的等 HandleVideoEvent 排。
+// 審核通過才發布，所以發布前一定會經過審核。
+func (s *Service) publishDraft(ctx context.Context, tx bun.Tx, st *txStore, w *Work) error {
+	if w.Status != StatusDraft {
+		return ErrWorkStatusConflict
+	}
+	if _, err := st.publishDraft(ctx, w.ID); err != nil {
+		return err
+	}
+	w.Status = StatusProcessing
+	if w.DurationMS == nil {
+		return nil
+	}
+	return s.inserter.InsertTx(ctx, tx, ModerateArgs{WorkID: w.ID}, nil)
 }
 
 // Delete 刪除自己的作品（任何狀態），在同一個交易裡排 DeleteVideoArgs 刪影片。

@@ -13,6 +13,7 @@ import (
 // 回給 App 的錯誤。
 var (
 	ErrInvalidDescription = apperr.New("INVALID_DESCRIPTION", http.StatusUnprocessableEntity, "描述最多 300 個字、10 行，不能包含控制字元")
+	ErrInvalidDraft       = apperr.New("INVALID_DRAFT", http.StatusUnprocessableEntity, "草稿只能發布，不能改回草稿")
 	ErrInvalidTags        = apperr.New("INVALID_TAGS", http.StatusUnprocessableEntity, "請選擇 1 到 5 個標籤")
 	ErrInvalidTag         = apperr.New("INVALID_TAG", http.StatusUnprocessableEntity, "標籤需要 1 到 20 個字，不能包含空白或 #")
 	ErrInvalidCoverTime   = apperr.New("INVALID_COVER_TIME", http.StatusUnprocessableEntity, "封面時間需要 0 到 120000 毫秒")
