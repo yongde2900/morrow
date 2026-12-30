@@ -232,17 +232,21 @@ export function UploadForm(props: Props) {
           {progress ?? (
             <>
               <ErrorText alert>{error ?? (videoMissing ? '請先選擇影片' : tagsMissing ? tagsMessage : undefined)}</ErrorText>
-              {initial ? null : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: submitting || preparing }}
-                  disabled={submitting || preparing}
-                  style={[styles.draftButton, (submitting || preparing) && styles.disabled]}
-                  onPress={() => submit(true)}>
-                  <Text style={styles.draftText}>存草稿</Text>
-                </Pressable>
-              )}
-              <PrimaryButton label={initial ? '儲存變更' : '發布作品'} disabled={submitting || preparing} onPress={() => submit()} />
+              <View style={styles.actions}>
+                {initial ? null : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: submitting || preparing }}
+                    disabled={submitting || preparing}
+                    style={[styles.draftButton, (submitting || preparing) && styles.disabled]}
+                    onPress={() => submit(true)}>
+                    <Text style={styles.draftText}>存草稿</Text>
+                  </Pressable>
+                )}
+                <View style={styles.primary}>
+                  <PrimaryButton label={initial ? '儲存變更' : '發布作品'} disabled={submitting || preparing} onPress={() => submit()} />
+                </View>
+              </View>
             </>
           )}
         </View>
@@ -307,16 +311,18 @@ const styles = StyleSheet.create({
   count: { alignSelf: 'flex-end', fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
   serviceRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   serviceValue: { flexShrink: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.muted },
+  actions: { flexDirection: 'row', gap: 10 },
+  primary: { flex: 2 },
   draftButton: {
+    flex: 1,
     height: 52,
     borderRadius: 26,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   disabled: { opacity: 0.5 },
-  draftText: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
+  draftText: { fontFamily: fonts.medium, fontSize: 15, color: colors.ink },
   bottom: { paddingHorizontal: 24, gap: 12 },
 });
