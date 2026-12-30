@@ -65,7 +65,7 @@ func filterWhere(f MyWorkFilter) (func(*bun.SelectQuery) *bun.SelectQuery, error
 	}
 }
 
-// ListMine 回傳設計師自己的作品（filter 為空時四種狀態都有）；第一頁先放全部置頂的，再接沒置頂的，新的在前。
+// ListMine 回傳設計師自己的作品（filter 為空時所有狀態）；第一頁先放全部置頂的，再接沒置頂的，新的在前。
 // 不檢查是不是設計師，不是設計師就是空清單。cursor 空字串表示第一頁，格式不對時回傳 ErrInvalidCursor，
 // 不認識的 filter 回傳 ErrInvalidFilter。
 func (s *Service) ListMine(ctx context.Context, designerID uuid.UUID, filter MyWorkFilter, cursor string) (*Page, error) {

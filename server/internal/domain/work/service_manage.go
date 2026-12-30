@@ -19,7 +19,7 @@ type ContentInput struct {
 }
 
 // UpdateContent 更新自己作品的描述、標籤、關聯服務和封面時間。
-// 只有 published（含自己下架）和 hidden 可以編輯，其他狀態回傳 ErrWorkStatusConflict；不是自己的作品回傳 ErrWorkNotFound。
+// 只有 draft、published（含自己下架）和 hidden 可以編輯，其他狀態回傳 ErrWorkStatusConflict；不是自己的作品回傳 ErrWorkNotFound。
 // 服務不是自己的或不存在時回傳 designer.ErrServiceNotFound；封面時間不小於影片長度時回傳 ErrCoverAfterEnd。
 // 不改狀態、下架、置頂、published_at，也不呼叫影片服務（封面網址只是 time 參數）。
 func (s *Service) UpdateContent(ctx context.Context, designerID, workID uuid.UUID, in ContentInput) (*Detail, error) {
@@ -76,7 +76,7 @@ type UpdateInput struct {
 	Draft *bool
 }
 
-// Update 下架、重新上架、置頂自己的作品。只有 published 可以操作，其他狀態回傳 ErrWorkStatusConflict；
+// Update 下架、重新上架、置頂自己的作品。Unlisted、Pinned 只有 published 可以用，其他狀態回傳 ErrWorkStatusConflict；
 // 不是自己的作品回傳 ErrWorkNotFound。下架時同時取消置頂；同時要求下架和置頂回傳 ErrWorkStatusConflict。
 // Draft 是 false 時發布草稿，見 publishDraft。
 // 公開狀態改變時在同一個交易裡排 SyncVisibilityArgs，commit 之後由 worker 對齊影片服務。

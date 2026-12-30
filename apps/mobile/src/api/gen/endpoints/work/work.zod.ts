@@ -121,8 +121,8 @@ export const ListMyWorksResponse = zod.object({
 })
 
 /**
- * 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
- * @summary 下架、重新上架、置頂自己的作品
+ * unlisted、pinned 只有已發布的作品可以用；draft 設為 false 只有草稿可以用，用來發布。不符合回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+ * @summary 下架、重新上架、置頂、發布草稿
  */
 export const UpdateMyWorkParams = zod.object({
   "workId": zod.string()
@@ -176,7 +176,7 @@ export const CancelMyWorkParams = zod.object({
 export const CancelMyWorkResponse = zod.void()
 
 /**
- * 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+ * 草稿、已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度，還沒轉檔完成的草稿只檢查封面時間範圍。不改作品的狀態、下架和置頂。
  * @summary 編輯自己作品的描述、標籤、關聯服務和封面
  */
 export const UpdateMyWorkContentParams = zod.object({
