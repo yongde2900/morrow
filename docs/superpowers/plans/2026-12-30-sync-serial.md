@@ -449,6 +449,11 @@ git commit -m "Serialize SyncVisibility per work with an advisory lock"
 
 ---
 
+## 審查後補的內容
+
+- Task 1：加鎖失敗時，`ctx.Err() != nil` 就包住 `ctx.Err()`；註解補上 `discard` 的限制和同 key 巢狀呼叫會卡住（`35b484d`、`e643c10`）。
+- Task 2：新增 `TestSyncVisibilityUsesLockConnection`（只剩一條連線也做得完）；`CLAUDE.md` 那句補上「`fn` 裡的查詢用它傳入的 `conn`，不要用 `s.store`」（`c38d8f4`）。
+
 ## 完成前
 
 ```bash

@@ -32,6 +32,8 @@ func (d *DB) WithLock(ctx context.Context, key string, fn func(ctx context.Conte
 - **fn 的查詢走持鎖的這條連線**，每個工作只用一條連線。如果 fn 另外從池裡借連線，連線池用完時（pgxpool 預設 `max(4, CPU 數)`，River 一次最多跑 10 個工作），拿到鎖的工作會等不到第二條連線，全部卡到逾時。帳號刪除時 `HideUser` 為設計師的每支作品各排一個對齊工作，很容易碰到。只用一條連線時，拿到鎖的工作一定做得完；等鎖的工作只會讓別人慢一點，不會卡死。
 - fn 結束後用 `context.WithoutCancel(ctx)`（加 5 秒逾時）執行 `pg_advisory_unlock`，ctx 已經逾時也要解鎖。
 - 加鎖或解鎖失敗時丟掉這條連線，連線斷開後 Postgres 會放掉鎖，鎖就不會跟著連線回到池裡。pgx 的 stdlib 在連線池模式下，database/sql 丟掉連線（`driver.ErrBadConn`）時只會把它放回 pgxpool，不會關掉。所以要用 `sql.Conn.Raw` 拿到 `*stdlib.Conn`，先關掉底層的 `*pgx.Conn`，再回傳 `driver.ErrBadConn`；pgxpool 收到已關閉的連線時會丟掉它。
+- 例外：driver 自己回傳 `driver.ErrBadConn` 時，database/sql 已經先關掉 `sql.Conn`，`Raw` 不會執行。這時加鎖的查詢沒送出，就沒拿到鎖；解鎖用的是不會被取消的新 ctx，不會遇到這種情況。所以解鎖端不漏鎖，靠的是 `WithoutCancel`，不是 `discard`。加鎖失敗時的 `discard` 是防線：pgx 預設在 ctx 結束時已經會關掉連線，它防的是換了 ContextWatcherHandler 的情況，測試測不到。
+- 同一個 key 巢狀呼叫 `WithLock` 會卡到 ctx 結束，因為用的是兩條不同的連線。
 - 放在 `platform/db`，因為它和 `RunInTx` 一樣是通用的資料庫工具，跟領域無關。key 由呼叫者決定。
 - 不同的 key 雜湊後可能相同，最壞情況只是兩支不相關的作品依序對齊，結果仍然正確。
 - 鎖不開交易，所以不違反「交易裡不呼叫外部服務」。它只擋同一支作品的對齊工作，而這正是這次要的效果。
@@ -58,9 +60,10 @@ return s.db.WithLock(ctx, "work_sync_visibility:"+workID.String(), func(ctx cont
   - 等鎖時 ctx 逾時，回傳的錯誤包住 `context.DeadlineExceeded`，fn 不會執行。
   - 測試失敗時不能卡住：卡住鎖的 goroutine 要在 `t.Cleanup` 裡放開。
 - `work`：fake `VideoHost` 的 `SetPublic` 可以被卡住。A 對公開的作品執行 `SyncVisibility`，卡在 `SetPublic(true)`；這時把作品下架，再跑 B。確認放開 A 之前 B 沒有呼叫 `SetPublic`；放開之後，最後一次呼叫是 `SetPublic(false)`。
+- `work`：連線池只剩一條連線（`SetMaxOpenConns(1)`）時，`SyncVisibility` 也做得完；查詢改用 `s.store` 時這個測試會逾時。
 - 審查時把 `WithLock` 換成直接呼叫 fn，上面兩個依序執行的測試要失敗。
 
 ## 文件
 
 - `docs/tech-stack.md` 開發順序的 #11e 標成已完成。
-- `CLAUDE.md`「交易裡不呼叫外部服務」加一句：同一個資源的外部呼叫需要依序執行時（例如讀狀態再寫到外部），用 `platform/db` 的 `WithLock`，不要開交易鎖資料列。
+- `CLAUDE.md`「交易裡不呼叫外部服務」加一句：同一個資源的外部呼叫需要依序執行時（例如讀狀態再寫到外部），用 `platform/db` 的 `WithLock(ctx, key, fn)` 拿 advisory lock，不要開交易鎖資料列；`fn` 裡的查詢用它傳入的 `conn`，不要用 `s.store`，否則連線池用完時會卡死。
