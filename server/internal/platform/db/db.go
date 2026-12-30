@@ -3,10 +3,10 @@ package db
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/uptrace/bun"
@@ -59,33 +59,40 @@ func (d *DB) RunInTx(ctx context.Context, fn func(ctx context.Context, tx bun.Tx
 const unlockTimeout = 5 * time.Second
 
 // WithLock 在一條專用連線上拿 key 的 session advisory lock，執行 fn，結束後解鎖並歸還連線。
-// fn 不在交易裡，可以呼叫外部服務；fn 的查詢照常走連線池，這條連線只負責持有鎖。
-// 同一個 key 的 WithLock 依序執行；不同的 key 雜湊後相同時也會依序執行，只是比較慢。
+// fn 收到持鎖的連線 conn，查詢都要用它：另外向連線池借連線時，池用完會讓拿到鎖的呼叫全部等不到連線。
+// fn 不在交易裡，可以呼叫外部服務。同一個 key 的 WithLock 依序執行；不同的 key 雜湊後相同時也會依序執行，只是比較慢。
 // 等鎖時 ctx 結束就回傳包住 ctx 錯誤的錯誤，fn 不會執行。
-func (d *DB) WithLock(ctx context.Context, key string, fn func(ctx context.Context) error) error {
-	conn, err := d.pool.Acquire(ctx)
+func (d *DB) WithLock(ctx context.Context, key string, fn func(ctx context.Context, conn bun.IDB) error) error {
+	conn, err := d.bun.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("db: acquire lock connection: %w", err)
 	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", key); err != nil {
-		// 加鎖可能在逾時的同時成功；關掉連線讓 Postgres 放掉可能拿到的鎖。
-		closeConn(ctx, conn.Conn())
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock(hashtextextended(?, 0))", key); err != nil {
+		// 加鎖可能在逾時的同時成功；丟掉連線讓 Postgres 放掉可能拿到的鎖。
+		discard(conn)
 		return fmt.Errorf("db: lock %q: %w", key, err)
 	}
 	defer func() {
-		// ctx 結束了也要解鎖；解鎖失敗就關掉連線，不讓鎖跟著連線回到池裡（pgxpool 會丟掉關閉的連線）。
+		// ctx 結束了也要解鎖；解鎖失敗就丟掉連線，不讓鎖跟著連線回到池裡。
 		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
 		defer cancel()
-		if _, err := conn.Exec(uctx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", key); err != nil {
-			closeConn(ctx, conn.Conn())
+		if _, err := conn.ExecContext(uctx, "SELECT pg_advisory_unlock(hashtextextended(?, 0))", key); err != nil {
+			discard(conn)
 		}
 	}()
-	return fn(ctx)
+	return fn(ctx, conn)
 }
 
-func closeConn(ctx context.Context, c *pgx.Conn) {
-	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
-	defer cancel()
-	_ = c.Close(cctx)
+// discard 關掉 conn 底層的 pgx 連線，連線斷開後 Postgres 會放掉它持有的鎖。
+// database/sql 收到 driver.ErrBadConn 時只會把連線還給 pgxpool、不會關掉，所以要先關掉 *pgx.Conn；pgxpool 會丟掉已關閉的連線。
+func discard(conn bun.Conn) {
+	_ = conn.Raw(func(dc any) error {
+		if c, ok := dc.(*stdlib.Conn); ok {
+			ctx, cancel := context.WithTimeout(context.Background(), unlockTimeout)
+			defer cancel()
+			_ = c.Conn().Close(ctx)
+		}
+		return driver.ErrBadConn
+	})
 }
