@@ -98,7 +98,7 @@ function Row({ work, onOpenActions }: { work: Work; onOpenActions: (work: Work) 
         {work.pinned === true ? <Text style={styles.pin}>置頂</Text> : null}
       </View>
       <View style={styles.side}>
-        <View style={[styles.status, v === 'public' && styles.statusPublic, v === 'draft' && styles.statusDraft]}>
+        <View testID={`work-status-${work.id}`} style={[styles.status, v === 'public' && styles.statusPublic, v === 'draft' && styles.statusDraft]}>
           <Text style={[styles.statusText, v === 'public' && styles.statusTextPublic]}>{visibilityLabel[v]}</Text>
         </View>
         <Pressable

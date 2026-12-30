@@ -48,6 +48,11 @@ describe('editInitial', () => {
     expect(editInitial({ ...work, durationMs: undefined })).toBeUndefined();
   });
 
+  it('builds the form values for a converted draft but not an unconverted one', () => {
+    expect(editInitial({ ...work, status: 'draft' })?.description).toBe('原本的描述');
+    expect(editInitial({ ...work, status: 'draft', durationMs: undefined })).toBeUndefined();
+  });
+
   it('builds the form values for an admin-hidden work', () => {
     expect(editInitial({ ...work, status: 'hidden' })?.description).toBe('原本的描述');
   });

@@ -13,8 +13,13 @@ const pollIntervalMs = 5000;
 const processingWindowMs = 60 * 60 * 1000;
 
 // 一小時內建立還在處理中的作品會很快完成；更舊的多半卡住了（由 server 對帳轉成 failed），不值得一直輪詢。
+// 還沒轉檔完成的草稿（沒有 durationMs）狀態維持 draft，轉完只多了 durationMs，所以也要輪詢。
 const hasRecentProcessing = (works: Work[]) =>
-  works.some((work) => work.status === 'processing' && Date.now() - Date.parse(work.createdAt) < processingWindowMs);
+  works.some(
+    (work) =>
+      (work.status === 'processing' || (work.status === 'draft' && work.durationMs == null)) &&
+      Date.now() - Date.parse(work.createdAt) < processingWindowMs,
+  );
 
 // useWorkList 取得設計師頁的作品，依 cursor 分頁。自己的頁面打 /v1/me/works（四種狀態都有），別人的只有已發布的。
 // orval 沒有產生 infinite 版的 hook，所以用 useInfiniteQuery 包產生的函式；query key 在原本的 key 後面加 'infinite'，

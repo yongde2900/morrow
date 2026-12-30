@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import type { Work } from '@/api/gen/models';
@@ -57,9 +57,8 @@ describe('ManageWorkList', () => {
 
   it('labels a draft with the draft chip colour', async () => {
     await setup({ works: [work({ status: 'draft' })] });
-    const label = screen.getAllByText('草稿').find((node) => StyleSheet.flatten(node.props.style).color === colors.muted)!;
-    expect(label).toBeTruthy();
-    const chip = label.parent!;
+    const chip = screen.getByTestId('work-status-w1');
+    expect(within(chip).getByText('草稿')).toBeTruthy();
     expect(StyleSheet.flatten(chip.props.style).backgroundColor).toBe(colors.draftChip);
   });
 

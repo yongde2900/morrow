@@ -23,8 +23,8 @@ type Props = {
 export function WorkActionSheet({ work, pending, error, onEdit, onPublish, onPin, onUnlist, onDelete, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const v = visibility(work);
-  // 處理中、失敗的作品沒有可播的影片，選不了封面。
-  const editable = v === 'public' || v === 'unlisted' || v === 'hidden' || v === 'draft';
+  // 處理中、失敗的作品沒有可播的影片，選不了封面；草稿要轉檔完成（有影片時長）才有影片可選。
+  const editable = v === 'public' || v === 'unlisted' || v === 'hidden' || (v === 'draft' && work.durationMs != null);
 
   const confirmDelete = () =>
     Alert.alert('刪除這支作品？', '刪除後無法復原，影片也會一起刪除。', [

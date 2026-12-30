@@ -98,6 +98,42 @@ describe('useWorkList', () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
   });
 
+  it('polls while an owner draft has no durationMs yet, and stops once it has one', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    const draft = (durationMs?: number) => ({ ...work('w1', 'draft', minutes(10)), durationMs });
+    global.fetch = jest
+      .fn()
+      .mockImplementationOnce(async () => json(200, { items: [draft()] }))
+      .mockImplementation(async () => json(200, { items: [draft(20_000)] }));
+    const { result } = await renderHook(() => useWorkList('u1', true), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.works).toHaveLength(1));
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not poll for a converted draft', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    global.fetch = jest
+      .fn()
+      .mockImplementation(async () => json(200, { items: [{ ...work('w1', 'draft', minutes(10)), durationMs: 20_000 }] }));
+    const { result } = await renderHook(() => useWorkList('u1', true), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.works).toHaveLength(1));
+
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('does not poll when the only processing work is two hours old', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     global.fetch = jest.fn().mockImplementation(async () => json(200, { items: [work('w1', 'processing', minutes(120))] }));
