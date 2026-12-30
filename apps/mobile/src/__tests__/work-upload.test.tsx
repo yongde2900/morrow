@@ -105,7 +105,7 @@ const alertButton = (alert: ReturnType<typeof spyAlert>, text: string) =>
 it('publishes a work from the Me tab and shows it as processing', async () => {
   await publish();
 
-  expect(bodies).toEqual([{ sizeBytes: 500, coverTimeMs: 1000, tags: ['層次剪'], description: '夏天的顏色' }]);
+  expect(bodies).toEqual([{ sizeBytes: 500, coverTimeMs: 1000, tags: ['層次剪'], description: '夏天的顏色', draft: false }]);
   await act(() => handlers().onProgress(0.4));
   expect(screen.getByText('上傳中 40%')).toBeTruthy();
   expect(screen.getByLabelText('作品描述').props.editable).toBe(false);
