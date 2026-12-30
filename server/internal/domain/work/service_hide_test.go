@@ -221,6 +221,70 @@ func TestSyncVisibility(t *testing.T) {
 	})
 }
 
+// 兩個對齊同時跑時，後到的要等前一個的 SetPublic 完成才讀狀態，最後一次 SetPublic 才會是最新的狀態。
+func TestSyncVisibilitySerializesPerWork(t *testing.T) {
+	s, d, fake := newTestService(t)
+	ctx := context.Background()
+	id := insertWithStatus(t, d, newDesigner(t, d), "published")
+	var videoID string
+	if err := d.Bun().QueryRowContext(ctx, "SELECT video_id FROM works WHERE id = ?", id).Scan(&videoID); err != nil {
+		t.Fatal(err)
+	}
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	first := true
+	fake.onSetPublic = func() {
+		// 只卡住第一次呼叫。first 在 close(entered) 之前寫入，之後的呼叫都發生在那之後，不需要另外同步。
+		if first {
+			first = false
+			close(entered)
+			<-release
+		}
+	}
+
+	aDone := make(chan error, 1)
+	go func() { aDone <- s.SyncVisibility(ctx, id) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first SyncVisibility did not call SetPublic")
+	}
+
+	if _, err := d.Bun().ExecContext(ctx, "UPDATE works SET owner_hidden_at = now() WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	bDone := make(chan error, 1)
+	go func() { bDone <- s.SyncVisibility(ctx, id) }()
+
+	time.Sleep(200 * time.Millisecond)
+	if calls := fake.setPublicCalls(); len(calls) != 1 {
+		t.Fatalf("SetPublic calls while the first is in flight = %+v, want only the first", calls)
+	}
+
+	close(release)
+	for _, done := range []chan error{aDone, bDone} {
+		if err := <-done; err != nil {
+			t.Fatalf("SyncVisibility() error = %v", err)
+		}
+	}
+	want := []setPublicCall{{videoID, true}, {videoID, false}}
+	if calls := fake.setPublicCalls(); len(calls) != 2 || calls[0] != want[0] || calls[1] != want[1] {
+		t.Fatalf("SetPublic calls = %+v, want %+v", calls, want)
+	}
+}
+
+func TestSyncVisibilityUsesLockConnection(t *testing.T) {
+	s, d, _ := newTestService(t)
+	id := insertWithStatus(t, d, newDesigner(t, d), "published")
+	// 只有一條連線時，fn 另外從池裡借連線會等不到；只用持鎖的連線才做得完。
+	d.Bun().SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := s.SyncVisibility(ctx, id); err != nil {
+		t.Fatalf("SyncVisibility() with one connection error = %v", err)
+	}
+}
+
 func TestHideClearsPinKeepsUnlisted(t *testing.T) {
 	s, d, _ := newTestService(t)
 	ctx := context.Background()
