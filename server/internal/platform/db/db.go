@@ -91,7 +91,7 @@ func (d *DB) WithLock(ctx context.Context, key string, fn func(ctx context.Conte
 
 // discard 關掉 conn 底層的 pgx 連線，連線斷開後 Postgres 會放掉它持有的鎖。
 // database/sql 收到 driver.ErrBadConn 時只會把連線還給 pgxpool、不會關掉，所以要先關掉 *pgx.Conn；pgxpool 會丟掉已關閉的連線。
-// driver 回傳 ErrBadConn 時 database/sql 已經先關掉 sql.Conn，Raw 不會執行；那時 pgx 連線不是已經關了，就是查詢根本沒送出，所以不會漏鎖。
+// driver 回傳 ErrBadConn 時 database/sql 已經先關掉 sql.Conn，Raw 不會執行；那時 pgx 連線不是已經關了，就是查詢沒送出：加鎖沒送出就沒拿到鎖；解鎖用的是不會被取消的新 ctx，不會沒送出。
 func discard(conn bun.Conn) {
 	_ = conn.Raw(func(dc any) error {
 		if c, ok := dc.(*stdlib.Conn); ok {
