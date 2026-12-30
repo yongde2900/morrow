@@ -105,6 +105,23 @@ describe('WorkGrid', () => {
     expect(onOpen).toHaveBeenCalledWith(base.id);
   });
 
+  it('opens a draft that has a video, with a faded cover', async () => {
+    const { onOpen } = await renderGrid([{ ...base, status: 'draft', durationMs: 5000, description: '層次剪' }]);
+
+    expect(StyleSheet.flatten(screen.getByTestId(`work-cover-${base.id}`).props.style).opacity).toBe(0.45);
+    expect(screen.queryByTestId(`work-spinner-${base.id}`)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '草稿：層次剪' }));
+    expect(onOpen).toHaveBeenCalledWith(base.id);
+  });
+
+  it('shows a spinner for a draft still processing and does not open it', async () => {
+    const { onOpen } = await renderGrid([{ ...base, status: 'draft', durationMs: undefined }]);
+
+    expect(screen.getByTestId(`work-spinner-${base.id}`)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`work-${base.id}`));
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it('tells visitors there are no works yet', async () => {
     await renderGrid([], false);
 

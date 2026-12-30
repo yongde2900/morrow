@@ -51,10 +51,10 @@ export function WorkPlayer({ work, active, header, onOpenDesigner }: Props) {
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
         <View style={styles.back}>{header}</View>
       </View>
-      {v === 'unlisted' || v === 'hidden' ? (
+      {v === 'unlisted' || v === 'hidden' || v === 'draft' ? (
         // 返回鍵是 44 高、top 為 insets.top + 8，提示放在它正下方留 8 的間距。
         <View pointerEvents="none" style={[styles.notice, { top: insets.top + 60 }]}>
-          <Text style={styles.noticeTitle}>{v === 'hidden' ? '被管理員下架' : '已下架'}，顧客看不到這支作品</Text>
+          <Text style={styles.noticeTitle}>{v === 'hidden' ? '被管理員下架' : v === 'draft' ? '草稿' : '已下架'}，顧客看不到這支作品</Text>
           {v === 'hidden' && work.hiddenReason ? <Text style={styles.noticeReason}>{work.hiddenReason}</Text> : null}
         </View>
       ) : null}

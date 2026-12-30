@@ -71,6 +71,7 @@ export default function ManageWorksScreen() {
             close();
             router.push(`/works/edit/${selected.id}`);
           }}
+          onPublish={() => run(() => update.mutateAsync({ workId: selected.id, data: { draft: false } }))}
           onPin={(pinned) => run(() => update.mutateAsync({ workId: selected.id, data: { pinned } }))}
           onUnlist={(unlisted) => run(() => update.mutateAsync({ workId: selected.id, data: { unlisted } }))}
           onDelete={() => run(() => remove.mutateAsync({ workId: selected.id }))}

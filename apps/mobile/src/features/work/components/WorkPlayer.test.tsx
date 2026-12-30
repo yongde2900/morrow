@@ -130,6 +130,12 @@ describe('WorkPlayer', () => {
     expect(screen.getByText('違反社群規範')).toBeTruthy();
   });
 
+  it('tells the designer a draft is not visible to customers', async () => {
+    await renderPlayer({ status: 'draft' });
+
+    expect(screen.getByText('草稿，顧客看不到這支作品')).toBeTruthy();
+  });
+
   it('shows no notice for a published work', async () => {
     await renderPlayer();
 
