@@ -13,7 +13,7 @@
 | 3. 拆計畫 | `superpowers:writing-plans` | `docs/superpowers/plans/YYYY-MM-DD-<主題>.md` |
 | 4. 實作 | `superpowers:subagent-driven-development`，改用 Herdr 執行（見下一節） | 每個任務一個以上的 commit |
 | 5. 驗證 | `superpowers:verification-before-completion` | `make check-gen`、`make test` 實際執行過而且通過 |
-| 6. 收尾 | `superpowers:finishing-a-development-branch` | 推上 GitHub 開 PR，CI 通過後**停下來等使用者 approve**；approve 之後才合併、刪除 worktree |
+| 6. 收尾 | `superpowers:finishing-a-development-branch` | 推上 GitHub 開 PR（App PR 附模擬器截圖，見 `docs/app-screenshots.md`），CI 通過後**停下來等使用者 approve**；approve 之後才合併、刪除 worktree |
 
 spec 和 plan 都 commit 在這輪的分支上，跟著 PR 合併。
 
