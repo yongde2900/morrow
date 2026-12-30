@@ -22,6 +22,7 @@ type Props = {
 const filters: { value: ManageFilter; label: string }[] = [
   { value: 'all', label: '全部' },
   { value: 'published', label: '已發布' },
+  { value: 'draft', label: '草稿' },
   { value: 'unlisted', label: '已下架' },
   { value: 'hidden', label: '被管理員下架' },
 ];
@@ -97,7 +98,7 @@ function Row({ work, onOpenActions }: { work: Work; onOpenActions: (work: Work) 
         {work.pinned === true ? <Text style={styles.pin}>置頂</Text> : null}
       </View>
       <View style={styles.side}>
-        <View style={[styles.status, v === 'public' && styles.statusPublic]}>
+        <View testID={`work-status-${work.id}`} style={[styles.status, v === 'public' && styles.statusPublic, v === 'draft' && styles.statusDraft]}>
           <Text style={[styles.statusText, v === 'public' && styles.statusTextPublic]}>{visibilityLabel[v]}</Text>
         </View>
         <Pressable
@@ -141,6 +142,7 @@ const styles = StyleSheet.create({
   side: { alignItems: 'flex-end', justifyContent: 'space-between' },
   status: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: colors.divider },
   statusPublic: { backgroundColor: colors.chip },
+  statusDraft: { backgroundColor: colors.draftChip },
   statusText: { fontFamily: fonts.medium, fontSize: 12, color: colors.muted },
   statusTextPublic: { color: colors.accent },
   more: { width: 44, height: 44, marginRight: -8, alignItems: 'center', justifyContent: 'center' },

@@ -301,3 +301,128 @@ func TestUpdateContentRejects(t *testing.T) {
 		t.Errorf("cover just before the end: error = %v", err)
 	}
 }
+
+func TestPublishTranscodedDraftQueuesModeration(t *testing.T) {
+	s, d, _ := newTestService(t)
+	designerID := newDesigner(t, d)
+	id := insertWithStatus(t, d, designerID, "draft")
+	setDuration(t, d, id, 30000)
+
+	detail, err := s.Update(context.Background(), designerID, id, UpdateInput{Draft: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Work.Status != StatusProcessing {
+		t.Errorf("Status = %q, want processing", detail.Work.Status)
+	}
+	if n := moderateJobs(t, d, id); n != 1 {
+		t.Fatalf("moderate jobs = %d, want 1", n)
+	}
+	if err := s.Moderate(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := storedWork(t, d, id); got.Status != StatusPublished || got.PublishedAt == nil {
+		t.Errorf("after Moderate: status %q, published_at %v; want published with a time", got.Status, got.PublishedAt)
+	}
+}
+
+func TestPublishUntranscodedDraftWaitsForTheVideo(t *testing.T) {
+	s, d, _ := newTestService(t)
+	designerID := newDesigner(t, d)
+	id := insertProcessing(t, d, designerID, "v1", 0, time.Now())
+	setWork(t, d, id, "status = 'draft'")
+
+	detail, err := s.Update(context.Background(), designerID, id, UpdateInput{Draft: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Work.Status != StatusProcessing || moderateJobs(t, d, id) != 0 {
+		t.Fatalf("status %q, moderate jobs %d; want processing, 0", detail.Work.Status, moderateJobs(t, d, id))
+	}
+	if err := s.HandleVideoEvent(context.Background(), ready("v1", 30*time.Second, 720, 1280)); err != nil {
+		t.Fatal(err)
+	}
+	if n := moderateJobs(t, d, id); n != 1 {
+		t.Fatalf("moderate jobs after transcode = %d, want 1", n)
+	}
+}
+
+func TestPublishRequiresADraft(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	for _, status := range []string{"published", "processing", "hidden", "failed"} {
+		id := insertWithStatus(t, d, me, status)
+		if _, err := s.Update(context.Background(), me, id, UpdateInput{Draft: ptr(false)}); !errors.Is(err, ErrWorkStatusConflict) {
+			t.Errorf("%s: error = %v, want ErrWorkStatusConflict", status, err)
+		}
+		if got := storedWork(t, d, id).Status; string(got) != status {
+			t.Errorf("%s: status changed to %q", status, got)
+		}
+	}
+}
+
+func TestDraftTrueIsInvalid(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	id := insertWithStatus(t, d, me, "published")
+	if _, err := s.Update(context.Background(), me, id, UpdateInput{Draft: ptr(true)}); !errors.Is(err, ErrInvalidDraft) {
+		t.Errorf("error = %v, want ErrInvalidDraft", err)
+	}
+}
+
+func TestDraftCannotBeCombined(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	id := insertWithStatus(t, d, me, "draft")
+	for _, in := range []UpdateInput{{Draft: ptr(false), Pinned: ptr(true)}, {Draft: ptr(false), Unlisted: ptr(false)}} {
+		if _, err := s.Update(context.Background(), me, id, in); !errors.Is(err, ErrWorkStatusConflict) {
+			t.Errorf("%+v: error = %v, want ErrWorkStatusConflict", in, err)
+		}
+	}
+}
+
+func TestDraftCannotBeUnlistedOrPinned(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me := newDesigner(t, d)
+	id := insertWithStatus(t, d, me, "draft")
+	for _, in := range []UpdateInput{{Unlisted: ptr(true)}, {Pinned: ptr(true)}} {
+		if _, err := s.Update(context.Background(), me, id, in); !errors.Is(err, ErrWorkStatusConflict) {
+			t.Errorf("%+v: error = %v, want ErrWorkStatusConflict", in, err)
+		}
+	}
+}
+
+func TestUpdateContentOfADraft(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me := newDesigner(t, d)
+	id := insertWithStatus(t, d, me, "draft")
+	setDuration(t, d, id, 10_000)
+	in := validContent()
+	in.CoverTimeMS = 12_000
+	if _, err := s.UpdateContent(ctx, me, id, in); err == nil || err.Error() != ErrCoverAfterEnd.Error() {
+		t.Errorf("cover past end: error = %v, want ErrCoverAfterEnd", err)
+	}
+	in.CoverTimeMS = 9_000
+	if _, err := s.UpdateContent(ctx, me, id, in); err != nil {
+		t.Errorf("transcoded draft: %v", err)
+	}
+
+	untranscoded := insertWithStatus(t, d, me, "draft")
+	in.CoverTimeMS = 100_000
+	if _, err := s.UpdateContent(ctx, me, untranscoded, in); err != nil {
+		t.Errorf("untranscoded draft: %v", err)
+	}
+	if got := storedWork(t, d, untranscoded).CoverTimeMS; got != 100_000 {
+		t.Errorf("CoverTimeMS = %d, want 100000", got)
+	}
+}
+
+func TestPublishOthersDraftIsNotFound(t *testing.T) {
+	s, d, _ := newTestService(t)
+	me, other := newDesigner(t, d), newDesigner(t, d)
+	id := insertWithStatus(t, d, me, "draft")
+	if _, err := s.Update(context.Background(), other, id, UpdateInput{Draft: ptr(false)}); !errors.Is(err, ErrWorkNotFound) {
+		t.Errorf("error = %v, want ErrWorkNotFound", err)
+	}
+}

@@ -33,7 +33,7 @@ const makeWork = (id: string, description: string) => ({
 });
 
 // 假後端：記住每支作品的狀態，依 pinned 排序、依 filter 篩選。
-let works: ReturnType<typeof makeWork>[] = [];
+let works: (ReturnType<typeof makeWork> & { durationMs?: number })[] = [];
 let patchConflict = false;
 let requests: { route: string; search: string; body?: unknown }[] = [];
 
@@ -52,7 +52,8 @@ const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
   const patch = route.match(/^PATCH \/v1\/me\/works\/(.+)$/);
   if (patch && patchConflict) return json(409, { code: 'WORK_STATUS_CONFLICT', title: 'conflict' });
   if (patch) {
-    works = works.map((w) => (w.id === patch[1] ? { ...w, ...body } : w));
+    const { draft, ...rest } = body;
+    works = works.map((w) => (w.id === patch[1] ? { ...w, ...rest, ...(draft === false ? { status: 'published' } : {}) } : w));
     return json(200, works.find((w) => w.id === patch[1]));
   }
   const del = route.match(/^DELETE \/v1\/me\/works\/(.+)$/);
@@ -148,4 +149,18 @@ it('keeps the sheet open and explains a status conflict', async () => {
 
   expect(await screen.findByText('作品狀態已經改變，請重新整理')).toBeTruthy();
   expect(screen.getByRole('button', { name: '置頂到個人頁最前面' })).toBeTruthy();
+});
+
+it('publishes a draft from the manage screen', async () => {
+  works = [{ ...makeWork('w3', '草稿染髮'), status: 'draft', durationMs: 20_000 }];
+  await renderRouter('./src/app', { initialUrl: '/designer/works' });
+
+  expect(within(await screen.findByTestId('work-status-w3')).getByText('草稿')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('更多操作：草稿染髮'));
+  const listsBefore = requests.filter((r) => r.route === 'GET /v1/me/works').length;
+  await fireEvent.press(await screen.findByRole('button', { name: '發布作品' }));
+
+  await waitFor(() => expect(requests).toContainEqual(expect.objectContaining({ route: 'PATCH /v1/me/works/w3', body: { draft: false } })));
+  await waitFor(() => expect(requests.filter((r) => r.route === 'GET /v1/me/works').length).toBeGreaterThan(listsBefore));
+  await waitFor(() => expect(within(screen.getByTestId('work-status-w3')).getByText('已發布')).toBeTruthy());
 });

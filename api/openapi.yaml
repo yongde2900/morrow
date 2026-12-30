@@ -412,7 +412,7 @@ paths:
       description: |
         建立一支處理中的作品。App 用 tus 1.0.0 把影片上傳到 uploadUrl（上傳已經建立好，直接從
         offset 0 開始 PATCH，不用再 POST 建立；網路中斷時用 HEAD 查 offset 續傳）；
-        轉檔完成並通過審核後作品自動發布。
+        轉檔完成並通過審核後作品自動發布；`draft` 是 true 時存成草稿，等設計師發布。
       security:
         - bearerAuth: []
       requestBody:
@@ -434,7 +434,7 @@ paths:
       operationId: listMyWorks
       tags: [work]
       summary: 自己的作品
-      description: 四種狀態都會列出，新的在前。
+      description: 所有狀態都會列出，新的在前。
       security:
         - bearerAuth: []
       parameters:
@@ -459,8 +459,8 @@ paths:
     patch:
       operationId: updateMyWork
       tags: [work]
-      summary: 下架、重新上架、置頂自己的作品
-      description: 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+      summary: 下架、重新上架、置頂、發布草稿
+      description: unlisted、pinned 只有已發布的作品可以用；draft 設為 false 只有草稿可以用，用來發布。不符合回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
       security:
         - bearerAuth: []
       parameters:
@@ -500,7 +500,7 @@ paths:
       operationId: updateMyWorkContent
       tags: [work]
       summary: 編輯自己作品的描述、標籤、關聯服務和封面
-      description: 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+      description: 草稿、已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度，還沒轉檔完成的草稿只檢查封面時間範圍。不改作品的狀態、下架和置頂。
       security:
         - bearerAuth: []
       parameters:
@@ -946,6 +946,9 @@ components:
           format: int64
           description: 影片檔案大小（位元組），1 到 1 GiB
           example: 52428800
+        draft:
+          type: boolean
+          description: true 時存成草稿，轉檔完成後不會自動發布；預設 false
 
     CreatedWork:
       type: object
@@ -959,8 +962,8 @@ components:
 
     WorkStatus:
       type: string
-      description: processing 處理中；failed 失敗；published 已發布；hidden 被管理員下架
-      enum: [processing, failed, published, hidden]
+      description: processing 處理中；failed 失敗；draft 草稿（設計師還沒發布）；published 已發布；hidden 被管理員下架
+      enum: [processing, failed, draft, published, hidden]
 
     WorkFailureReason:
       type: string
@@ -1059,8 +1062,8 @@ components:
 
     MyWorkFilter:
       type: string
-      enum: [published, unlisted, hidden]
-      description: published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的
+      enum: [published, unlisted, hidden, draft]
+      description: published 是顧客看得到的；unlisted 是自己下架的；hidden 是被管理員下架的；draft 是草稿
 
     WorkUpdate:
       type: object
@@ -1069,6 +1072,9 @@ components:
           type: boolean
         pinned:
           type: boolean
+        draft:
+          type: boolean
+          description: 只接受 false：發布草稿。已轉檔的草稿進入審核，還沒轉檔完成的在轉檔完成後審核；通過後發布
 
     WorkContentInput:
       type: object
@@ -1123,6 +1129,7 @@ components:
         - INVALID_CURSOR
         - INVALID_DESCRIPTION
         - INVALID_DISPLAY_NAME
+        - INVALID_DRAFT
         - INVALID_EMAIL
         - INVALID_FILTER
         - INVALID_HIDDEN_REASON

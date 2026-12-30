@@ -77,7 +77,7 @@ morrow/
 
 ### 3.2 CI 檢查
 1. 重新執行 `make gen`，再跑 `git diff --exit-code`，確認產生的程式碼是最新的。
-2. 用 **oasdiff** 檢查和 main 分支相比是否有破壞性變更，有就讓 CI 失敗。
+2. 用 **oasdiff** 檢查和 main 分支相比是否有破壞性變更，有就讓 CI 失敗（response 的 enum 加值只列成警告，見 `api/oasdiff-levels.txt`）。
 
 ### 3.3 規範
 | 項目 | 規則 |
@@ -150,7 +150,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code`
 - `designer_application`：設計師身分申請，由管理員審核
 - `shop`：店家（MVP 由管理員建立和維護）
 - `shop_membership`：設計師和店家的關聯（任職期間、職稱），MVP 由管理員設定；店家頁彙整所屬設計師的內容
-- `work`：作品（影片）。狀態：`processing` / `failed` / `published` / `hidden`。公開可見＝`published` 且 `unlisted_at`、`owner_hidden_at` 都是空；`unlisted_at` 是設計師自己下架、`pinned_at` 是置頂。`pending_review` 在接自動審核時加入，`draft` 在作品管理那一輪加入
+- `work`：作品（影片）。狀態：`processing` / `failed` / `draft` / `published` / `hidden`。公開可見＝`published` 且 `unlisted_at`、`owner_hidden_at` 都是空；`unlisted_at` 是設計師自己下架、`pinned_at` 是置頂。`draft` 是草稿：和 `processing` 一樣轉檔，轉檔完成不審核，設計師發布時回到 `processing` 走審核。`pending_review` 在接自動審核時加入
 - `service`：服務價目
 - `work_like`、`work_save`、`designer_follow`：按讚、收藏、追蹤
 - `comment`：作品留言（單層，不能回覆特定留言）
@@ -174,7 +174,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code`
 | 圖片 | expo-image |
 | 動畫、手勢 | Reanimated + Gesture Handler |
 | 底部彈出選單 | @gorhom/bottom-sheet |
-| 本機儲存 | react-native-mmkv（偏好設定、草稿） |
+| 本機儲存 | react-native-mmkv（偏好設定） |
 | 敏感資料 | expo-secure-store |
 | 影片上傳 | Cloudflare Direct Creator Upload + tus（可以斷點續傳） |
 | 推播 | expo-notifications |
@@ -196,6 +196,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code`
 | divider | `#F0E1E6`（分隔線、卡片外框） |
 | chip | `#FFF0F4` |
 | avatar | `#F6D6DF`（頭像底色） |
+| draftChip | `#F2ECEF`（草稿標籤底色，字色同 muted） |
 | error | `#B4234F`（錯誤文字；accent 在 ground 上對比不足 4.5:1） |
 
 程式碼中的定義：`apps/mobile/src/ui/theme.ts`（兩邊要一致）。
@@ -291,7 +292,7 @@ App 依照 `code` 顯示對應的中文訊息，不直接顯示 `title`。`code`
 | 11a | 簽章網址：設計師看得到自己已下架作品的封面，也能播放 | 8 | 已完成 |
 | 11b | 作品管理頁（畫布 D4）：清單和篩選、設計師自己下架／重新上架（和管理員下架分開）、刪除、置頂 | 11a | 已完成 |
 | 11c | 編輯作品：描述、標籤、服務、封面 | 8 | 已完成 |
-| 11d | 草稿：上傳時存草稿、草稿預覽、草稿發布 | 11a | |
+| 11d | 草稿：上傳時存草稿、草稿預覽、草稿發布 | 11a | 已完成 |
 | 11e | 影片公開狀態的對齊不並行：同一支作品的 `work_sync_visibility` 工作一次只跑一個（River 的 unique 選項或 advisory lock），避免較慢的 `SetPublic` 蓋掉較新的結果（2026-12-29 定期審查提出） | 8 | |
 | 12 | 店家頁：管理員用指令維護店家和任職關係，店家有位置 | 7、8 | |
 | 13 | 頭像（圖片上傳，Cloudflare Images 或 R2） | 7 | |

@@ -32,6 +32,8 @@ func NewService(d *db.DB, designerSvc *designer.Service, video VideoHost, insert
 
 // CreateInput 是設計師建立作品時填寫的內容。
 type CreateInput struct {
+	// Draft 是 true 時存成草稿：轉檔完成後不審核、不發布，等設計師發布。
+	Draft       bool
 	Description string
 	Tags        []string
 	ServiceID   *uuid.UUID
@@ -47,7 +49,7 @@ type Detail struct {
 	Designer designer.Designer
 }
 
-// Create 建立一支處理中的作品，並向影片服務取得上傳網址。
+// Create 建立一支處理中（Draft 時是草稿）的作品，並向影片服務取得上傳網址。
 // 不是設計師或已隱藏時回傳 designer.ErrNotDesigner，服務不是自己的或不存在時回傳 designer.ErrServiceNotFound。
 // 先檢查設計師和服務，再向影片服務取得網址（在交易外，不讓交易和鎖等外部呼叫），最後在交易裡建立標籤和作品。
 // 交易裡會用 designer.LockActiveDesigner 鎖住帳號再確認一次：帳號在這之間申請刪除時回傳 designer.ErrNotDesigner，
@@ -102,11 +104,15 @@ func (s *Service) Create(ctx context.Context, designerID uuid.UUID, in CreateInp
 		for i, tag := range tags {
 			tagIDs[i] = tag.ID
 		}
+		status := StatusProcessing
+		if in.Draft {
+			status = StatusDraft
+		}
 		w := Work{
 			ID:          id,
 			DesignerID:  designerID,
 			VideoID:     videoID,
-			Status:      StatusProcessing,
+			Status:      status,
 			Description: description,
 			ServiceID:   in.ServiceID,
 			TagIDs:      tagIDs,

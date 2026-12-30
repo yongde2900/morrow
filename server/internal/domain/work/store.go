@@ -106,13 +106,25 @@ func (s *store) deleteWork(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-// lockAwaitingVideo 鎖住影片 id 對應、還在等轉檔結果的作品（processing 且還沒填長度）並回傳；
+// publishDraft 把草稿改回 processing，交給原本的審核流程發布。
+func (s *store) publishDraft(ctx context.Context, id uuid.UUID) error {
+	_, err := s.db.NewUpdate().Model((*Work)(nil)).
+		Set("status = ?", StatusProcessing).
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}
+
+// awaitingVideo 是還可能等轉檔結果的狀態：草稿和處理中都會轉檔。
+var awaitingVideo = []Status{StatusProcessing, StatusDraft}
+
+// lockAwaitingVideo 鎖住影片 id 對應、還在等轉檔結果的作品（processing 或 draft 且還沒填長度）並回傳；
 // 沒有時回傳 nil。鎖到 tx 結束。
 func (s *txStore) lockAwaitingVideo(ctx context.Context, videoID string) (*Work, error) {
 	w := new(Work)
 	err := s.tx.NewSelect().Model(w).
 		Where("video_id = ?", videoID).
-		Where("status = ?", StatusProcessing).
+		Where("status IN (?)", bun.In(awaitingVideo)).
 		Where("duration_ms IS NULL").
 		For("UPDATE").
 		Scan(ctx)
@@ -125,7 +137,7 @@ func (s *txStore) lockAwaitingVideo(ctx context.Context, videoID string) (*Work,
 	return w, nil
 }
 
-// setTranscoded 填入轉檔結果；作品仍是 processing，等審核工作發布。
+// setTranscoded 填入轉檔結果；作品維持原本的狀態：processing 等審核工作發布，draft 等設計師發布。
 func (s *store) setTranscoded(ctx context.Context, id uuid.UUID, durationMS, width, height, coverTimeMS int) error {
 	_, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("duration_ms = ?", durationMS).
@@ -137,13 +149,13 @@ func (s *store) setTranscoded(ctx context.Context, id uuid.UUID, durationMS, wid
 	return err
 }
 
-// failProcessing 把處理中的作品改成 failed；作品已經不是 processing 時回傳 false。
-func (s *store) failProcessing(ctx context.Context, id uuid.UUID, reason FailureReason) (bool, error) {
+// failAwaitingVideo 把等轉檔結果的作品（processing 或 draft）改成 failed；已經不是這兩種狀態時回傳 false。
+func (s *store) failAwaitingVideo(ctx context.Context, id uuid.UUID, reason FailureReason) (bool, error) {
 	res, err := s.db.NewUpdate().Model((*Work)(nil)).
 		Set("status = ?", StatusFailed).
 		Set("failure_reason = ?", reason).
 		Where("id = ?", id).
-		Where("status = ?", StatusProcessing).
+		Where("status IN (?)", bun.In(awaitingVideo)).
 		Exec(ctx)
 	if err != nil {
 		return false, err
@@ -176,11 +188,11 @@ func (s *store) workByID(ctx context.Context, id uuid.UUID) (*Work, error) {
 	return w, nil
 }
 
-// staleProcessing 回傳 createdBefore 之前建立、還在等轉檔結果（processing 且還沒填長度）的作品，由舊到新最多 limit 個。
-func (s *store) staleProcessing(ctx context.Context, createdBefore time.Time, limit int) ([]Work, error) {
+// staleAwaitingVideo 回傳 createdBefore 之前建立、還在等轉檔結果（processing 或 draft 且還沒填長度）的作品，由舊到新最多 limit 個。
+func (s *store) staleAwaitingVideo(ctx context.Context, createdBefore time.Time, limit int) ([]Work, error) {
 	var works []Work
 	err := s.db.NewSelect().Model(&works).
-		Where("status = ?", StatusProcessing).
+		Where("status IN (?)", bun.In(awaitingVideo)).
 		Where("duration_ms IS NULL").
 		Where("created_at <= ?", createdBefore).
 		OrderExpr("created_at ASC, id ASC").

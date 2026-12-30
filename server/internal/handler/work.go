@@ -46,6 +46,7 @@ func (h *Handler) CreateMyWork(ctx context.Context, req gen.CreateMyWorkRequestO
 		Tags:        req.Body.Tags,
 		CoverTimeMS: req.Body.CoverTimeMs,
 		SizeBytes:   req.Body.SizeBytes,
+		Draft:       req.Body.Draft != nil && *req.Body.Draft,
 	}
 	serviceID, err := parseServiceID(req.Body.ServiceId)
 	if err != nil {
@@ -83,7 +84,7 @@ func (h *Handler) UpdateMyWork(ctx context.Context, req gen.UpdateMyWorkRequestO
 	if err != nil {
 		return nil, work.ErrWorkNotFound
 	}
-	detail, err := h.work.Update(ctx, userID, workID, work.UpdateInput{Unlisted: req.Body.Unlisted, Pinned: req.Body.Pinned})
+	detail, err := h.work.Update(ctx, userID, workID, work.UpdateInput{Unlisted: req.Body.Unlisted, Pinned: req.Body.Pinned, Draft: req.Body.Draft})
 	if err != nil {
 		return nil, err
 	}

@@ -581,3 +581,56 @@ func TestListMineFilters(t *testing.T) {
 		t.Errorf("bogus filter error = %v, want ErrInvalidFilter", err)
 	}
 }
+
+func TestDraftsAreOnlyForTheirDesigner(t *testing.T) {
+	s, d, _ := newTestService(t)
+	ctx := context.Background()
+	me, other := newDesigner(t, d), newDesigner(t, d)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	draft := insertWorkRow(t, d, me, "draft", now)
+	published := insertWorkRow(t, d, me, "published", now.Add(-time.Second))
+
+	for filter, want := range map[MyWorkFilter][]uuid.UUID{
+		FilterDraft:     {draft},
+		FilterPublished: {published},
+		FilterAll:       {draft, published},
+	} {
+		page, err := s.ListMine(ctx, me, filter, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := workIDs(page); !slices.Equal(got, want) {
+			t.Errorf("filter %q = %v, want %v", filter, got, want)
+		}
+	}
+	if got, err := s.Get(ctx, draft, me); err != nil || got.Work.ID != draft {
+		t.Errorf("Get(draft, owner) = %+v, %v", got, err)
+	}
+	if _, err := s.Get(ctx, draft, other); !errors.Is(err, ErrWorkNotFound) {
+		t.Errorf("Get(draft, other) error = %v, want ErrWorkNotFound", err)
+	}
+	for name, list := range map[string]func() (*Page, error){
+		"ListPublished": func() (*Page, error) { return s.ListPublished(ctx, me, "") },
+		"Feed":          func() (*Page, error) { return s.Feed(ctx, "") },
+	} {
+		p, err := list()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := workIDs(p); !slices.Equal(got, []uuid.UUID{published}) {
+			t.Errorf("%s = %v, want [%v]", name, got, published)
+		}
+	}
+}
+
+func TestMediaURLsOfADraftAreSigned(t *testing.T) {
+	s, _, _ := newTestService(t)
+	now := time.Unix(1_800_000_000, 0)
+	exp := now.Add(6 * time.Hour).Unix()
+	cover, playback := s.MediaURLs(&Work{Status: StatusDraft, VideoID: "v1", CoverTimeMS: 1500}, now)
+	wantCover := fmt.Sprintf("https://video.example.com/signed/v1/thumbnails/thumbnail.jpg?time=1500ms&exp=%d", exp)
+	wantPlayback := fmt.Sprintf("https://video.example.com/signed/v1/manifest.m3u8?exp=%d", exp)
+	if cover != wantCover || playback != wantPlayback {
+		t.Errorf("MediaURLs() = %q, %q; want %q, %q", cover, playback, wantCover, wantPlayback)
+	}
+}

@@ -448,3 +448,21 @@ func TestSeededStyleTagsAreNormalized(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateDraft(t *testing.T) {
+	s, d, _ := newTestService(t)
+	designerID := newDesigner(t, d)
+	in := validCreate()
+	in.Draft = true
+
+	detail, _, err := s.Create(context.Background(), designerID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Work.Status != StatusDraft {
+		t.Errorf("Status = %q, want draft", detail.Work.Status)
+	}
+	if got := storedWork(t, d, detail.Work.ID).Status; got != StatusDraft {
+		t.Errorf("stored status = %q, want draft", got)
+	}
+}

@@ -501,3 +501,86 @@ func (v *cancelVideo) Status(ctx context.Context, videoID string) (cloudflare.Ev
 	v.cancel()
 	return v.fakeVideo.Status(ctx, videoID)
 }
+
+func insertDraft(t *testing.T, d *db.DB, videoID string, createdAt time.Time) uuid.UUID {
+	t.Helper()
+	id := insertProcessing(t, d, newDesigner(t, d), videoID, 0, createdAt)
+	setWork(t, d, id, "status = 'draft'")
+	return id
+}
+
+func TestHandleVideoEventReadyKeepsADraftWithoutModeration(t *testing.T) {
+	s, d, _ := newTestService(t)
+	id := insertDraft(t, d, "v1", time.Now())
+
+	if err := s.HandleVideoEvent(context.Background(), ready("v1", 30*time.Second, 1080, 1920)); err != nil {
+		t.Fatalf("HandleVideoEvent() error = %v", err)
+	}
+	r := loadWork(t, d, id)
+	if r.Status != "draft" || r.DurationMS == nil || *r.DurationMS != 30000 || *r.Width != 1080 || *r.Height != 1920 {
+		t.Fatalf("work = %+v, want draft with metadata", r)
+	}
+	if n := moderateJobs(t, d, id); n != 0 {
+		t.Fatalf("work_moderate jobs = %d, want 0", n)
+	}
+}
+
+func TestHandleVideoEventFailsADraft(t *testing.T) {
+	tests := []struct {
+		name   string
+		ev     cloudflare.Event
+		reason string
+	}{
+		{"transcode failed", cloudflare.Event{VideoID: "v1", Failed: true}, "transcode_failed"},
+		{"landscape", ready("v1", 30*time.Second, 1920, 1080), "not_vertical"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, d, _ := newTestService(t)
+			id := insertDraft(t, d, "v1", time.Now())
+
+			if err := s.HandleVideoEvent(context.Background(), tt.ev); err != nil {
+				t.Fatalf("HandleVideoEvent() error = %v", err)
+			}
+			r := loadWork(t, d, id)
+			if r.Status != "failed" || r.Failure == nil || *r.Failure != tt.reason {
+				t.Fatalf("work = %+v, want failed/%s", r, tt.reason)
+			}
+		})
+	}
+}
+
+func TestReconcileExpiresADraft(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	s, d, _ := newTestService(t)
+	id := insertDraft(t, d, "v1", now.Add(-25*time.Hour))
+
+	if err := s.Reconcile(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	r := loadWork(t, d, id)
+	if r.Status != "failed" || r.Failure == nil || *r.Failure != "upload_expired" {
+		t.Fatalf("work = %+v, want failed/upload_expired", r)
+	}
+	if got := deleteVideoJobs(t, d); !slices.Equal(got, []string{"v1"}) {
+		t.Fatalf("work_delete_video jobs = %v, want [v1]", got)
+	}
+}
+
+func TestReconcileQueriesADraft(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	s, d, fake := newTestService(t)
+	fake.statuses = map[string]cloudflare.Event{"v1": ready("v1", 30*time.Second, 1080, 1920)}
+	id := insertDraft(t, d, "v1", now.Add(-11*time.Minute))
+
+	if err := s.Reconcile(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	r := loadWork(t, d, id)
+	if r.Status != "draft" || r.DurationMS == nil {
+		t.Fatalf("work = %+v, want draft with metadata", r)
+	}
+	if n := moderateJobs(t, d, id); n != 0 {
+		t.Fatalf("work_moderate jobs = %d, want 0", n)
+	}
+}

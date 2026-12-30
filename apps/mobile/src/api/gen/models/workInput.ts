@@ -19,4 +19,6 @@ export interface WorkInput {
   coverTimeMs: number;
   /** 影片檔案大小（位元組），1 到 1 GiB */
   sizeBytes: number;
+  /** true 時存成草稿，轉檔完成後不會自動發布；預設 false */
+  draft?: boolean;
 }

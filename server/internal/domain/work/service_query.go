@@ -41,10 +41,11 @@ const (
 	FilterPublished MyWorkFilter = "published" // 顧客看得到的
 	FilterUnlisted  MyWorkFilter = "unlisted"  // 自己下架的
 	FilterHidden    MyWorkFilter = "hidden"    // 被管理員下架的
+	FilterDraft     MyWorkFilter = "draft"     // 草稿
 )
 
 // filterWhere 回傳篩選條件：FilterAll 不篩；FilterPublished 是顧客看得到的（publicWorks）；
-// FilterUnlisted 是已發布但自己下架的；FilterHidden 是被管理員下架的。
+// FilterUnlisted 是已發布但自己下架的；FilterHidden 是被管理員下架的；FilterDraft 是草稿。
 func filterWhere(f MyWorkFilter) (func(*bun.SelectQuery) *bun.SelectQuery, error) {
 	switch f {
 	case FilterAll:
@@ -57,12 +58,14 @@ func filterWhere(f MyWorkFilter) (func(*bun.SelectQuery) *bun.SelectQuery, error
 		}, nil
 	case FilterHidden:
 		return func(q *bun.SelectQuery) *bun.SelectQuery { return q.Where("status = ?", StatusHidden) }, nil
+	case FilterDraft:
+		return func(q *bun.SelectQuery) *bun.SelectQuery { return q.Where("status = ?", StatusDraft) }, nil
 	default:
 		return nil, ErrInvalidFilter
 	}
 }
 
-// ListMine 回傳設計師自己的作品（filter 為空時四種狀態都有）；第一頁先放全部置頂的，再接沒置頂的，新的在前。
+// ListMine 回傳設計師自己的作品（filter 為空時所有狀態）；第一頁先放全部置頂的，再接沒置頂的，新的在前。
 // 不檢查是不是設計師，不是設計師就是空清單。cursor 空字串表示第一頁，格式不對時回傳 ErrInvalidCursor，
 // 不認識的 filter 回傳 ErrInvalidFilter。
 func (s *Service) ListMine(ctx context.Context, designerID uuid.UUID, filter MyWorkFilter, cursor string) (*Page, error) {
@@ -147,7 +150,7 @@ func visibleTo(w *Work, viewerID uuid.UUID) bool {
 		return false
 	}
 	if w.DesignerID == viewerID {
-		return w.Status == StatusPublished || w.Status == StatusHidden
+		return w.Status == StatusPublished || w.Status == StatusHidden || w.Status == StatusDraft
 	}
 	return w.Public()
 }
@@ -194,14 +197,14 @@ func (s *Service) details(ctx context.Context, works []Work, designers map[uuid.
 	return out, nil
 }
 
-// MediaURLs 回傳作品的封面和播放網址：公開的作品用公開網址；已下架或被管理員下架用 signedURLTTL 後失效的
+// MediaURLs 回傳作品的封面和播放網址：公開的作品用公開網址；已下架、被管理員下架或草稿用 signedURLTTL 後失效的
 // 簽章網址（只能給設計師本人，由呼叫者負責）；其他狀態沒有可播的影片，回傳空字串。
 func (s *Service) MediaURLs(w *Work, now time.Time) (cover, playback string) {
 	at := time.Duration(w.CoverTimeMS) * time.Millisecond
 	switch {
 	case w.Public():
 		return s.video.ThumbnailURL(w.VideoID, at), s.video.PlaybackURL(w.VideoID)
-	case w.Status == StatusPublished || w.Status == StatusHidden:
+	case w.Status == StatusPublished || w.Status == StatusHidden || w.Status == StatusDraft:
 		exp := now.Add(signedURLTTL)
 		return s.video.SignedThumbnailURL(w.VideoID, at, exp), s.video.SignedPlaybackURL(w.VideoID, exp)
 	default:

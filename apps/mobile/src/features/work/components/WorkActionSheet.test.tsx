@@ -21,7 +21,7 @@ const work = (overrides: Partial<Work> = {}): Work =>
   }) as Work;
 
 const setup = async (w: Work, props: Partial<React.ComponentProps<typeof WorkActionSheet>> = {}) => {
-  const handlers = { onEdit: jest.fn(), onPin: jest.fn(), onUnlist: jest.fn(), onDelete: jest.fn(), onClose: jest.fn() };
+  const handlers = { onEdit: jest.fn(), onPublish: jest.fn(), onPin: jest.fn(), onUnlist: jest.fn(), onDelete: jest.fn(), onClose: jest.fn() };
   await render(<WorkActionSheet work={w} pending={false} {...handlers} {...props} />);
   return handlers;
 };
@@ -61,6 +61,34 @@ describe('WorkActionSheet', () => {
     expect(has('重新上架')).toBe(false);
     expect(has('下架（顧客暫時看不到）')).toBe(false);
     expect(has('刪除作品')).toBe(true);
+  });
+
+  it('offers edit, publish and delete for a draft', async () => {
+    const { onPublish } = await setup(work({ status: 'draft', durationMs: 20_000 }));
+    expect(has('編輯作品')).toBe(true);
+    expect(has('置頂到個人頁最前面')).toBe(false);
+    expect(has('下架（顧客暫時看不到）')).toBe(false);
+    expect(has('重新上架')).toBe(false);
+    expect(has('刪除作品')).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: '發布作品' }));
+    expect(onPublish).toHaveBeenCalled();
+  });
+
+  it('does not offer editing or pinning for a draft that is not converted yet', async () => {
+    await setup(work({ status: 'draft', pinned: true }));
+    expect(has('編輯作品')).toBe(false);
+    expect(has('取消置頂')).toBe(false);
+    expect(has('發布作品')).toBe(true);
+  });
+
+  it('does not offer unpin for a pinned draft', async () => {
+    await setup(work({ status: 'draft', pinned: true, durationMs: 20_000 }));
+    expect(has('取消置頂')).toBe(false);
+  });
+
+  it('does not offer publish for non-drafts', async () => {
+    await setup(work());
+    expect(has('發布作品')).toBe(false);
   });
 
   it.each(['processing', 'failed'] as const)('only offers delete for a %s work', async (status) => {

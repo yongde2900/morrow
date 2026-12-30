@@ -463,3 +463,38 @@ func TestListMyWorksFilters(t *testing.T) {
 		t.Fatalf("relist: %d %v", relisted.status, relisted.body)
 	}
 }
+
+func TestCreateMyWorkDraft(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+
+	got := createWork(t, env.srv, authorization, `{"tags":["挑染"],"coverTimeMs":0,"sizeBytes":1,"draft":true}`)
+	if w := got.body["work"].(map[string]any); w["status"] != "draft" {
+		t.Fatalf("status = %v, want draft", w["status"])
+	}
+	got = createWork(t, env.srv, authorization, `{"tags":["挑染"],"coverTimeMs":0,"sizeBytes":1,"draft":false}`)
+	if w := got.body["work"].(map[string]any); w["status"] != "processing" {
+		t.Fatalf("status = %v, want processing", w["status"])
+	}
+}
+
+func TestPublishDraftThroughPatch(t *testing.T) {
+	env := newEnv(t)
+	authorization, _ := registerDesigner(t, env.srv, env.designers)
+	created := createWork(t, env.srv, authorization, `{"tags":["挑染"],"coverTimeMs":0,"sizeBytes":1,"draft":true}`)
+	path := "/v1/me/works/" + workID(created)
+
+	before := call(t, env.srv, http.MethodGet, "/v1/me/works?filter=draft", authorization, "")
+	if before.status != http.StatusOK || len(before.body["items"].([]any)) != 1 {
+		t.Fatalf("filter=draft before publish: %d %v", before.status, before.body)
+	}
+	wantProblem(t, call(t, env.srv, http.MethodPatch, path, authorization, `{"draft":true}`), http.StatusUnprocessableEntity, "INVALID_DRAFT")
+	got := call(t, env.srv, http.MethodPatch, path, authorization, `{"draft":false}`)
+	if got.status != http.StatusOK || got.body["status"] != "processing" {
+		t.Fatalf("publish draft: %d %v", got.status, got.body)
+	}
+	drafts := call(t, env.srv, http.MethodGet, "/v1/me/works?filter=draft", authorization, "")
+	if drafts.status != http.StatusOK || len(drafts.body["items"].([]any)) != 0 {
+		t.Fatalf("filter=draft after publish: %d %v", drafts.status, drafts.body)
+	}
+}

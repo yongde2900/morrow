@@ -263,7 +263,7 @@ export const getCreateMyWorkUrl = () => {
 /**
  * 建立一支處理中的作品。App 用 tus 1.0.0 把影片上傳到 uploadUrl（上傳已經建立好，直接從
  * offset 0 開始 PATCH，不用再 POST 建立；網路中斷時用 HEAD 查 offset 續傳）；
- * 轉檔完成並通過審核後作品自動發布。
+ * 轉檔完成並通過審核後作品自動發布；`draft` 是 true 時存成草稿，等設計師發布。
  * @summary 建立作品並取得影片上傳網址
  */
 export const createMyWork = async (workInput: WorkInput, options?: Parameters<typeof fetcher>[1]): Promise<createMyWorkResponse> => {
@@ -318,7 +318,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     /**
  * 建立一支處理中的作品。App 用 tus 1.0.0 把影片上傳到 uploadUrl（上傳已經建立好，直接從
  * offset 0 開始 PATCH，不用再 POST 建立；網路中斷時用 HEAD 查 offset 續傳）；
- * 轉檔完成並通過審核後作品自動發布。
+ * 轉檔完成並通過審核後作品自動發布；`draft` 是 true 時存成草稿，等設計師發布。
  * @summary 建立作品並取得影片上傳網址
  */
 export const useCreateMyWork = <TError = ProblemResponse,
@@ -366,7 +366,7 @@ export const getListMyWorksUrl = (params?: ListMyWorksParams,) => {
 }
 
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export const listMyWorks = async (params?: ListMyWorksParams, options?: Parameters<typeof fetcher>[1]): Promise<listMyWorksResponse> => {
@@ -414,7 +414,7 @@ export type ListMyWorksQueryError = ProblemResponse
 
 
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -428,7 +428,7 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -442,7 +442,7 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -450,7 +450,7 @@ export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * 四種狀態都會列出，新的在前。
+ * 所有狀態都會列出，新的在前。
  * @summary 自己的作品
  */
 export function useListMyWorks<TData = Awaited<ReturnType<typeof listMyWorks>>, TError = ProblemResponse>(
@@ -498,8 +498,8 @@ export const getUpdateMyWorkUrl = (workId: string,) => {
 }
 
 /**
- * 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
- * @summary 下架、重新上架、置頂自己的作品
+ * unlisted、pinned 只有已發布的作品可以用；draft 設為 false 只有草稿可以用，用來發布。不符合回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+ * @summary 下架、重新上架、置頂、發布草稿
  */
 export const updateMyWork = async (workId: string,
     workUpdate: WorkUpdate, options?: Parameters<typeof fetcher>[1]): Promise<updateMyWorkResponse> => {
@@ -552,8 +552,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateMyWorkMutationVariables = {workId: string;data: WorkUpdate}
 
     /**
- * 只有已發布的作品可以操作，否則回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
- * @summary 下架、重新上架、置頂自己的作品
+ * unlisted、pinned 只有已發布的作品可以用；draft 設為 false 只有草稿可以用，用來發布。不符合回 409 WORK_STATUS_CONFLICT；下架時同時取消置頂。
+ * @summary 下架、重新上架、置頂、發布草稿
  */
 export const useUpdateMyWork = <TError = ProblemResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyWork>>, TError,UpdateMyWorkMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
@@ -687,7 +687,7 @@ export const getUpdateMyWorkContentUrl = (workId: string,) => {
 }
 
 /**
- * 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+ * 草稿、已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度，還沒轉檔完成的草稿只檢查封面時間範圍。不改作品的狀態、下架和置頂。
  * @summary 編輯自己作品的描述、標籤、關聯服務和封面
  */
 export const updateMyWorkContent = async (workId: string,
@@ -741,7 +741,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateMyWorkContentMutationVariables = {workId: string;data: WorkContentInput}
 
     /**
- * 已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度。不改作品的狀態、下架和置頂。
+ * 草稿、已發布（含自己下架）和被管理員下架的作品可以編輯，否則回 409 WORK_STATUS_CONFLICT；封面時間要小於影片長度，還沒轉檔完成的草稿只檢查封面時間範圍。不改作品的狀態、下架和置頂。
  * @summary 編輯自己作品的描述、標籤、關聯服務和封面
  */
 export const useUpdateMyWorkContent = <TError = ProblemResponse,
