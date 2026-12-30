@@ -273,6 +273,18 @@ func TestSyncVisibilitySerializesPerWork(t *testing.T) {
 	}
 }
 
+func TestSyncVisibilityUsesLockConnection(t *testing.T) {
+	s, d, _ := newTestService(t)
+	id := insertWithStatus(t, d, newDesigner(t, d), "published")
+	// 只有一條連線時，fn 另外從池裡借連線會等不到；只用持鎖的連線才做得完。
+	d.Bun().SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := s.SyncVisibility(ctx, id); err != nil {
+		t.Fatalf("SyncVisibility() with one connection error = %v", err)
+	}
+}
+
 func TestHideClearsPinKeepsUnlisted(t *testing.T) {
 	s, d, _ := newTestService(t)
 	ctx := context.Background()
